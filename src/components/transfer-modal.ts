@@ -132,7 +132,7 @@ export class ImportModal extends Modal {
 		let passphrase = '';
 		const area = this.contentEl.createEl('textarea', {
 			attr: { placeholder: texts.paste, rows: '6' },
-			cls: 'drive-bridge-transfer-input',
+			cls: 'smart-sync-transfer-input',
 		});
 		const summary = this.contentEl.createEl('p', { cls: 'setting-item-description' });
 		const secretRow = new Setting(this.contentEl).setName(texts.passphrase).addText((field) => {

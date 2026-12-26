@@ -74,7 +74,7 @@ const names = (items: Array<Named> | undefined) =>
 
 test('the main screen keeps daily settings and links to the sub-pages', () => {
 	const top = buildTab() as Array<Named>;
-	// Grouped by purpose: how it syncs, deletions, then more pages, help and coffee.
+	// Grouped by purpose: how it syncs, deletions, then more pages, help and the footer.
 	expect(names(top)).toStrictEqual([
 		'lastSync',
 		'backend',
@@ -85,7 +85,7 @@ test('the main screen keeps daily settings and links to the sub-pages', () => {
 		'group',
 		'group',
 	]);
-	const [how, deletions, more, helpLink, help, coffee] = top.slice(-6);
+	const [how, deletions, more, helpLink, help, about] = top.slice(-6);
 	expect(names(how.items)).toStrictEqual([
 		'syncStrategy',
 		'conflictResolveStrategy',
@@ -95,7 +95,7 @@ test('the main screen keeps daily settings and links to the sub-pages', () => {
 	expect(names(deletions.items)).toStrictEqual(['neverDeleteRemote']);
 	expect(names(more.items)).toStrictEqual(['advanced']);
 	// The help page's entry sits in a group of its own, hidden; the card opens it.
-	expect((helpLink as Named & { cls?: string }).cls).toBe('drive-bridge-help-link');
+	expect((helpLink as Named & { cls?: string }).cls).toBe('smart-sync-help-link');
 	const helpPage = (
 		helpLink.items as Array<{ name: string; items?: Array<{ name: string }> }>
 	).at(-1);
@@ -106,7 +106,7 @@ test('the main screen keeps daily settings and links to the sub-pages', () => {
 		'problemReportTitle',
 	]);
 	expect(names(help.items)).toStrictEqual(['helpAndSupport']);
-	expect(names(coffee.items)).toStrictEqual(['buyMeACoffee']);
+	expect(names(about.items)).toStrictEqual(['starOnGithub']);
 });
 
 test('each sub-page holds its settings', () => {

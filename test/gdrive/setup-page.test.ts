@@ -13,13 +13,13 @@ test('the Guide label is drawn on the Set up a Google client entry, once', async
 		labelSetupEntryLater(page, translate);
 		labelSetupEntryLater(page, translate);
 		await Promise.resolve();
-		const labels = [...name.querySelectorAll('.drive-bridge-label')].map(
+		const labels = [...name.querySelectorAll('.smart-sync-label')].map(
 			(label) => label.textContent,
 		);
 		expect(labels).toStrictEqual(['guide']);
 		// English capitals whatever the interface language: GUIDE, not GUİDE.
-		expect(name.querySelector('.drive-bridge-label')?.getAttribute('lang')).toBe('en');
-		expect(other.querySelector('.drive-bridge-label')).toBeNull();
+		expect(name.querySelector('.smart-sync-label')?.getAttribute('lang')).toBe('en');
+		expect(other.querySelector('.smart-sync-label')).toBeNull();
 	} finally {
 		page.remove();
 	}

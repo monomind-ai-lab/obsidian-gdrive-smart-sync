@@ -58,9 +58,9 @@ test('rendering adds the row class and a radio, marked for the selected choice',
 	const settingB = fakeSetting();
 	render(rows[1], settingB);
 
-	expect(settingA.settingEl.classList.contains('drive-bridge-choice')).toBe(true);
-	const radioA = settingA.settingEl.querySelector('.drive-bridge-radio');
-	const radioB = settingB.settingEl.querySelector('.drive-bridge-radio');
+	expect(settingA.settingEl.classList.contains('smart-sync-choice')).toBe(true);
+	const radioA = settingA.settingEl.querySelector('.smart-sync-radio');
+	const radioB = settingB.settingEl.querySelector('.smart-sync-radio');
 	expect(radioA?.getAttribute('role')).toBe('radio');
 	expect(radioA?.classList.contains('is-checked')).toBe(true);
 	expect(radioA?.getAttribute('aria-checked')).toBe('true');
@@ -85,10 +85,10 @@ test('clicking the row selects it and re-marks every rendered row', () => {
 	click(settingB.settingEl);
 	expect(selected).toBe('b');
 	expect(
-		settingA.settingEl.querySelector('.drive-bridge-radio')?.classList.contains('is-checked'),
+		settingA.settingEl.querySelector('.smart-sync-radio')?.classList.contains('is-checked'),
 	).toBe(false);
 	expect(
-		settingB.settingEl.querySelector('.drive-bridge-radio')?.classList.contains('is-checked'),
+		settingB.settingEl.querySelector('.smart-sync-radio')?.classList.contains('is-checked'),
 	).toBe(true);
 });
 
@@ -101,7 +101,7 @@ test('Enter and Space on the radio also select it, other keys do not', () => {
 	);
 	const setting = fakeSetting();
 	render(rows[0], setting);
-	const radio = setting.settingEl.querySelector('.drive-bridge-radio') as HTMLElement;
+	const radio = setting.settingEl.querySelector('.smart-sync-radio') as HTMLElement;
 
 	keydown(radio, 'Tab');
 	expect(selected).toBe('');
@@ -121,13 +121,11 @@ test('a flow choice draws the vault/drive arrow diagram in the description', () 
 	const setting = fakeSetting();
 	render(rows[0], setting);
 
-	const svg = setting.descEl.querySelector('svg.drive-bridge-flow');
+	const svg = setting.descEl.querySelector('svg.smart-sync-flow');
 	expect(svg).not.toBeNull();
-	expect(svg?.querySelectorAll('path.drive-bridge-flow-arrow path, path')).toBeDefined();
+	expect(svg?.querySelectorAll('path.smart-sync-flow-arrow path, path')).toBeDefined();
 	// A both-direction flow draws two arrowheads.
-	expect(svg?.querySelector('.drive-bridge-flow-arrow')?.getAttribute('d')).toContain(
-		'M46 14h32',
-	);
+	expect(svg?.querySelector('.smart-sync-flow-arrow')?.getAttribute('d')).toContain('M46 14h32');
 });
 
 test('toLocal and toRemote flows draw only one arrowhead each', () => {
@@ -150,10 +148,8 @@ test('toLocal and toRemote flows draw only one arrowhead each', () => {
 		toRemote,
 	);
 
-	const arrowLocal = toLocal.descEl.querySelector('.drive-bridge-flow-arrow')?.getAttribute('d');
-	const arrowRemote = toRemote.descEl
-		.querySelector('.drive-bridge-flow-arrow')
-		?.getAttribute('d');
+	const arrowLocal = toLocal.descEl.querySelector('.smart-sync-flow-arrow')?.getAttribute('d');
+	const arrowRemote = toRemote.descEl.querySelector('.smart-sync-flow-arrow')?.getAttribute('d');
 	expect(arrowLocal).toContain('M52 8l-6 6 6 6');
 	expect(arrowLocal).not.toContain('M72 8l6 6-6 6');
 	expect(arrowRemote).toContain('M72 8l6 6-6 6');
@@ -169,7 +165,7 @@ test('an example choice draws its example text in the description', () => {
 	const setting = fakeSetting();
 	render(rows[0], setting);
 
-	expect(setting.descEl.querySelector('.drive-bridge-choice-example')?.textContent).toBe(
+	expect(setting.descEl.querySelector('.smart-sync-choice-example')?.textContent).toBe(
 		'e.g. renames the older file',
 	);
 });
@@ -186,7 +182,7 @@ test('re-rendering the same reused row replaces the radio and click handler once
 	render(rows[0], setting);
 	render(rows[0], setting); // Obsidian re-renders the same settingEl in place.
 
-	expect(setting.settingEl.querySelectorAll('.drive-bridge-radio')).toHaveLength(1);
+	expect(setting.settingEl.querySelectorAll('.smart-sync-radio')).toHaveLength(1);
 	click(setting.settingEl);
 	expect(selectCalls).toBe(1);
 });
@@ -202,7 +198,7 @@ test('the cleanup function removes the click handler and the radio', () => {
 	const cleanup = render(rows[0], setting);
 
 	cleanup?.();
-	expect(setting.settingEl.querySelector('.drive-bridge-radio')).toBeNull();
+	expect(setting.settingEl.querySelector('.smart-sync-radio')).toBeNull();
 	click(setting.settingEl);
 	expect(selectCalls).toBe(0);
 });

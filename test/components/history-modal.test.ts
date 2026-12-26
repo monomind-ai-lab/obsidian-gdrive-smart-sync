@@ -66,7 +66,7 @@ test('lists each sync, newest first, and marks failed ones', () => {
 	expect(rows.map((row) => row.name)).toStrictEqual(['Sync failed', 'Sync completed']);
 	expect(rows.map((row) => row.descEl.textContent)).toStrictEqual(['by manual', 'by interval']);
 	expect(
-		rows.map((row) => row.nameEl.classList.contains('drive-bridge-warning-text')),
+		rows.map((row) => row.nameEl.classList.contains('smart-sync-warning-text')),
 	).toStrictEqual([true, false]);
 });
 

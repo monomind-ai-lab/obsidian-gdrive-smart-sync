@@ -101,7 +101,7 @@ export function createTransfer(ctx: TransferContext) {
 				),
 			save: async (text) => {
 				const stamp = formatDateTime(Date.now()).replaceAll(':', '-');
-				const path = `Drive Bridge settings ${stamp}.json`;
+				const path = `Smart Sync settings ${stamp}.json`;
 				await app.vault.create(path, text);
 				settings.lastExport = { at: Date.now(), path };
 				void ctx.saveSettings();
@@ -192,7 +192,7 @@ export function createTransfer(ctx: TransferContext) {
 		return createFragment((frag) => {
 			frag.appendText(t('exportSettingsDescription'));
 			frag.createDiv({
-				cls: 'drive-bridge-last-export',
+				cls: 'smart-sync-last-export',
 				text: t('lastExport', {
 					path: file.path,
 					time: formatDateTime(settings.lastExport?.at ?? 0),

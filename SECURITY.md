@@ -10,7 +10,7 @@ the next release, not patched in place.
 Report it privately from this repository's **Security** tab → **Report a
 vulnerability**. Please do not open a public issue or discussion.
 
-Include the Drive Bridge and Obsidian versions, the platform (desktop or
+Include the Smart Sync and Obsidian versions, the platform (desktop or
 mobile), the steps to reproduce and what an attacker gains. Never paste a
 refresh token, client secret or settings export into a report.
 
@@ -27,7 +27,7 @@ or runs code that is not part of the release.
 Out of scope: the security of the Google account itself, a misconfigured
 OAuth client of your own, Obsidian itself, webhook URLs you configure, and a
 token or secret that left your hands some other way (pasted somewhere, an
-export shared with its passphrase, a lost device). Drive Bridge ships no
+export shared with its passphrase, a lost device). Smart Sync ships no
 credentials and has no access to your Google account or client, so only you
 can revoke them; the steps are below.
 
@@ -40,7 +40,7 @@ Each release file is built and attested by this repository's release
 workflow. With the GitHub CLI signed in:
 
 ```bash
-gh attestation verify main.js --repo mmayadag/drive-bridge
+gh attestation verify main.js --repo monomind-ai-lab/obsidian-gdrive-smart-sync
 ```
 
 ## If your own token or client secret leaks

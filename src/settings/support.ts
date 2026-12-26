@@ -7,14 +7,13 @@ import { VERSION } from '@/modules/event-bus';
 import { releaseNotesUrl } from '@/modules/whats-new';
 import type { HelpItem } from './help-list';
 import { asHelpRow, HelpListModal } from './help-list';
-import { COFFEE, HELP, HELP_LINK, HELP_LINK_CLASS, PAGE } from './layout';
+import { ABOUT, HELP, HELP_LINK, HELP_LINK_CLASS, PAGE } from './layout';
 import { buildReport } from './problem-report';
 import { s } from './utils';
 
-const GUIDE_URL = 'https://github.com/mmayadag/drive-bridge#readme';
-const ISSUES_URL = 'https://github.com/mmayadag/drive-bridge/issues/new';
-const COFFEE_URL = 'https://buymeacoffee.com/muratmayadag';
-const REPO_URL = 'https://github.com/mmayadag/drive-bridge';
+const GUIDE_URL = 'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync#readme';
+const ISSUES_URL = 'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync/issues/new';
+const REPO_URL = 'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync';
 // Little stars that fly out of the star link; global.css places each one.
 const BURST_STARS = 6;
 const SPARKLE = 'M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6z';
@@ -25,10 +24,8 @@ export type SupportSettingTranslations = {
 	help: string;
 	reportBug: string;
 	requestFeature: string;
-	buyMeACoffee: string;
 	starOnGithub: string;
 	starOnGithubDescription: string;
-	or: string;
 	pluginVersion: (version: string) => string;
 	whatsNew: string;
 	problemReport: string;
@@ -173,7 +170,7 @@ export default function supportSettings({
 								}).open();
 						};
 						const info = setting.infoEl;
-						info.addClass('drive-bridge-clickable');
+						info.addClass('smart-sync-clickable');
 						info.setAttr('role', 'button');
 						info.setAttr('tabindex', '0');
 						info.addEventListener('click', openList);
@@ -188,16 +185,16 @@ export default function supportSettings({
 				})),
 			},
 		),
-		[COFFEE]: s(
+		[ABOUT]: s(
 			(self) => ({
 				items: Object.values(self).map((node) => node(node)) as never,
 				type: 'group',
 			}),
 			{
 				1000: s(() => ({
-					name: translate('buyMeACoffee'),
+					name: translate('starOnGithub'),
 					render: (setting) => {
-						setting.settingEl.addClass('drive-bridge-coffee');
+						setting.settingEl.addClass('smart-sync-about');
 						const el = setting.controlEl;
 						// Only a link: nothing is asked of GitHub, so no star count either.
 						const star = el.createEl('a', {
@@ -206,28 +203,21 @@ export default function supportSettings({
 								href: REPO_URL,
 								rel: 'noopener',
 							},
-							cls: 'drive-bridge-star-button',
+							cls: 'smart-sync-star-button',
 						});
-						const starIcon = star.createSpan('drive-bridge-star-icon');
+						const starIcon = star.createSpan('smart-sync-star-icon');
 						setIcon(starIcon, 'star');
 						const burst = starIcon.createSpan({
 							attr: { 'aria-hidden': 'true' },
-							cls: 'drive-bridge-star-burst',
+							cls: 'smart-sync-star-burst',
 						});
 						for (let i = 0; i < BURST_STARS; i++)
 							burst
 								.createSvg('svg', { attr: { viewBox: '0 0 24 24' } })
 								.createSvg('path', { attr: { d: SPARKLE } });
 						star.createSpan({ text: translate('starOnGithub') });
-						el.createDiv({ cls: 'drive-bridge-coffee-or', text: translate('or') });
-						const link = el.createEl('a', {
-							attr: { href: COFFEE_URL, rel: 'noopener' },
-							cls: 'drive-bridge-coffee-button',
-						});
-						drawCup(link);
-						link.createSpan({ text: translate('buyMeACoffee') });
 						const version = el.createDiv({
-							cls: 'drive-bridge-coffee-version',
+							cls: 'smart-sync-about-version',
 							text: `${translate('pluginVersion', VERSION)} · `,
 						});
 						version.createEl('a', {
@@ -240,25 +230,4 @@ export default function supportSettings({
 			},
 		),
 	};
-}
-
-// A takeaway cup drawn for this plugin, in the style of the Buy Me a Coffee button.
-function drawCup(parent: HTMLElement) {
-	const svg = parent.createSvg('svg', {
-		attr: { 'aria-hidden': 'true', viewBox: '0 0 40 54' },
-		cls: 'drive-bridge-coffee-cup',
-	});
-	svg.createSvg('path', {
-		attr: {
-			d: 'M10.5 26.5c3-2 6-2 9.5 0s7 2 10-.5L28.2 47.5c-.2 1.6-1.4 2.5-3 2.5H14.8c-1.6 0-2.8-.9-3-2.5z',
-		},
-		cls: 'drive-bridge-coffee-milk',
-	});
-	for (const d of [
-		'M8 17l3.5 31c.2 1.6 1.4 2.5 3 2.5h11c1.6 0 2.8-.9 3-2.5L32 17',
-		'M8 10.5h24a3.5 3.5 0 0 1 0 7H8a3.5 3.5 0 0 1 0-7z',
-		'M9 10.5c0-5 22-6.5 22-1',
-		'M13 8c3-2 12-2 14 0',
-	])
-		svg.createSvg('path', { attr: { d }, cls: 'drive-bridge-coffee-line' });
 }

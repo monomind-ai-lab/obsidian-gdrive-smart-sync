@@ -8,14 +8,14 @@ function renderFailedTaskRow(
 	describe: (error: string) => string,
 ) {
 	const row = itemEl.createDiv();
-	const main = row.createDiv('drive-bridge-failed-task');
-	const icon = main.createSpan('drive-bridge-failed-task-icon');
+	const main = row.createDiv('smart-sync-failed-task');
+	const icon = main.createSpan('smart-sync-failed-task-icon');
 	constructTaskIcon(icon, name, isDir);
 	setTooltip(icon, prettyName);
 
-	main.createSpan({ cls: 'drive-bridge-failed-task-type', text: prettyName });
-	main.createSpan({ cls: 'drive-bridge-failed-task-path', text: key });
-	row.createDiv({ cls: 'drive-bridge-failed-task-error', text: describe(error) });
+	main.createSpan({ cls: 'smart-sync-failed-task-type', text: prettyName });
+	main.createSpan({ cls: 'smart-sync-failed-task-path', text: key });
+	row.createDiv({ cls: 'smart-sync-failed-task-error', text: describe(error) });
 }
 
 export default function renderFailedTasks(
@@ -24,7 +24,7 @@ export default function renderFailedTasks(
 	describe: (error: string) => string = (error) => error,
 ): void {
 	detailContainer.empty();
-	const tasksContainer = detailContainer.createDiv('drive-bridge-failed-tasks');
+	const tasksContainer = detailContainer.createDiv('smart-sync-failed-tasks');
 	detailContainer.show();
 	failedTasks.forEach((task) => renderFailedTaskRow(tasksContainer, task, describe));
 }

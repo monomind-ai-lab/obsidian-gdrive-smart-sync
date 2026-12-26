@@ -145,7 +145,7 @@ test('a failed sync marks the icon and description with the error', () => {
 	const { icon, setting } = lastSyncSetting();
 	tree(ctx)[15]?.().render?.(setting as never);
 
-	expect(icon.className).toBe('drive-bridge-status-error');
+	expect(icon.className).toBe('smart-sync-status-error');
 	expect(setting.descAttrs.title).toBe('boom');
 });
 
@@ -157,7 +157,7 @@ test('the row redraws itself when a sync terminates', () => {
 
 	ctx.settings.lastSync = { at: 1, result: 'completed' };
 	ctx.trigger('syncTerminated');
-	expect(icon.className).toBe('drive-bridge-status-ok');
+	expect(icon.className).toBe('smart-sync-status-ok');
 });
 
 test('the backend says where this vault syncs, under the last sync', () => {
@@ -173,7 +173,7 @@ test('the backend says where this vault syncs, under the last sync', () => {
 	backend.where = 'me@test · My vault/';
 	ctx.trigger('syncTerminated');
 	expect(setting.descLines).toStrictEqual([
-		{ cls: 'drive-bridge-destination', text: 'me@test · My vault/' },
+		{ cls: 'smart-sync-destination', text: 'me@test · My vault/' },
 	]);
 });
 
@@ -423,7 +423,7 @@ test('a strategy with a warning replaces the description with it', () => {
 		SYNC_STRATEGY
 	]?.() as never as { desc: DocumentFragment };
 	expect(item.desc.textContent).toBe('Deletes!');
-	expect(item.desc.querySelector('.drive-bridge-warning-text')).not.toBeNull();
+	expect(item.desc.querySelector('.smart-sync-warning-text')).not.toBeNull();
 });
 
 test('picking a conflict strategy saves it, and module rows join the safe group', () => {

@@ -1,9 +1,9 @@
-.drive-bridge-ribbon-action[aria-disabled='true'] {
+.smart-sync-ribbon-action[aria-disabled='true'] {
 	opacity: 0.5;
 	cursor: not-allowed;
 }
 
-.drive-bridge-file-tree input[type='checkbox']:indeterminate::after {
+.smart-sync-file-tree input[type='checkbox']:indeterminate::after {
 	content: '';
 	top: -1px;
 	inset-inline-start: -1px;
@@ -17,7 +17,7 @@
 	mask-repeat: no-repeat;
 	mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2012%208'%3E%3Cpath%20fill='%23000'%20d='M1%203h10v2H1z'/%3E%3C/svg%3E");
 }
-.drive-bridge-file-tree input[type='checkbox']:indeterminate {
+.smart-sync-file-tree input[type='checkbox']:indeterminate {
 	background-color: var(--checkbox-color);
 	border-color: var(--checkbox-color);
 }
@@ -42,7 +42,7 @@
 }
 
 @container (max-width: 500px) {
-	.drive-bridge-togglable-value {
+	.smart-sync-togglable-value {
 		flex-direction: column;
 		.setting-item-control {
 			width: 100%;
@@ -54,7 +54,7 @@
 	}
 
 	/* Markers are long HTML tags; side by side they are cut off. */
-	.setting-item.drive-bridge-marker-setting .setting-item-control {
+	.setting-item.smart-sync-marker-setting .setting-item-control {
 		flex-direction: column;
 		align-items: stretch;
 		gap: var(--size-4-2);
@@ -66,59 +66,59 @@
 	}
 }
 
-input[type='text'].drive-bridge-invalid-input,
-input[type='password'].drive-bridge-invalid-input {
+input[type='text'].smart-sync-invalid-input,
+input[type='password'].smart-sync-invalid-input {
 	border-color: var(--text-warning);
 	--background-modifier-border-focus: var(--text-warning);
-	background-image: var(--drive-bridge-warning);
+	background-image: var(--smart-sync-warning);
 	background-repeat: no-repeat;
 	background-position: right calc(var(--input-height) * 0.5 - 0.5rem) center;
 	background-size: 1rem 1rem;
 	padding-right: calc(0.9 * var(--input-height));
 }
 
-.drive-bridge-setting input[type='text'] {
+.smart-sync-setting input[type='text'] {
 	width: 175px;
 }
-.is-mobile .drive-bridge-setting input[type='text'] {
+.is-mobile .smart-sync-setting input[type='text'] {
 	width: 150px;
 	flex: 1;
 }
 
-.setting-item.drive-bridge-stacked-setting {
+.setting-item.smart-sync-stacked-setting {
 	display: block;
 }
 
-.setting-item.drive-bridge-stacked-setting .setting-item-control {
+.setting-item.smart-sync-stacked-setting .setting-item-control {
 	width: 100%;
 	margin-top: var(--size-4-2);
 	justify-content: flex-start;
 }
 
-.setting-item.drive-bridge-stacked-setting .setting-item-control input {
+.setting-item.smart-sync-stacked-setting .setting-item-control input {
 	flex: 1;
 	min-width: 0;
 }
 
 /* Phones have no room for the long field and the button side by side. */
-.is-mobile .setting-item.drive-bridge-stacked-setting .setting-item-control {
+.is-mobile .setting-item.smart-sync-stacked-setting .setting-item-control {
 	flex-wrap: wrap;
 	gap: var(--size-4-2);
 }
 
-.is-mobile .setting-item.drive-bridge-stacked-setting .setting-item-control input,
-.is-mobile .setting-item.drive-bridge-stacked-setting .setting-item-control button {
+.is-mobile .setting-item.smart-sync-stacked-setting .setting-item-control input,
+.is-mobile .setting-item.smart-sync-stacked-setting .setting-item-control button {
 	flex: 1 1 100%;
 	width: 100%;
 	margin: 0;
 }
 
-.drive-bridge-prominent {
+.smart-sync-prominent {
 	--flair-background: var(--color-accent);
 	--flair-color: var(--text-on-accent);
 }
 
-.setting-item.drive-bridge-editable-list {
+.setting-item.smart-sync-editable-list {
 	.setting-item-info {
 		display: none;
 	}
@@ -127,11 +127,11 @@ input[type='password'].drive-bridge-invalid-input {
 	}
 }
 
-.drive-bridge-cropped-icon {
+.smart-sync-cropped-icon {
 	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M0 0H100V50H75A25 25 0 0 0 50 75V100H0Z' fill='white'/%3E%3C/svg%3E");
 }
 
-.drive-bridge-setting-tip {
+.smart-sync-setting-tip {
 	ol {
 		margin: 0.25rem 0 0;
 		padding-inline-start: 1.25rem;
@@ -154,13 +154,13 @@ input[type='password'].drive-bridge-invalid-input {
 }
 
 /* Task selection tree in the confirm dialog */
-.drive-bridge-file-tree {
+.smart-sync-file-tree {
 	display: flex;
 	flex-direction: column;
 	gap: 0.5rem;
 }
 
-.drive-bridge-file-tree-row {
+.smart-sync-file-tree-row {
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
@@ -170,23 +170,23 @@ input[type='password'].drive-bridge-invalid-input {
 	cursor: pointer;
 }
 
-.drive-bridge-file-tree input[type='checkbox'] {
+.smart-sync-file-tree input[type='checkbox'] {
 	margin: 0;
 	cursor: pointer;
 	accent-color: var(--interactive-accent);
 }
 
-.drive-bridge-file-tree-icon {
+.smart-sync-file-tree-icon {
 	width: var(--icon-size);
 	height: var(--icon-size);
 }
 
-.drive-bridge-file-tree-small-icon {
+.smart-sync-file-tree-small-icon {
 	width: 1rem;
 	height: 1rem;
 }
 
-.drive-bridge-file-tree-dot {
+.smart-sync-file-tree-dot {
 	flex-shrink: 0;
 	width: 0.5rem;
 	height: 0.5rem;
@@ -195,61 +195,61 @@ input[type='password'].drive-bridge-invalid-input {
 	background: var(--text-muted);
 }
 
-.drive-bridge-file-tree-label {
+.smart-sync-file-tree-label {
 	color: var(--text-normal);
 }
 
-.drive-bridge-file-tree.is-read-only .drive-bridge-file-tree-row {
+.smart-sync-file-tree.is-read-only .smart-sync-file-tree-row {
 	cursor: default;
 }
 
-.drive-bridge-file-tree-label.is-deselected,
-.drive-bridge-file-tree-count {
+.smart-sync-file-tree-label.is-deselected,
+.smart-sync-file-tree-count {
 	color: var(--text-muted);
 }
 
-.drive-bridge-file-tree-count {
+.smart-sync-file-tree-count {
 	margin-left: 0.5rem;
 }
 
-.drive-bridge-file-tree-label.is-reversed {
+.smart-sync-file-tree-label.is-reversed {
 	color: var(--text-accent);
 }
 
-.drive-bridge-file-tree-undo {
+.smart-sync-file-tree-undo {
 	margin-left: auto;
 	color: var(--text-faint);
 }
 
-.drive-bridge-file-tree-undo.is-active {
+.smart-sync-file-tree-undo.is-active {
 	color: var(--text-accent);
 }
 
 /* Progress */
-.drive-bridge-progress {
+.smart-sync-progress {
 	display: flex;
 	flex-direction: column;
 	gap: 0.5rem;
 }
 
-.drive-bridge-progress-text {
+.smart-sync-progress-text {
 	display: flex;
 	font-size: 0.75rem;
 	color: var(--text-muted);
 	white-space: nowrap;
 }
 
-.drive-bridge-progress-current {
+.smart-sync-progress-current {
 	margin-right: auto;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
-.drive-bridge-progress-count {
+.smart-sync-progress-count {
 	margin-left: 0.5rem;
 }
 
-.drive-bridge-progress-modal {
+.smart-sync-progress-modal {
 	display: flex;
 	flex-direction: column;
 	gap: 1rem;
@@ -257,12 +257,12 @@ input[type='password'].drive-bridge-invalid-input {
 	padding-block: 0.75rem;
 }
 
-.drive-bridge-progress-description {
+.smart-sync-progress-description {
 	margin-block: 0;
 	white-space: pre-line;
 }
 
-.drive-bridge-progress-details {
+.smart-sync-progress-details {
 	max-height: 50vh;
 	overflow-y: auto;
 	padding: 0.75rem;
@@ -272,51 +272,51 @@ input[type='password'].drive-bridge-invalid-input {
 }
 
 /* Failed tasks */
-.drive-bridge-failed-tasks {
+.smart-sync-failed-tasks {
 	display: flex;
 	flex-direction: column;
 	gap: 0.75rem;
 	width: 100%;
 }
 
-.drive-bridge-failed-task {
+.smart-sync-failed-task {
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
 	overflow-wrap: break-word;
 }
 
-.drive-bridge-failed-task-icon {
+.smart-sync-failed-task-icon {
 	width: var(--icon-size);
 	height: var(--icon-size);
 	color: var(--color-red);
 }
 
-.drive-bridge-failed-task-type {
+.smart-sync-failed-task-type {
 	color: var(--text-muted);
 	white-space: nowrap;
 }
 
-.drive-bridge-failed-task-path {
+.smart-sync-failed-task-path {
 	overflow: hidden;
 	font-weight: 600;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.drive-bridge-failed-task-error {
+.smart-sync-failed-task-error {
 	margin-top: 0.25rem;
 	color: var(--text-muted);
 	overflow-wrap: break-word;
 }
 
 /* Task icons: main icon plus a small direction badge */
-.drive-bridge-task-icon {
+.smart-sync-task-icon {
 	position: relative;
 	aspect-ratio: 1;
 }
 
-.drive-bridge-task-icon .drive-bridge-task-icon-badge {
+.smart-sync-task-icon .smart-sync-task-icon-badge {
 	position: absolute;
 	right: 0;
 	bottom: 0;
@@ -326,12 +326,12 @@ input[type='password'].drive-bridge-invalid-input {
 }
 
 /* Status */
-.drive-bridge-destination {
+.smart-sync-destination {
 	color: var(--text-faint);
 	overflow-wrap: anywhere;
 }
 
-.drive-bridge-status-text {
+.smart-sync-status-text {
 	max-width: 250px;
 	margin-left: 0.25rem;
 	overflow: hidden;
@@ -339,45 +339,45 @@ input[type='password'].drive-bridge-invalid-input {
 	white-space: nowrap;
 }
 
-.drive-bridge-status-ok {
+.smart-sync-status-ok {
 	color: var(--color-green);
 }
 
-.drive-bridge-status-error {
+.smart-sync-status-error {
 	color: var(--color-red);
 }
 
-.drive-bridge-status-pending {
+.smart-sync-status-pending {
 	color: var(--text-faint);
 }
 
-.drive-bridge-spin {
-	animation: drive-bridge-spin 1s linear infinite;
+.smart-sync-spin {
+	animation: smart-sync-spin 1s linear infinite;
 }
 
-@keyframes drive-bridge-spin {
+@keyframes smart-sync-spin {
 	to {
 		transform: rotate(360deg);
 	}
 }
 
 /* Settings */
-.setting-item .clickable-icon.drive-bridge-toggle-active,
-.setting-item .clickable-icon.drive-bridge-toggle-active:hover {
+.setting-item .clickable-icon.smart-sync-toggle-active,
+.setting-item .clickable-icon.smart-sync-toggle-active:hover {
 	background-color: var(--interactive-accent);
 	color: var(--text-on-accent);
 }
 
-.drive-bridge-warning-text {
+.smart-sync-warning-text {
 	color: var(--text-warning);
 }
 
-.drive-bridge-pre-wrap {
+.smart-sync-pre-wrap {
 	white-space: pre-wrap;
 }
 
 /* Drive folder picker */
-.drive-bridge-folder-crumbs {
+.smart-sync-folder-crumbs {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.25rem;
@@ -388,7 +388,7 @@ input[type='password'].drive-bridge-invalid-input {
 	}
 }
 
-.drive-bridge-folder-list {
+.smart-sync-folder-list {
 	max-height: 40vh;
 	overflow-y: auto;
 	padding: 0.25rem;
@@ -396,7 +396,7 @@ input[type='password'].drive-bridge-invalid-input {
 	border-radius: 0.5rem;
 }
 
-.drive-bridge-folder-row {
+.smart-sync-folder-row {
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
@@ -409,26 +409,18 @@ input[type='password'].drive-bridge-invalid-input {
 	}
 }
 
-.drive-bridge-folder-icon {
+.smart-sync-folder-icon {
 	display: flex;
 }
 
-.drive-bridge-folder-empty {
+.smart-sync-folder-empty {
 	padding: 0.5rem;
 	color: var(--text-muted);
 }
 
-/* Buy me a coffee footer. The script font is Cookie (SIL OFL 1.1, see
-   src/assets/fonts/OFL.txt), bundled into this file at build time. */
-@font-face {
-	font-family: 'Drive Bridge Script';
-	src: url('./assets/fonts/cookie-latin-400.woff2') format('woff2');
-	font-display: swap;
-}
-
-.setting-item.drive-bridge-coffee {
-	--drive-bridge-coffee-yellow: #ffdd00;
-	--drive-bridge-coffee-ink: #0d0c22;
+/* Star link and version, at the bottom of the settings. */
+.setting-item.smart-sync-about {
+	--smart-sync-star-yellow: #ffdd00;
 	flex-direction: column;
 	align-items: stretch;
 	border-top: none;
@@ -446,57 +438,7 @@ input[type='password'].drive-bridge-invalid-input {
 	}
 }
 
-a.drive-bridge-coffee-button {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--size-4-3);
-	box-sizing: border-box;
-	width: 100%;
-	max-width: 22rem;
-	min-height: 3.75rem;
-	padding: 0 var(--size-4-4);
-	border: 2px solid var(--drive-bridge-coffee-ink);
-	border-radius: 14px;
-	background: var(--drive-bridge-coffee-yellow);
-	color: var(--drive-bridge-coffee-ink);
-	font-family: 'Drive Bridge Script', cursive;
-	font-size: 2.1em;
-	text-decoration: none;
-	box-shadow: 0 3px 0 color-mix(in srgb, var(--drive-bridge-coffee-yellow) 35%, transparent);
-}
-
-a.drive-bridge-coffee-button:hover {
-	color: var(--drive-bridge-coffee-ink);
-	filter: brightness(1.04);
-}
-
-.drive-bridge-coffee-cup {
-	flex: none;
-	width: 1.75rem;
-	height: 2.35rem;
-	transform-origin: 50% 90%;
-	/* After the star link's burst, so the two never move at once. */
-	animation: drive-bridge-cup-wiggle 0.9s ease-in-out 1.2s 2;
-}
-
-a.drive-bridge-coffee-button:hover .drive-bridge-coffee-cup {
-	animation: drive-bridge-cup-wiggle-again 0.9s ease-in-out;
-}
-
-.drive-bridge-coffee-line {
-	fill: none;
-	stroke: var(--drive-bridge-coffee-ink);
-	stroke-width: 3;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-.drive-bridge-coffee-milk {
-	fill: #fff;
-}
-
-a.drive-bridge-star-button {
+a.smart-sync-star-button {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -509,40 +451,38 @@ a.drive-bridge-star-button {
 	border: 1px solid var(--background-modifier-border);
 	border-radius: 14px;
 	color: var(--text-normal);
-	font-family: 'Drive Bridge Script', cursive;
-	font-size: 1.8em;
 	text-decoration: none;
 }
 
-a.drive-bridge-star-button:hover {
-	border-color: var(--drive-bridge-coffee-yellow);
+a.smart-sync-star-button:hover {
+	border-color: var(--smart-sync-star-yellow);
 	color: var(--text-normal);
 }
 
-.drive-bridge-star-icon {
-	--drive-bridge-star: var(--drive-bridge-coffee-yellow);
+.smart-sync-star-icon {
+	--smart-sync-star: var(--smart-sync-star-yellow);
 	position: relative;
 	display: flex;
-	color: var(--drive-bridge-star);
+	color: var(--smart-sync-star);
 
 	> svg {
 		width: 1.4rem;
 		height: 1.4rem;
 		fill: currentColor;
-		animation: drive-bridge-star-pop 0.6s ease-out 0.3s;
+		animation: smart-sync-star-pop 0.6s ease-out 0.3s;
 	}
 }
 
-.theme-light .drive-bridge-star-icon {
-	--drive-bridge-star: #e3a008;
+.theme-light .smart-sync-star-icon {
+	--smart-sync-star: #e3a008;
 }
 
-a.drive-bridge-star-button:hover .drive-bridge-star-icon > svg {
-	animation: drive-bridge-star-pop-again 0.6s ease-out;
+a.smart-sync-star-button:hover .smart-sync-star-icon > svg {
+	animation: smart-sync-star-pop-again 0.6s ease-out;
 }
 
 /* Little stars fly out of the big one: once when the card appears, again on hover. */
-.drive-bridge-star-burst {
+.smart-sync-star-burst {
 	position: absolute;
 	top: 50%;
 	left: 50%;
@@ -552,90 +492,58 @@ a.drive-bridge-star-button:hover .drive-bridge-star-icon > svg {
 		position: absolute;
 		top: 0;
 		left: 0;
-		width: var(--drive-bridge-burst-size, 0.8rem);
-		height: var(--drive-bridge-burst-size, 0.8rem);
-		fill: var(--drive-bridge-star);
+		width: var(--smart-sync-burst-size, 0.8rem);
+		height: var(--smart-sync-burst-size, 0.8rem);
+		fill: var(--smart-sync-star);
 		opacity: 0;
 		transform: translate(-50%, -50%);
-		animation: drive-bridge-star-burst 0.9s ease-out 0.3s;
+		animation: smart-sync-star-burst 0.9s ease-out 0.3s;
 	}
 
 	svg:nth-child(1) {
-		--drive-bridge-burst-x: -2.2rem;
-		--drive-bridge-burst-y: -1.6rem;
+		--smart-sync-burst-x: -2.2rem;
+		--smart-sync-burst-y: -1.6rem;
 	}
 
 	svg:nth-child(2) {
-		--drive-bridge-burst-x: 0.2rem;
-		--drive-bridge-burst-y: -2.4rem;
-		--drive-bridge-burst-size: 0.6rem;
+		--smart-sync-burst-x: 0.2rem;
+		--smart-sync-burst-y: -2.4rem;
+		--smart-sync-burst-size: 0.6rem;
 	}
 
 	svg:nth-child(3) {
-		--drive-bridge-burst-x: 2.3rem;
-		--drive-bridge-burst-y: -1.4rem;
+		--smart-sync-burst-x: 2.3rem;
+		--smart-sync-burst-y: -1.4rem;
 	}
 
 	svg:nth-child(4) {
-		--drive-bridge-burst-x: 2.6rem;
-		--drive-bridge-burst-y: 1.2rem;
-		--drive-bridge-burst-size: 0.6rem;
+		--smart-sync-burst-x: 2.6rem;
+		--smart-sync-burst-y: 1.2rem;
+		--smart-sync-burst-size: 0.6rem;
 	}
 
 	svg:nth-child(5) {
-		--drive-bridge-burst-x: -0.4rem;
-		--drive-bridge-burst-y: 2.2rem;
+		--smart-sync-burst-x: -0.4rem;
+		--smart-sync-burst-y: 2.2rem;
 	}
 
 	svg:nth-child(6) {
-		--drive-bridge-burst-x: -2.5rem;
-		--drive-bridge-burst-y: 1rem;
-		--drive-bridge-burst-size: 0.6rem;
+		--smart-sync-burst-x: -2.5rem;
+		--smart-sync-burst-y: 1rem;
+		--smart-sync-burst-size: 0.6rem;
 	}
 }
 
-a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
-	animation: drive-bridge-star-burst-again 0.9s ease-out;
+a.smart-sync-star-button:hover .smart-sync-star-burst svg {
+	animation: smart-sync-star-burst-again 0.9s ease-out;
 }
 
-.drive-bridge-coffee-or {
-	margin-block: calc(-1 * var(--size-4-1));
-	color: var(--text-muted);
-	font-size: var(--font-ui-small);
-}
-
-.drive-bridge-coffee-version {
+.smart-sync-about-version {
 	color: var(--text-faint);
 	font-size: var(--font-ui-smaller);
 }
 
-@keyframes drive-bridge-cup-wiggle {
-	0%,
-	100% {
-		transform: rotate(0);
-	}
-	25% {
-		transform: rotate(-8deg);
-	}
-	75% {
-		transform: rotate(8deg);
-	}
-}
-
-@keyframes drive-bridge-cup-wiggle-again {
-	0%,
-	100% {
-		transform: rotate(0);
-	}
-	25% {
-		transform: rotate(-8deg);
-	}
-	75% {
-		transform: rotate(8deg);
-	}
-}
-
-@keyframes drive-bridge-star-pop {
+@keyframes smart-sync-star-pop {
 	0%,
 	100% {
 		transform: scale(1) rotate(0);
@@ -645,7 +553,7 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 	}
 }
 
-@keyframes drive-bridge-star-pop-again {
+@keyframes smart-sync-star-pop-again {
 	0%,
 	100% {
 		transform: scale(1) rotate(0);
@@ -655,7 +563,7 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 	}
 }
 
-@keyframes drive-bridge-star-burst {
+@keyframes smart-sync-star-burst {
 	0% {
 		opacity: 0;
 		transform: translate(-50%, -50%) scale(0.3);
@@ -667,14 +575,14 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 	100% {
 		opacity: 0;
 		transform: translate(
-				calc(-50% + var(--drive-bridge-burst-x)),
-				calc(-50% + var(--drive-bridge-burst-y))
+				calc(-50% + var(--smart-sync-burst-x)),
+				calc(-50% + var(--smart-sync-burst-y))
 			)
 			scale(1) rotate(90deg);
 	}
 }
 
-@keyframes drive-bridge-star-burst-again {
+@keyframes smart-sync-star-burst-again {
 	0% {
 		opacity: 0;
 		transform: translate(-50%, -50%) scale(0.3);
@@ -686,43 +594,41 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 	100% {
 		opacity: 0;
 		transform: translate(
-				calc(-50% + var(--drive-bridge-burst-x)),
-				calc(-50% + var(--drive-bridge-burst-y))
+				calc(-50% + var(--smart-sync-burst-x)),
+				calc(-50% + var(--smart-sync-burst-y))
 			)
 			scale(1) rotate(90deg);
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.drive-bridge-coffee-cup,
-	a.drive-bridge-coffee-button:hover .drive-bridge-coffee-cup,
-	.drive-bridge-star-icon > svg,
-	a.drive-bridge-star-button:hover .drive-bridge-star-icon > svg,
-	.drive-bridge-star-burst svg,
-	a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
+	.smart-sync-star-icon > svg,
+	a.smart-sync-star-button:hover .smart-sync-star-icon > svg,
+	.smart-sync-star-burst svg,
+	a.smart-sync-star-button:hover .smart-sync-star-burst svg {
 		animation: none;
 	}
 }
 
 /* Strategy pages: one row per strategy, picked like a radio button. */
-.setting-item.drive-bridge-choice {
+.setting-item.smart-sync-choice {
 	align-items: flex-start;
 	gap: var(--size-4-3);
 	cursor: pointer;
 }
 
 /* Phones stack setting rows; a choice keeps its radio beside the name, as on desktop. */
-.is-mobile .setting-item.drive-bridge-choice {
+.is-mobile .setting-item.smart-sync-choice {
 	flex-direction: row;
 	align-items: flex-start;
 }
 
-.setting-item.drive-bridge-choice > .setting-item-info {
+.setting-item.smart-sync-choice > .setting-item-info {
 	flex: 1 1 auto;
 	min-width: 0;
 }
 
-.drive-bridge-radio {
+.smart-sync-radio {
 	flex: none;
 	box-sizing: border-box;
 	width: 1.15rem;
@@ -732,16 +638,16 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 	border-radius: 50%;
 }
 
-.drive-bridge-radio.is-checked {
+.smart-sync-radio.is-checked {
 	border: 0.35rem solid var(--interactive-accent);
 }
 
-.drive-bridge-radio:focus-visible {
+.smart-sync-radio:focus-visible {
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: 2px;
 }
 
-.drive-bridge-choice-example {
+.smart-sync-choice-example {
 	margin-top: var(--size-4-2);
 	padding: var(--size-4-1) var(--size-4-2);
 	border-radius: var(--radius-s);
@@ -750,7 +656,7 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 	font-size: var(--font-ui-smaller);
 }
 
-.drive-bridge-flow {
+.smart-sync-flow {
 	display: block;
 	width: 7.75rem;
 	height: 1.75rem;
@@ -763,19 +669,19 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 	}
 }
 
-.drive-bridge-flow-vault {
+.smart-sync-flow-vault {
 	fill: #3b7dd8;
 }
 
-.drive-bridge-flow-drive {
+.smart-sync-flow-drive {
 	fill: #f2b632;
 }
 
-.drive-bridge-flow .drive-bridge-flow-dark {
+.smart-sync-flow .smart-sync-flow-dark {
 	fill: #1c1c1c;
 }
 
-.drive-bridge-flow-arrow {
+.smart-sync-flow-arrow {
 	fill: none;
 	stroke: #2f9e6e;
 	stroke-width: 3.5;
@@ -784,7 +690,7 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 }
 
 /* Import settings: the pasted export. */
-.drive-bridge-transfer-input {
+.smart-sync-transfer-input {
 	box-sizing: border-box;
 	width: 100%;
 	font-family: var(--font-monospace);
@@ -792,7 +698,7 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 }
 
 /* Text to select and copy (export, log, problem report): the full width of the window. */
-.drive-bridge-selectable-text {
+.smart-sync-selectable-text {
 	display: block;
 	box-sizing: border-box;
 	width: 100%;
@@ -806,7 +712,7 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 }
 
 /* Sync log window. */
-.drive-bridge-log {
+.smart-sync-log {
 	max-height: 60vh;
 	overflow: auto;
 	padding: var(--size-4-2);
@@ -817,60 +723,60 @@ a.drive-bridge-star-button:hover .drive-bridge-star-burst svg {
 }
 
 /* Help and support: the card's title opens the page; the page's own entry stays hidden. */
-.drive-bridge-help-link {
+.smart-sync-help-link {
 	display: none;
 }
 
-.drive-bridge-clickable {
+.smart-sync-clickable {
 	cursor: pointer;
 }
 
-.drive-bridge-clickable:hover .setting-item-name {
+.smart-sync-clickable:hover .setting-item-name {
 	text-decoration: underline;
 }
 
-.setting-item.drive-bridge-help-item {
+.setting-item.smart-sync-help-item {
 	align-items: center;
 	gap: var(--size-4-3);
 	cursor: pointer;
 }
 
-.is-mobile .setting-item.drive-bridge-help-item {
+.is-mobile .setting-item.smart-sync-help-item {
 	flex-direction: row;
 }
 
-.drive-bridge-help-icon {
+.smart-sync-help-icon {
 	display: flex;
 	flex: none;
 	color: var(--icon-color);
 }
 
 /* Google account page: "or", centred, between the two ways to connect. */
-.setting-item.drive-bridge-or {
+.setting-item.smart-sync-or {
 	padding-block: var(--size-2-2);
 	border-top: none;
 }
 
-.setting-item.drive-bridge-or + .setting-item {
+.setting-item.smart-sync-or + .setting-item {
 	border-top: none;
 }
 
-.setting-item.drive-bridge-or .setting-item-info {
+.setting-item.smart-sync-or .setting-item-info {
 	text-align: center;
 }
 
-.setting-item.drive-bridge-or .setting-item-name {
+.setting-item.smart-sync-or .setting-item-name {
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
 }
 
-.setting-item.drive-bridge-or .setting-item-description,
-.setting-item.drive-bridge-or .setting-item-control {
+.setting-item.smart-sync-or .setting-item-description,
+.setting-item.smart-sync-or .setting-item-control {
 	display: none;
 }
 
 /* Export settings: where Save to vault last put the file. */
-.drive-bridge-last-export {
+.smart-sync-last-export {
 	margin-top: var(--size-4-1);
 	color: var(--text-muted);
 }

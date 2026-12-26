@@ -37,7 +37,7 @@ export default function setupPage(
 			100: s(() => ({
 				desc: translate('setupSteps'),
 				name: 'dummy',
-				render: (setting) => setting.settingEl.addClass('drive-bridge-setting-tip'),
+				render: (setting) => setting.settingEl.addClass('smart-sync-setting-tip'),
 				search: false,
 			})),
 			// One row per Google Cloud step, each opening its Console page.

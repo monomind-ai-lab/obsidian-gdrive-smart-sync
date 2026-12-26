@@ -96,7 +96,7 @@ async function putChunk(
 }
 
 // Multipart upload sends metadata and content in a single request; no session needed.
-const createBoundary = () => `drive-bridge-${crypto.randomUUID()}`;
+const createBoundary = () => `smart-sync-${crypto.randomUUID()}`;
 export async function singleUpload(options: MultipartOptions, value: Binary): Promise<DriveFile> {
 	const boundary = createBoundary();
 	const body = concatBinary(

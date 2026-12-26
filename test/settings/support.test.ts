@@ -39,7 +39,7 @@ test('the report links open the matching issue form with the versions filled in'
 	for (const kind of ['bug', 'request'] as const) {
 		const url = new URL(reportUrl(kind));
 		expect(url.origin + url.pathname).toBe(
-			'https://github.com/mmayadag/drive-bridge/issues/new',
+			'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync/issues/new',
 		);
 		expect(url.searchParams.get('template')).toBe(`${kind}.yml`);
 		expect(url.searchParams.get('obsidian')).toBe('1.13.7');
@@ -173,7 +173,9 @@ test('the help row wires up the guide, bug, feature and problem report buttons',
 		buttons[1]?.trigger();
 		buttons[2]?.trigger();
 		expect(opened).toHaveLength(3);
-		expect(opened[0]).toBe('https://github.com/mmayadag/drive-bridge#readme');
+		expect(opened[0]).toBe(
+			'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync#readme',
+		);
 		expect(new URL(opened[1] as string).searchParams.get('template')).toBe('bug.yml');
 		expect(new URL(opened[2] as string).searchParams.get('template')).toBe('request.yml');
 	} finally {
@@ -185,7 +187,7 @@ test('the help row wires up the guide, bug, feature and problem report buttons',
 	expect(windows).toHaveLength(1);
 });
 
-test('the coffee row starts with the star link, then or, the button and the version', () => {
+test('the footer has the star link, then the version', () => {
 	const tree = supportSettings({
 		app: {} as never,
 		getLogs: () => '',
@@ -200,26 +202,21 @@ test('the coffee row starts with the star link, then or, the button and the vers
 	const controlEl = document.createElement('div');
 	item.render({ controlEl, settingEl });
 
-	expect(settingEl.classList.contains('drive-bridge-coffee')).toBe(true);
-	const star = controlEl.querySelector('a.drive-bridge-star-button');
+	expect(settingEl.classList.contains('smart-sync-about')).toBe(true);
+	const star = controlEl.querySelector('a.smart-sync-star-button');
 	expect(controlEl.firstElementChild).toBe(star);
-	expect(star?.getAttribute('href')).toBe('https://github.com/mmayadag/drive-bridge');
+	expect(star?.getAttribute('href')).toBe(
+		'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync',
+	);
 	expect(star?.getAttribute('rel')).toBe('noopener');
 	expect(star?.getAttribute('aria-label')).toBe('starOnGithubDescription');
-	expect(star?.querySelector('.drive-bridge-star-icon')).not.toBeNull();
-	const burst = star?.querySelector('.drive-bridge-star-burst');
+	expect(star?.querySelector('.smart-sync-star-icon')).not.toBeNull();
+	const burst = star?.querySelector('.smart-sync-star-burst');
 	expect(burst?.getAttribute('aria-hidden')).toBe('true');
 	expect(burst?.children).toHaveLength(6);
 	expect(star?.lastElementChild?.textContent).toBe('starOnGithub');
-	expect(star?.nextElementSibling?.textContent).toBe('or');
 
-	const link = controlEl.querySelector('a.drive-bridge-coffee-button');
-	expect(link?.getAttribute('href')).toBe('https://buymeacoffee.com/muratmayadag');
-	expect(link?.getAttribute('rel')).toBe('noopener');
-	expect(link?.querySelector('svg.drive-bridge-coffee-cup')).not.toBeNull();
-	expect(link?.textContent).toContain('buyMeACoffee');
-
-	const version = controlEl.querySelector('.drive-bridge-coffee-version');
+	const version = controlEl.querySelector('.smart-sync-about-version');
 	expect(version?.textContent).toContain('pluginVersion:');
 	const notes = version?.querySelector('a');
 	expect(notes?.textContent).toBe('whatsNew');
@@ -234,9 +231,9 @@ test('the help title opens the same items as a labelled list, each doing what it
 	expect(windows).toHaveLength(1);
 	const list = windows[0];
 	expect(list.title).toBe('helpAndSupport');
-	const rows = [...list.contentEl.querySelectorAll<HTMLElement>('.drive-bridge-help-item')];
+	const rows = [...list.contentEl.querySelectorAll<HTMLElement>('.smart-sync-help-item')];
 	expect(rows).toHaveLength(4);
-	expect(rows.every((row) => row.querySelector('.drive-bridge-help-icon'))).toBe(true);
+	expect(rows.every((row) => row.querySelector('.smart-sync-help-icon'))).toBe(true);
 
 	const opened: Array<string | URL> = [];
 	const originalOpen = window.open;
@@ -244,7 +241,9 @@ test('the help title opens the same items as a labelled list, each doing what it
 	try {
 		rows[0]?.click();
 		expect(list.closed).toBe(true);
-		expect(opened).toStrictEqual(['https://github.com/mmayadag/drive-bridge#readme']);
+		expect(opened).toStrictEqual([
+			'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync#readme',
+		]);
 		const { KeyboardEvent: Key } = rows[1].ownerDocument
 			.defaultView as unknown as typeof globalThis;
 		rows[1]?.dispatchEvent(new Key('keydown', { key: 'Enter' }));
@@ -286,16 +285,18 @@ test('help page rows run their item and undo their decoration when the tab re-re
 	expect(row.name).toBe('guideTitle');
 	const settingEl = document.createElement('div');
 	const cleanup = row.render({ settingEl });
-	expect(settingEl.querySelectorAll('.drive-bridge-help-icon')).toHaveLength(1);
+	expect(settingEl.querySelectorAll('.smart-sync-help-icon')).toHaveLength(1);
 
 	const opened: Array<string | URL> = [];
 	const originalOpen = window.open;
 	window.open = ((url: string | URL) => void opened.push(url)) as never;
 	try {
 		settingEl.click();
-		expect(opened).toStrictEqual(['https://github.com/mmayadag/drive-bridge#readme']);
+		expect(opened).toStrictEqual([
+			'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync#readme',
+		]);
 		cleanup();
-		expect(settingEl.querySelectorAll('.drive-bridge-help-icon')).toHaveLength(0);
+		expect(settingEl.querySelectorAll('.smart-sync-help-icon')).toHaveLength(0);
 		settingEl.click();
 		expect(opened).toHaveLength(1);
 	} finally {
@@ -307,7 +308,7 @@ test('with the help page entry on screen, the card title opens that page', () =>
 	const { setting } = helpRow();
 	helpItem().render(setting);
 	const group = document.createElement('div');
-	group.className = 'drive-bridge-help-link';
+	group.className = 'smart-sync-help-link';
 	const entry = group.createDiv({ cls: 'setting-item' });
 	document.body.append(group);
 	let opened = 0;

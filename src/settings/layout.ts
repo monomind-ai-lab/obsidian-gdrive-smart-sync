@@ -17,12 +17,12 @@ export const DELETIONS = 300;
 export const SYNC_STRATEGY = 50;
 export const CONFLICTS = 60;
 export const MORE = 7000;
-/** Help row and the coffee footer, after the sub-pages. */
+/** Help row and the footer, after the sub-pages. */
 export const HELP = 8000;
 /** The hidden entry of the help page, just before the Help and support card. */
 export const HELP_LINK = 7900;
-export const HELP_LINK_CLASS = 'drive-bridge-help-link';
-export const COFFEE = 9000;
+export const HELP_LINK_CLASS = 'smart-sync-help-link';
+export const ABOUT = 9000;
 export const PAGE = {
 	advanced: 3000,
 	automaticSync: 1000,

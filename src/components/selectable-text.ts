@@ -13,7 +13,7 @@ export function renderSelectableText(
 	if (hint) container.createEl('p', { cls: 'setting-item-description', text: hint });
 	const area = container.createEl('textarea', {
 		attr: { readonly: 'true', rows: '10', spellcheck: 'false' },
-		cls: 'drive-bridge-selectable-text',
+		cls: 'smart-sync-selectable-text',
 	});
 	area.value = text;
 	new Setting(container).addButton((button) =>

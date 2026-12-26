@@ -284,7 +284,7 @@ export default class Observability {
 		const startIcon = addRibbonIcon('refresh-cw', t('startSync'), () => {
 			if (isIdle()) void requestSync('manual');
 		});
-		startIcon.addClass('drive-bridge-ribbon-action');
+		startIcon.addClass('smart-sync-ribbon-action');
 		const stopIcon = addRibbonIcon('square', t('stopSync'), () => dispatch('syncCanceled'));
 		cleanupCallbacks.push(
 			isIdle.subscribe(
@@ -293,11 +293,11 @@ export default class Observability {
 					if (!svgIcon) return;
 					if (idle) {
 						startIcon.removeAttribute('aria-disabled');
-						svgIcon.removeClass('drive-bridge-spin');
+						svgIcon.removeClass('smart-sync-spin');
 						stopIcon.hide();
 					} else {
 						startIcon.setAttr('aria-disabled', 'true');
-						svgIcon.addClass('drive-bridge-spin');
+						svgIcon.addClass('smart-sync-spin');
 						stopIcon.show();
 					}
 				},
@@ -311,7 +311,8 @@ export default class Observability {
 		const bar = mountStatusBar(ctx.addStatusBarItem(), {
 			idle: ctx.isIdle,
 			idleText: this.t('idle'),
-			onClick: () => openPluginSettings(ctx.app, 'drive-bridge') || this.showSyncHistory(),
+			onClick: () =>
+				openPluginSettings(ctx.app, 'gdrive-smart-sync') || this.showSyncHistory(),
 			showText: this.settings.showStatusText,
 			text: this.progressText,
 		});

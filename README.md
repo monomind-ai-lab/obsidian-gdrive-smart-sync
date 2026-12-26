@@ -14,20 +14,20 @@ Run **Smart Sync for Google Drive** in whichever mode fits your setup—without 
 
 1. **Google Drive Only (Recommended for most users):** Your entire vault—Markdown notes, canvases, PDFs, and images—syncs across desktop, iOS, and Android through Google Drive, with smart Markdown merging, conflict copies, and external folder drops.
 2. **GitHub Only:** Best for text-first vaults and developer or agent workflows that want diffable Git commit history via the GitHub API without setting up Google Drive.
-3. **Google Drive + GitHub (Full Mirror):** Keep your **complete vault** in Google Drive for seamless desktop + mobile sync, while also syncing to GitHub for redundant off-site backup, full commit history, and repo-based automations. *(Nothing is stripped out of Google Drive, so iOS and Android stay fully self-contained.)*
+3. **Google Drive + GitHub (Full Mirror):** Keep your **complete vault** in Google Drive for seamless desktop + mobile sync, while also syncing to GitHub for redundant off-site backup, full commit history, and repo-based automations. _(Nothing is stripped out of Google Drive, so iOS and Android stay fully self-contained.)_
 
 > [!NOTE]
 > The Google Drive engine is available today. The GitHub engine is in active development.
 
 ## Backend comparison: Google Drive vs. GitHub vs. both
 
-| Capability | Google Drive Only | GitHub Only | Google Drive + GitHub (Mirror) |
-| :--- | :--- | :--- | :--- |
-| **Complete Vault on Mobile (iOS/Android)** | Yes | Yes (via GitHub API) | Yes (full vault stays in Google Drive) |
-| **Large Binaries (PDFs/Images)** | Ideal (uses your Drive quota) | Limited by Git repo size & file limits | Stored in Drive; optional exclusion rule for GitHub |
-| **Markdown Version History** | Drive file revisions | Full Git commits & diffs | Both Drive revisions and Git commits |
-| **External Automations** | Drive folder drops | Commits/PRs from scripts, CI, or agents | Both supported |
-| **Auth Required** | Google Cloud Desktop OAuth | GitHub PAT (fine-grained) | Both credentials |
+| Capability                                 | Google Drive Only             | GitHub Only                             | Google Drive + GitHub (Mirror)                      |
+| :----------------------------------------- | :---------------------------- | :-------------------------------------- | :-------------------------------------------------- |
+| **Complete Vault on Mobile (iOS/Android)** | Yes                           | Yes (via GitHub API)                    | Yes (full vault stays in Google Drive)              |
+| **Large Binaries (PDFs/Images)**           | Ideal (uses your Drive quota) | Limited by Git repo size & file limits  | Stored in Drive; optional exclusion rule for GitHub |
+| **Markdown Version History**               | Drive file revisions          | Full Git commits & diffs                | Both Drive revisions and Git commits                |
+| **External Automations**                   | Drive folder drops            | Commits/PRs from scripts, CI, or agents | Both supported                                      |
+| **Auth Required**                          | Google Cloud Desktop OAuth    | GitHub PAT (fine-grained)               | Both credentials                                    |
 
 ## Highlights
 

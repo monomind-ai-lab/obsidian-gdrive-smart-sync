@@ -88,8 +88,8 @@ test('fails to read the account on an error response', async () => {
 test('refresh sends the user client and records the granted scope', async () => {
 	reset({ json: { access_token: 'a', expires_in: 3600, scope: `${FULL_DRIVE} openid` } });
 	const { storage } = secretStorage([
-		['drive-bridge-gdrive-refresh-token', 'refresh'],
-		['drive-bridge-gdrive-client-secret', 'my-secret'],
+		['gdrive-smart-sync-refresh-token', 'refresh'],
+		['gdrive-smart-sync-client-secret', 'my-secret'],
 	]);
 	const manager = new TokenManager(storage, () => 'my-client', translate);
 	expect(await manager.getToken()).toBe('a');
@@ -101,8 +101,8 @@ test('refresh sends the user client and records the granted scope', async () => 
 test('detects a token limited to drive.file', async () => {
 	reset({ json: { access_token: 'a', expires_in: 3600, scope: `${FULL_DRIVE}.file` } });
 	const { storage } = secretStorage([
-		['drive-bridge-gdrive-refresh-token', 'refresh'],
-		['drive-bridge-gdrive-client-secret', 'my-secret'],
+		['gdrive-smart-sync-refresh-token', 'refresh'],
+		['gdrive-smart-sync-client-secret', 'my-secret'],
 	]);
 	const manager = new TokenManager(storage, () => 'my-client', translate);
 	await manager.getToken();
@@ -115,8 +115,8 @@ test('caches tokens and retries bearer requests after a 401', async () => {
 		{ json: { access_token: 'second', expires_in: 3600 } },
 	);
 	const secrets = new Map([
-		['drive-bridge-gdrive-refresh-token', 'refresh'],
-		['drive-bridge-gdrive-client-secret', 'my-secret'],
+		['gdrive-smart-sync-refresh-token', 'refresh'],
+		['gdrive-smart-sync-client-secret', 'my-secret'],
 	]);
 	const storage = {
 		deleteSecret: (id: string) => void secrets.delete(id),
@@ -146,7 +146,7 @@ test('caches tokens and retries bearer requests after a 401', async () => {
 
 test('refuses to refresh without a client configured', async () => {
 	reset();
-	const secrets = new Map([['drive-bridge-gdrive-refresh-token', 'refresh']]);
+	const secrets = new Map([['gdrive-smart-sync-refresh-token', 'refresh']]);
 	const storage = {
 		deleteSecret: (id: string) => void secrets.delete(id),
 		getSecret: (id: string) => secrets.get(id),
@@ -179,14 +179,14 @@ test('stores the client secret in secret storage and clears it when emptied', ()
 	expect(manager.getCredentials()).toStrictEqual(credentials);
 	expect(manager.hasCredentials()).toBe(true);
 	manager.setClientSecret('');
-	expect(secrets.has('drive-bridge-gdrive-client-secret')).toBe(false);
+	expect(secrets.has('gdrive-smart-sync-client-secret')).toBe(false);
 	expect(manager.hasCredentials()).toBe(false);
 });
 
 async function refreshError(json: object, refreshToken = 'refresh') {
 	reset({ json, status: 400 });
-	const entries: Array<[string, string]> = [['drive-bridge-gdrive-client-secret', 'my-secret']];
-	if (refreshToken) entries.push(['drive-bridge-gdrive-refresh-token', refreshToken]);
+	const entries: Array<[string, string]> = [['gdrive-smart-sync-client-secret', 'my-secret']];
+	if (refreshToken) entries.push(['gdrive-smart-sync-refresh-token', refreshToken]);
 	const { storage } = secretStorage(entries);
 	const manager = new TokenManager(storage, () => 'my-client', translate);
 	return manager.getToken().then(
@@ -204,8 +204,8 @@ test('refresh errors read in the plugin language', async () => {
 });
 
 const SCOPED = {
-	clientSecret: 'drive-bridge-gdrive-client-secret-vault1',
-	refreshToken: 'drive-bridge-gdrive-refresh-token-vault1',
+	clientSecret: 'gdrive-smart-sync-client-secret-vault1',
+	refreshToken: 'gdrive-smart-sync-refresh-token-vault1',
 };
 const TOKEN = { json: { access_token: 'a', expires_in: 3600, scope: FULL_DRIVE } };
 const account = (permissionId: string) => ({
@@ -213,14 +213,14 @@ const account = (permissionId: string) => ({
 });
 
 test('a vault keeps its secrets under its own ids', () => {
-	const { secrets, storage } = secretStorage([['drive-bridge-gdrive-refresh-token', 'other']]);
+	const { secrets, storage } = secretStorage([['gdrive-smart-sync-refresh-token', 'other']]);
 	const manager = new TokenManager(storage, () => 'my-client', translate, { ids: SCOPED });
 	expect(manager.getRefreshToken()).toBeUndefined();
 	manager.setRefreshToken('mine');
 	manager.setClientSecret('my-secret');
 	expect(secrets.get(SCOPED.refreshToken)).toBe('mine');
 	expect(secrets.get(SCOPED.clientSecret)).toBe('my-secret');
-	expect(secrets.get('drive-bridge-gdrive-refresh-token')).toBe('other');
+	expect(secrets.get('gdrive-smart-sync-refresh-token')).toBe('other');
 });
 
 test("a stored token is checked once against the vault's account", async () => {

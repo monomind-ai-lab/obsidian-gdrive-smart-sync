@@ -61,8 +61,8 @@ void mock.module('@/gdrive/folder-picker', () => ({ default: FolderPickerModalSp
 const { TokenManager } = await import('@/gdrive/auth');
 const { default: gdriveSetting } = await import('@/gdrive/setting');
 
-const SECRET_ID = 'drive-bridge-gdrive-client-secret';
-const REFRESH_ID = 'drive-bridge-gdrive-refresh-token';
+const SECRET_ID = 'gdrive-smart-sync-client-secret';
+const REFRESH_ID = 'gdrive-smart-sync-refresh-token';
 const FULL_DRIVE = 'https://www.googleapis.com/auth/drive';
 
 // Real crypto (PKCE's code challenge) and jsdom take actual wall-clock time, not a fixed
@@ -618,7 +618,7 @@ test('the setup-tip row adds its class', () => {
 	const { rowByName } = setup({ clientId: 'client', secret: 'secret' });
 	const settingEl = document.createElement('div');
 	render(rowByName('dummy'), { settingEl });
-	expect(settingEl.classList.contains('drive-bridge-setting-tip')).toBe(true);
+	expect(settingEl.classList.contains('smart-sync-setting-tip')).toBe(true);
 });
 
 test('disconnect forgets the token on this device and resets the module', () => {
@@ -686,13 +686,13 @@ test('connected without a client ID, the field is outlined and says why it matte
 	expect(rowByName('clientId')?.desc).toBe('clientIdNeeded');
 	const setting = fakeSetting();
 	render(rowByName('clientId'), setting);
-	expect(setting.texts[0]?.text.inputEl.classes.has('drive-bridge-invalid-input')).toBe(true);
+	expect(setting.texts[0]?.text.inputEl.classes.has('smart-sync-invalid-input')).toBe(true);
 
 	const other = setup({ clientId: '123-abc.apps.googleusercontent.com', secret: 'secret' });
 	expect(other.rowByName('clientId')?.desc).toBe('clientIdDescription');
 	const plain = fakeSetting();
 	render(other.rowByName('clientId'), plain);
-	expect(plain.texts[0]?.text.inputEl.classes.has('drive-bridge-invalid-input')).toBe(false);
+	expect(plain.texts[0]?.text.inputEl.classes.has('smart-sync-invalid-input')).toBe(false);
 });
 
 test('connected, Test connection checks again and says how it went; export opens the export', async () => {
@@ -725,7 +725,7 @@ test('the or row marks itself, and the last setup step signs in', async () => {
 	});
 	const settingEl = document.createElement('div');
 	render(rowByName('or'), { settingEl });
-	expect(settingEl.classList.contains('drive-bridge-or')).toBe(true);
+	expect(settingEl.classList.contains('smart-sync-or')).toBe(true);
 
 	const opened: Array<string | URL> = [];
 	const originalOpen = window.open;

@@ -44,7 +44,7 @@ type Group = Record<number, () => { render: (setting: never) => void }>;
 
 function baseSettings() {
 	return {
-		exportLogsDirectory: 'Drive Bridge Logs/',
+		exportLogsDirectory: 'Smart Sync Logs/',
 		scheduledSync: { enabled: false },
 		skipState: { failures: {}, skipped: [] as Array<string> },
 	};
@@ -179,7 +179,7 @@ test('the export row normalizes the typed directory on blur and exports on click
 	developmentGroup(ctx)[2000]().render(setting as never);
 
 	blurHandler?.();
-	expect(ctx.settings.exportLogsDirectory).not.toBe('Drive Bridge Logs/');
+	expect(ctx.settings.exportLogsDirectory).not.toBe('Smart Sync Logs/');
 	expect(ctx.savedCalls).toHaveLength(1);
 
 	await button.trigger();

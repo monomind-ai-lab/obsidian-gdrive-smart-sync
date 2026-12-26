@@ -23,7 +23,7 @@ body.theme-dark { background: #000; color: #dadada; --card: #1e1e1e; --muted: #9
   --text-faint: #666; --background-secondary: #2a2a2a; --background-modifier-border-hover: #666; }
 body.theme-light { background: #f2f2f7; color: #222; --card: #fff; --muted: #777;
   --text-faint: #999; --background-secondary: #eee; --background-modifier-border-hover: #aaa; }
-.drive-bridge-setting { container-type: inline-size; }
+.smart-sync-setting { container-type: inline-size; }
 .card { background: var(--card); border-radius: 22px; padding: 2px 16px; margin-bottom: 14px; }
 .label { font-size: 12px; color: var(--muted); margin: 0 6px 6px; }
 .setting-item { display: flex; align-items: center; gap: 8px; padding: 14px 0; }
@@ -42,36 +42,34 @@ const row = (name: string, desc: string, control: string, cls = '') =>
 	`<div class="setting-item ${cls}"><div class="setting-item-info"><div class="setting-item-name">${name}</div><div class="setting-item-description">${desc}</div></div><div class="setting-item-control">${control}</div></div>`;
 
 const flow = (d: string) =>
-	`<svg aria-hidden="true" viewBox="0 0 124 28" class="drive-bridge-flow"><rect height="20" rx="5" width="36" x="2" y="4" class="drive-bridge-flow-vault"/><text x="20" y="17.5">Vault</text><rect height="20" rx="10" width="36" x="86" y="4" class="drive-bridge-flow-drive"/><text x="104" y="17.5" class="drive-bridge-flow-dark">Drive</text><path d="${d}" class="drive-bridge-flow-arrow"/></svg>`;
+	`<svg aria-hidden="true" viewBox="0 0 124 28" class="smart-sync-flow"><rect height="20" rx="5" width="36" x="2" y="4" class="smart-sync-flow-vault"/><text x="20" y="17.5">Vault</text><rect height="20" rx="10" width="36" x="86" y="4" class="smart-sync-flow-drive"/><text x="104" y="17.5" class="smart-sync-flow-dark">Drive</text><path d="${d}" class="smart-sync-flow-arrow"/></svg>`;
 
 const choice = (checked: boolean, name: string, desc: string, extra: string) =>
-	`<div class="setting-item drive-bridge-choice"><div class="drive-bridge-radio${checked ? ' is-checked' : ''}"></div><div class="setting-item-info"><div class="setting-item-name">${name}</div><div class="setting-item-description">${desc}${extra}</div></div><div class="setting-item-control"></div></div>`;
-
-const CUP = `<svg aria-hidden="true" viewBox="0 0 40 54" class="drive-bridge-coffee-cup"><path class="drive-bridge-coffee-milk" d="M10.5 26.5c3-2 6-2 9.5 0s7 2 10-.5L28.2 47.5c-.2 1.6-1.4 2.5-3 2.5H14.8c-1.6 0-2.8-.9-3-2.5z"/><path class="drive-bridge-coffee-line" d="M8 17l3.5 31c.2 1.6 1.4 2.5 3 2.5h11c1.6 0 2.8-.9 3-2.5L32 17"/><path class="drive-bridge-coffee-line" d="M8 10.5h24a3.5 3.5 0 0 1 0 7H8a3.5 3.5 0 0 1 0-7z"/><path class="drive-bridge-coffee-line" d="M9 10.5c0-5 22-6.5 22-1"/><path class="drive-bridge-coffee-line" d="M13 8c3-2 12-2 14 0"/></svg>`;
+	`<div class="setting-item smart-sync-choice"><div class="smart-sync-radio${checked ? ' is-checked' : ''}"></div><div class="setting-item-info"><div class="setting-item-name">${name}</div><div class="setting-item-description">${desc}${extra}</div></div><div class="setting-item-control"></div></div>`;
 
 // Lucide's star, as Obsidian's setIcon draws it.
 const STAR = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon lucide-star"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>`;
 
 /** Each fixture is one card of settings rows, as the plugin renders them. */
 const FIXTURES: Record<string, string> = {
-	'coffee footer': `<div class="setting-item drive-bridge-coffee"><div class="setting-item-info">Buy me a coffee</div><div class="setting-item-control"><a class="drive-bridge-star-button" href="#"><span class="drive-bridge-star-icon">${STAR}</span><span>Star on GitHub</span></a><div class="drive-bridge-coffee-or">or</div><a class="drive-bridge-coffee-button" href="#">${CUP}<span>Buy me a coffee</span></a><div class="drive-bridge-coffee-version">Drive Bridge 0.0.0</div></div></div>`,
 	conflicts: choice(
 		true,
 		'Rename and keep both',
 		'The newer edit keeps the name; the other is saved beside it.',
-		'<div class="drive-bridge-choice-example">note.md edited on two devices → note.md + note.conflict.md</div>',
+		'<div class="smart-sync-choice-example">note.md edited on two devices → note.md + note.conflict.md</div>',
 	),
 	'connect account': row(
 		'Connect account',
 		'Run <code>rclone authorize</code> on a computer and paste the token.',
 		'<input type="password" placeholder="Refresh token or rclone output"><button class="mod-cta">Connect</button>',
-		'drive-bridge-stacked-setting',
+		'smart-sync-stacked-setting',
 	),
+	footer: `<div class="setting-item smart-sync-about"><div class="setting-item-info">Star on GitHub</div><div class="setting-item-control"><a class="smart-sync-star-button" href="#"><span class="smart-sync-star-icon">${STAR}</span><span>Star on GitHub</span></a><div class="smart-sync-about-version">Smart Sync 0.0.0</div></div></div>`,
 	'merge markers': row(
 		'"Ours" conflict markers',
 		'Markers around local changes in a merge conflict.',
 		'<input type="text" value="&lt;mark class=&quot;conflict ours&quot;&gt;"><input type="text" value="&lt;/mark&gt;">',
-		'drive-bridge-togglable-value drive-bridge-marker-setting',
+		'smart-sync-togglable-value smart-sync-marker-setting',
 	),
 	'sync strategy': [
 		choice(
@@ -103,7 +101,7 @@ function page(css: string, theme: 'dark' | 'light') {
 	const cards = Object.entries(FIXTURES)
 		.map(([name, html]) => `<div class="label">${name}</div><div class="card">${html}</div>`)
 		.join('');
-	return `<html><head><style>${BASE}\n${css}</style></head><body class="is-mobile theme-${theme}"><div class="drive-bridge-setting">${cards}</div></body></html>`;
+	return `<html><head><style>${BASE}\n${css}</style></head><body class="is-mobile theme-${theme}"><div class="smart-sync-setting">${cards}</div></body></html>`;
 }
 
 const outIndex = Bun.argv.indexOf('--out');

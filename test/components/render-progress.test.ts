@@ -14,14 +14,14 @@ test('lays out the current item and the count above a bar', () => {
 	const container = document.createElement('div');
 	const { bar, barEl, left, right } = renderProgress(container, 'is-compact');
 	const section = container.firstElementChild as HTMLElement;
-	expect([...section.classList]).toStrictEqual(['drive-bridge-progress', 'is-compact']);
-	const text = section.querySelector('.drive-bridge-progress-text');
+	expect([...section.classList]).toStrictEqual(['smart-sync-progress', 'is-compact']);
+	const text = section.querySelector('.smart-sync-progress-text');
 	expect(text?.firstElementChild).toBe(left);
 	expect(text?.lastElementChild).toBe(right);
-	expect(left.className).toBe('drive-bridge-progress-current');
-	expect(right.className).toBe('drive-bridge-progress-count');
+	expect(left.className).toBe('smart-sync-progress-current');
+	expect(right.className).toBe('smart-sync-progress-count');
 	expect(section.lastElementChild).toBe(barEl);
-	expect(barEl.className).toBe('drive-bridge-progress-bar');
+	expect(barEl.className).toBe('smart-sync-progress-bar');
 	expect((bar as unknown as ProgressBarSpy).containerEl).toBe(barEl);
 });
 
@@ -29,7 +29,7 @@ test('without an extra class, only the base class is set', () => {
 	const container = document.createElement('div');
 	const { barEl } = renderProgress(container);
 	expect([...(container.firstElementChild as HTMLElement).classList]).toStrictEqual([
-		'drive-bridge-progress',
+		'smart-sync-progress',
 	]);
 	expect(bars.at(-1)).toBe(barEl);
 });

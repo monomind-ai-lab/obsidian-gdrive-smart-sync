@@ -24,8 +24,8 @@ const { TokenManager } = await import('@/gdrive/auth');
 const { connectWithToken, findMissingInput } = await import('@/gdrive/connect');
 
 const FULL_DRIVE = 'https://www.googleapis.com/auth/drive';
-const REFRESH_ID = 'drive-bridge-gdrive-refresh-token';
-const SECRET_ID = 'drive-bridge-gdrive-client-secret';
+const REFRESH_ID = 'gdrive-smart-sync-refresh-token';
+const SECRET_ID = 'gdrive-smart-sync-client-secret';
 
 function manager(entries: Array<[string, string]>, clientId = 'my-client') {
 	const secrets = new Map(entries);

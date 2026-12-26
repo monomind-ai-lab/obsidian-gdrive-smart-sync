@@ -14,7 +14,7 @@ const { noteUpdate, releaseNotesUrl } = await import('@/modules/whats-new');
 
 function device(shown?: unknown) {
 	const local = new Map<string, unknown>();
-	if (shown !== undefined) local.set('drive-bridge-last-version', shown);
+	if (shown !== undefined) local.set('gdrive-smart-sync-last-version', shown);
 	const app = {
 		loadLocalStorage: (key: string) => local.get(key),
 		saveLocalStorage: (key: string, value: unknown) => void local.set(key, value),
@@ -30,7 +30,7 @@ function device(shown?: unknown) {
 
 test('release notes link to this version on GitHub', () => {
 	expect(releaseNotesUrl('1.2.3')).toBe(
-		'https://github.com/mmayadag/drive-bridge/releases/tag/1.2.3',
+		'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync/releases/tag/1.2.3',
 	);
 	expect(releaseNotesUrl()).toEndWith(`/tag/${VERSION}`);
 });
@@ -39,7 +39,7 @@ test('a fresh install remembers the version and shows nothing', () => {
 	const { ctx, local } = device();
 	noteUpdate(ctx);
 	expect(notices).toStrictEqual([]);
-	expect(local.get('drive-bridge-last-version')).toBe(VERSION);
+	expect(local.get('gdrive-smart-sync-last-version')).toBe(VERSION);
 });
 
 test('after an update, the notice shows once and links to the notes', () => {
@@ -47,7 +47,7 @@ test('after an update, the notice shows once and links to the notes', () => {
 	noteUpdate(ctx);
 	expect(translated).toStrictEqual([['updatedTo', { url: releaseNotesUrl(), version: VERSION }]]);
 	expect(notices).toStrictEqual([['updatedTo', 15_000]]);
-	expect(local.get('drive-bridge-last-version')).toBe(VERSION);
+	expect(local.get('gdrive-smart-sync-last-version')).toBe(VERSION);
 
 	noteUpdate(ctx);
 	expect(notices).toHaveLength(1);

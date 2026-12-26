@@ -52,7 +52,7 @@ export type Translations = MergeSingleKey<InternalModules, 'i18n'>;
 /** Lets a module declare the slice of the context it needs, checked against the real context. */
 export type SelectFromContext<O extends object> = Context extends O ? O : never;
 
-export default class DriveBridge extends Plugin {
+export default class SmartSync extends Plugin {
 	context?: Context;
 	readonly allModules = new Set(internalModules);
 	declare settings: Settings;

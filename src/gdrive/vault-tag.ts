@@ -115,7 +115,7 @@ export async function reconcileTag(
 	}
 	if (remoteId !== localId)
 		throw new Error(
-			'This Drive folder is tagged for a different vault, so Drive Bridge will not use it. ' +
+			'This Drive folder is tagged for a different vault, so Smart Sync will not use it. ' +
 				'If this device should take over this folder, use Forget this device’s folder ' +
 				'tag under Advanced → Development; otherwise point the base directory at a ' +
 				'different folder.',

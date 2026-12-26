@@ -1,15 +1,15 @@
 {
-	"name": "drive-bridge",
-	"version": "0.5.7",
+	"name": "gdrive-smart-sync",
+	"version": "0.1.0",
 	"private": true,
-	"license": "MIT",
+	"license": "GPL-3.0-only",
 	"author": {
-		"name": "Murat Mayadağ",
-		"url": "https://github.com/mmayadag"
+		"name": "Monomind AI Lab",
+		"url": "https://github.com/monomind-ai-lab"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/mmayadag/drive-bridge.git"
+		"url": "git+https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync.git"
 	},
 	"type": "module",
 	"scripts": {

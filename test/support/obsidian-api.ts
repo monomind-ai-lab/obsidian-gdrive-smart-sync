@@ -32,7 +32,7 @@ export class TFile {}
 // Enough of Plugin, Modal and PluginSettingTab for the built bundle's onload to run
 // (test/bundle-load.test.ts); unit tests only need the classes to exist.
 export class Plugin {
-	manifest = { id: 'drive-bridge', version: 'test' };
+	manifest = { id: 'gdrive-smart-sync', version: 'test' };
 	constructor(readonly app: unknown) {}
 	addCommand(command: unknown) {
 		return command;

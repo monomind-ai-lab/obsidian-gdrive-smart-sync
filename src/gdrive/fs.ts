@@ -44,7 +44,7 @@ function notFoundError(key: string): Error {
 
 /**
  * Google Drive stores files by immutable id inside real folders, while
- * Drive Bridge speaks path keys. Fs translates keys to ids
+ * Smart Sync speaks path keys. Fs translates keys to ids
  * and caches the mapping.
  *
  * Limitation: cannot download a file with known key but not cached ID, this is
@@ -344,7 +344,7 @@ export default class GdriveFs implements RootFs {
 		return toFileStat(key, entry);
 	}
 
-	// When Drive Bridge calls `exists()`, the only possibility is that something is unexpected, don't trust cache here
+	// When Smart Sync calls `exists()`, the only possibility is that something is unexpected, don't trust cache here
 	async exists(key: string): Promise<boolean> {
 		if (key === this.rootKey) return (await this.resolveRoot(key)) !== undefined;
 		return (await this.resolveIdFresh(key)) !== undefined;

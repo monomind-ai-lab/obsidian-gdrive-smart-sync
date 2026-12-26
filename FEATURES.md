@@ -1,6 +1,6 @@
 # Features
 
-A closer look at what Drive Bridge does. Setup steps and every setting are in
+A closer look at what Smart Sync does. Setup steps and every setting are in
 [TECHNICAL.md](TECHNICAL.md).
 
 ## Two-way sync
@@ -19,7 +19,7 @@ Details: [Sync strategies](TECHNICAL.md#sync-strategies),
 
 ## Sees every file
 
-Most Drive plugins only see files they created themselves. Drive Bridge uses
+Most Drive plugins only see files they created themselves. Smart Sync uses
 full Drive access, so anything that lands in its folder, from an AI assistant,
 a script, a teammate or a backup job, comes into your vault on the next sync.
 Filter rules decide what is left out. Details:

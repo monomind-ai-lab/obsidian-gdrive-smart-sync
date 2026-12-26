@@ -262,11 +262,11 @@ export default class ProgressModal extends Modal {
 			{ deps: [this.ctx.walkProgress, this.ctx.syncStage, this.ctx.executionProgress] },
 		);
 
-		const container = contentEl.createDiv('drive-bridge-progress-modal');
+		const container = contentEl.createDiv('smart-sync-progress-modal');
 		const { bar, barEl, left, right } = renderProgress(container);
-		this.description = container.createEl('p', 'drive-bridge-progress-description');
+		this.description = container.createEl('p', 'smart-sync-progress-description');
 		this.description.hide();
-		this.detailContainer = container.createDiv('drive-bridge-progress-details');
+		this.detailContainer = container.createDiv('smart-sync-progress-details');
 		this.detailContainer.hide();
 
 		this.modalCleanupCallbacks.subscribe(

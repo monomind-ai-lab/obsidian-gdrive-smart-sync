@@ -125,7 +125,7 @@ export default function filterSettings({
 					}
 				});
 				setting.addExtraButton((button) => {
-					const activeClasses = ['drive-bridge-toggle-active'];
+					const activeClasses = ['smart-sync-toggle-active'];
 					const updateStatus = () => {
 						if (item.value.caseSensitive)
 							button.extraSettingsEl.addClasses(activeClasses);

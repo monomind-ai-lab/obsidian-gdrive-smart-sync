@@ -9,11 +9,11 @@ export type WhatsNewTranslations = {
 };
 
 // Per vault and device, never synced: each device notes its own update once.
-const SHOWN_KEY = 'drive-bridge-last-version';
+const SHOWN_KEY = 'gdrive-smart-sync-last-version';
 
 /** This version's release notes on GitHub. Opened by the user in the browser, never fetched. */
 export function releaseNotesUrl(version = VERSION) {
-	return `https://github.com/mmayadag/drive-bridge/releases/tag/${version}`;
+	return `https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync/releases/tag/${version}`;
 }
 
 /**

@@ -5,7 +5,7 @@
 
 import { open, seal } from '@/shared/secret-box';
 
-const FORMAT = 'drive-bridge-settings';
+const FORMAT = 'smart-sync-settings';
 const VERSION = 1;
 
 /** Per-device state that is not a preference and never travels. */
@@ -90,7 +90,7 @@ export async function buildTransfer(
 	};
 }
 
-/** Undefined when the text is not a Drive Bridge settings export. */
+/** Undefined when the text is not a Smart Sync settings export. */
 export function parseTransfer(text: string): Transfer | undefined {
 	let parsed: unknown;
 	try {

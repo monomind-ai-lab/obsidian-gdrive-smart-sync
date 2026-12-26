@@ -84,7 +84,7 @@ function fakeButton() {
 			addClasses: (list: Array<string>) => list.forEach((c) => classes.add(c)),
 			removeClasses: (list: Array<string>) => list.forEach((c) => classes.delete(c)),
 		},
-		hasActiveClass: () => classes.has('drive-bridge-toggle-active'),
+		hasActiveClass: () => classes.has('smart-sync-toggle-active'),
 		onClick: (fn: () => void) => {
 			onClickHandler = fn;
 			return button;

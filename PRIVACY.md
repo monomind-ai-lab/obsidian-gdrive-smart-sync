@@ -5,7 +5,7 @@ between your own device and your own Google Drive, and nowhere else.
 
 ## Your notes
 
-Drive Bridge talks to two places: the Google Drive folder you point it at, and
+Smart Sync talks to two places: the Google Drive folder you point it at, and
 a webhook URL if you configure one yourself. Nobody else receives your files,
 file names, folder names or Google account.
 
@@ -76,7 +76,7 @@ There is no telemetry, no usage statistics, no crash reporting and no
 analytics of any kind. The plugin never phones home, on any schedule, in any
 build. Nothing counts how often you use it or whether you use it at all.
 
-If you want to report a problem, **Settings → Drive Bridge → Export logs to
+If you want to report a problem, **Settings → Smart Sync → Export logs to
 file** writes the sync log into your vault so you can read it and decide what
 to share.
 
@@ -89,4 +89,4 @@ address you typed, over https. Leave the fields empty and nothing is sent.
 
 ## Questions
 
-Open an issue: https://github.com/mmayadag/drive-bridge/issues
+Open an issue: https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync/issues

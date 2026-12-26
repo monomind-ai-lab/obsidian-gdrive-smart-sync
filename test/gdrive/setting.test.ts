@@ -12,8 +12,8 @@ const { TokenManager } = await import('@/gdrive/auth');
 const { default: gdriveSetting, describeAccount } = await import('@/gdrive/setting');
 const { ADVANCED, DELETIONS, MORE, PAGE } = await import('@/settings/layout');
 
-const SECRET_ID = 'drive-bridge-gdrive-client-secret';
-const REFRESH_ID = 'drive-bridge-gdrive-refresh-token';
+const SECRET_ID = 'gdrive-smart-sync-client-secret';
+const REFRESH_ID = 'gdrive-smart-sync-refresh-token';
 
 function setup({
 	clientId = '',

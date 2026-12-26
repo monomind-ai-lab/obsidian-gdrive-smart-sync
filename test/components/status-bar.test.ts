@@ -14,9 +14,9 @@ test('opens the plugin tab when Obsidian offers it, and says so when it does not
 	const app = {
 		setting: { open: () => calls.push('open'), openTabById: (id: string) => calls.push(id) },
 	};
-	expect(openPluginSettings(app as never, 'drive-bridge')).toBe(true);
-	expect(calls).toStrictEqual(['open', 'drive-bridge']);
-	expect(openPluginSettings({} as never, 'drive-bridge')).toBe(false);
+	expect(openPluginSettings(app as never, 'gdrive-smart-sync')).toBe(true);
+	expect(calls).toStrictEqual(['open', 'gdrive-smart-sync']);
+	expect(openPluginSettings({} as never, 'gdrive-smart-sync')).toBe(false);
 	const broken = {
 		setting: {
 			open: () => {},
@@ -25,7 +25,7 @@ test('opens the plugin tab when Obsidian offers it, and says so when it does not
 			},
 		},
 	};
-	expect(openPluginSettings(broken as never, 'drive-bridge')).toBe(false);
+	expect(openPluginSettings(broken as never, 'gdrive-smart-sync')).toBe(false);
 });
 
 test('the status item shows the text, spins while busy, hides its text on request, and clicks', () => {
@@ -41,14 +41,14 @@ test('the status item shows the text, spins while busy, hides its text on reques
 		showText: true,
 		text,
 	});
-	const label = el.querySelector('.drive-bridge-status-text') as HTMLElement;
+	const label = el.querySelector('.smart-sync-status-text') as HTMLElement;
 	expect(label.textContent).toBe('Idle');
-	expect(tooltips.at(-1)).toBe('Drive Bridge · Idle');
+	expect(tooltips.at(-1)).toBe('Smart Sync · Idle');
 	text('Already synced');
 	expect(label.textContent).toBe('Already synced');
-	expect(tooltips.at(-1)).toBe('Drive Bridge · Already synced');
+	expect(tooltips.at(-1)).toBe('Smart Sync · Already synced');
 	idle(false);
-	expect(el.firstElementChild?.classList.contains('drive-bridge-spin')).toBe(true);
+	expect(el.firstElementChild?.classList.contains('smart-sync-spin')).toBe(true);
 	bar.showText(false);
 	expect(label.style.display).toBe('none');
 	bar.showText(true);
@@ -69,7 +69,5 @@ test('the text can start hidden', () => {
 		showText: false,
 		text: ref(''),
 	});
-	expect((el.querySelector('.drive-bridge-status-text') as HTMLElement).style.display).toBe(
-		'none',
-	);
+	expect((el.querySelector('.smart-sync-status-text') as HTMLElement).style.display).toBe('none');
 });

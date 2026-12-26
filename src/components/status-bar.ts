@@ -36,15 +36,15 @@ export function mountStatusBar(
 		onClick: () => void;
 	},
 ) {
-	statusEl.addClass('mod-clickable', 'drive-bridge-status');
+	statusEl.addClass('mod-clickable', 'smart-sync-status');
 	setIcon(statusEl, 'refresh-cw');
 	const icon = statusEl.firstElementChild;
-	const status = statusEl.createSpan({ cls: 'drive-bridge-status-text' });
+	const status = statusEl.createSpan({ cls: 'smart-sync-status-text' });
 	const showText = (shown: boolean) => (shown ? status.show() : status.hide());
 	showText(options.showText);
 	statusEl.addEventListener('click', options.onClick);
 	const cleanups = [
-		options.idle.subscribe((idle) => icon?.toggleClass('drive-bridge-spin', !idle), {
+		options.idle.subscribe((idle) => icon?.toggleClass('smart-sync-spin', !idle), {
 			immediate: true,
 		}),
 		options.text.subscribe(
@@ -52,7 +52,7 @@ export function mountStatusBar(
 				const shown = text || options.idleText;
 				status.setText(shown);
 				// The whole status on hover, so the icon alone still says it.
-				setTooltip(statusEl, `Drive Bridge · ${shown}`, { placement: 'top' });
+				setTooltip(statusEl, `Smart Sync · ${shown}`, { placement: 'top' });
 			},
 			{ immediate: true },
 		),

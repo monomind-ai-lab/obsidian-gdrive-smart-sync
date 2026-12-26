@@ -23,10 +23,10 @@ export default class PreviewModal extends Modal {
 	onOpen() {
 		const { title, description, done, tasks, translate } = this.options;
 		this.setTitle(title);
-		const container = this.contentEl.createDiv('drive-bridge-progress-modal');
-		container.createEl('p', { cls: 'drive-bridge-progress-description', text: description });
+		const container = this.contentEl.createDiv('smart-sync-progress-modal');
+		container.createEl('p', { cls: 'smart-sync-progress-description', text: description });
 		if (tasks.length) {
-			const details = container.createDiv('drive-bridge-progress-details');
+			const details = container.createDiv('smart-sync-progress-details');
 			mountFileTree(details, tasks, translate, { readOnly: true });
 		}
 		new Setting(this.contentEl).addButton((button) =>

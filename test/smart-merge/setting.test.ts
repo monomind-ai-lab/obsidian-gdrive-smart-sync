@@ -111,7 +111,7 @@ test('each row shows its start and end markers and saves an edit on blur', () =>
 	for (const [index, item] of (definition.items ?? []).entries()) {
 		const { classes, setting, texts } = fakeSetting();
 		item.render?.(setting);
-		expect(classes).toEqual(['drive-bridge-togglable-value', 'drive-bridge-marker-setting']);
+		expect(classes).toEqual(['smart-sync-togglable-value', 'smart-sync-marker-setting']);
 		const [startKey, endKey] = keys[index];
 		expect(texts.map((text) => [text.inputEl.value, text.placeholder])).toEqual([
 			[settings[startKey], 'start'],

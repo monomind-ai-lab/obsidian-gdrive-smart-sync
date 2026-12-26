@@ -23,22 +23,20 @@ function mount(undo: boolean) {
 		new RemoveRemote({ ...options, key: 'gone/a.md', remote: file('gone/a.md') }),
 	];
 	const tree = mountFileTree(el, tasks, translate, { undo });
-	const rows = [...el.querySelectorAll<HTMLElement>('.drive-bridge-file-tree-row')];
+	const rows = [...el.querySelectorAll<HTMLElement>('.smart-sync-file-tree-row')];
 	const row = (label: string) =>
 		rows.find((candidate) =>
-			candidate
-				.querySelector('.drive-bridge-file-tree-label')
-				?.textContent?.startsWith(label),
+			candidate.querySelector('.smart-sync-file-tree-label')?.textContent?.startsWith(label),
 		) as HTMLElement;
 	const undoButton = (label: string) =>
-		row(label).querySelector<HTMLElement>('.drive-bridge-file-tree-undo');
-	const count = () => el.querySelector('.drive-bridge-file-tree-count')?.textContent;
+		row(label).querySelector<HTMLElement>('.smart-sync-file-tree-undo');
+	const count = () => el.querySelector('.smart-sync-file-tree-count')?.textContent;
 	return { count, el, row, tasks, tree, undoButton };
 }
 
 test('without undo, no row has the button', () => {
 	const { el } = mount(false);
-	expect(el.querySelectorAll('.drive-bridge-file-tree-undo')).toHaveLength(0);
+	expect(el.querySelectorAll('.smart-sync-file-tree-undo')).toHaveLength(0);
 });
 
 test('only rows with another side to keep get an undo button', () => {
@@ -52,7 +50,7 @@ test('undo marks the row, keeps it counted and hands back the task to reverse', 
 	const { count, row, tasks, tree, undoButton } = mount(true);
 	expect(count()).toBe('xSelected 4');
 	undoButton('changed.md')?.click();
-	const label = row('changed.md').querySelector('.drive-bridge-file-tree-label');
+	const label = row('changed.md').querySelector('.smart-sync-file-tree-label');
 	expect(label?.classList.contains('is-reversed')).toBe(true);
 	expect(label?.classList.contains('is-deselected')).toBe(false);
 	expect(undoButton('changed.md')?.classList.contains('is-active')).toBe(true);
@@ -81,7 +79,7 @@ test('clicking the row itself still ticks and unticks it', () => {
 
 test('select all unticks everything, then ticks everything', () => {
 	const { count, el, tree } = mount(true);
-	const header = el.querySelector<HTMLElement>('.drive-bridge-file-tree-row');
+	const header = el.querySelector<HTMLElement>('.smart-sync-file-tree-row');
 	header?.click();
 	expect(count()).toBe('xSelected 0');
 	header?.click();
@@ -91,7 +89,7 @@ test('select all unticks everything, then ticks everything', () => {
 test('unmount removes the tree', () => {
 	const { el, tree } = mount(false);
 	tree.unmount();
-	expect(el.querySelector('.drive-bridge-file-tree')).toBeNull();
+	expect(el.querySelector('.smart-sync-file-tree')).toBeNull();
 });
 
 test('read-only, the tree only shows the tasks', () => {
@@ -101,13 +99,13 @@ test('read-only, the tree only shows the tasks', () => {
 		new Upload({ ...options, key: 'b.md', local: file('b.md') }),
 	];
 	const tree = mountFileTree(el, tasks, translate, { readOnly: true });
-	expect(el.querySelector('.drive-bridge-file-tree')?.classList.contains('is-read-only')).toBe(
+	expect(el.querySelector('.smart-sync-file-tree')?.classList.contains('is-read-only')).toBe(
 		true,
 	);
 	// No Select all, no visible boxes, and a click selects nothing away.
-	expect(el.querySelector('.drive-bridge-file-tree-count')).toBeNull();
+	expect(el.querySelector('.smart-sync-file-tree-count')).toBeNull();
 	const boxes = [...el.querySelectorAll('input')];
 	expect(boxes.every((box) => box.style.display === 'none')).toBe(true);
-	el.querySelector<HTMLElement>('.drive-bridge-file-tree-row')?.click();
+	el.querySelector<HTMLElement>('.smart-sync-file-tree-row')?.click();
 	expect(tree.getState().selected).toHaveLength(2);
 });

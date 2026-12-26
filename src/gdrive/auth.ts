@@ -5,11 +5,11 @@ import type { Request } from '@/modules/registrar';
 import { getStatus } from '@/shared/error';
 import type { SecretIds } from './secret-scope';
 import { buildUrl, DRIVE_API, OAUTH_TOKEN_URL } from './api';
-import { LEGACY_CLIENT_SECRET_ID, LEGACY_REFRESH_TOKEN_ID } from './secret-scope';
+import { CLIENT_SECRET_ID, REFRESH_TOKEN_ID } from './secret-scope';
 
 const UNSCOPED: SecretIds = {
-	clientSecret: LEGACY_CLIENT_SECRET_ID,
-	refreshToken: LEGACY_REFRESH_TOKEN_ID,
+	clientSecret: CLIENT_SECRET_ID,
+	refreshToken: REFRESH_TOKEN_ID,
 };
 
 export type AuthTranslations = {

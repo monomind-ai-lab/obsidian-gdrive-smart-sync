@@ -134,7 +134,7 @@ function setup(settingsOverrides: Record<string, unknown> = {}) {
 	const observability = new Observability(ctx as never);
 	const settings = {
 		automaticSyncPaused: false,
-		exportLogsDirectory: 'Drive Bridge Logs/',
+		exportLogsDirectory: 'Smart Sync Logs/',
 		lastSync: undefined as LastSync | undefined,
 		noticeStatusOnMobile: true,
 		scheduledSync: { enabled: true, value: 60_000 },
@@ -152,7 +152,7 @@ function setup(settingsOverrides: Record<string, unknown> = {}) {
 		if (!found) throw new Error(`No command ${id}`);
 		return found;
 	};
-	const status = () => statusBar[0].querySelector('.drive-bridge-status-text')?.textContent;
+	const status = () => statusBar[0].querySelector('.smart-sync-status-text')?.textContent;
 	return {
 		...fake,
 		command,
@@ -328,7 +328,7 @@ test('the ribbon starts a sync while idle and stops one while busy', () => {
 		'square',
 		'stopSync',
 	]);
-	expect(start.el.hasClass('drive-bridge-ribbon-action')).toBe(true);
+	expect(start.el.hasClass('smart-sync-ribbon-action')).toBe(true);
 	expect(stop.el.isShown()).toBe(false);
 
 	start.click();
@@ -336,7 +336,7 @@ test('the ribbon starts a sync while idle and stops one while busy', () => {
 
 	isIdle(false);
 	expect(start.el.getAttribute('aria-disabled')).toBe('true');
-	expect(start.el.firstElementChild?.hasClass('drive-bridge-spin')).toBe(true);
+	expect(start.el.firstElementChild?.hasClass('smart-sync-spin')).toBe(true);
 	expect(stop.el.isShown()).toBe(true);
 	start.click();
 	expect(requested).toEqual(['manual']);
@@ -345,7 +345,7 @@ test('the ribbon starts a sync while idle and stops one while busy', () => {
 
 	isIdle(true);
 	expect(start.el.hasAttribute('aria-disabled')).toBe(false);
-	expect(start.el.firstElementChild?.hasClass('drive-bridge-spin')).toBe(false);
+	expect(start.el.firstElementChild?.hasClass('smart-sync-spin')).toBe(false);
 });
 
 test('a ribbon icon without its svg is left alone', () => {
@@ -360,7 +360,7 @@ test('the status bar spins while syncing and shows each stage', () => {
 	const icon = statusBar[0].firstElementChild;
 	expect(status()).toBe('idle');
 	isIdle(false);
-	expect(icon?.hasClass('drive-bridge-spin')).toBe(true);
+	expect(icon?.hasClass('smart-sync-spin')).toBe(true);
 
 	emit('syncStarted', { trigger: 'manual' });
 	expect(status()).toBe('walkingRemote 0/1');
@@ -381,7 +381,7 @@ test('the status bar spins while syncing and shows each stage', () => {
 	emit('taskCompleted', { key: 'a.md' });
 	expect(status()).toBe('executing 50%');
 	isIdle(true);
-	expect(icon?.hasClass('drive-bridge-spin')).toBe(false);
+	expect(icon?.hasClass('smart-sync-spin')).toBe(false);
 });
 
 test('a status bar item without its icon is left alone', () => {

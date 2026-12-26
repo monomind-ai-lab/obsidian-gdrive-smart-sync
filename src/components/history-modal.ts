@@ -30,7 +30,7 @@ export class HistoryModal extends Modal {
 		for (const summary of history) {
 			const { heading, detail } = texts.describe(summary);
 			const row = new Setting(this.contentEl).setName(heading).setDesc(detail);
-			if (summary.result === 'failed') row.nameEl.addClass('drive-bridge-warning-text');
+			if (summary.result === 'failed') row.nameEl.addClass('smart-sync-warning-text');
 		}
 		new Setting(this.contentEl).addButton((button) =>
 			button.setButtonText(texts.showLog).onClick(() => {

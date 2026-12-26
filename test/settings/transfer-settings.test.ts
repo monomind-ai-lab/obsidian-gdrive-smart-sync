@@ -153,7 +153,7 @@ test('openExport builds an unsealed JSON transfer by default', async () => {
 
 	const text = await exportModals[0]?.build();
 	const parsed = parseJson(text ?? '{}');
-	expect(parsed.format).toBe('drive-bridge-settings');
+	expect(parsed.format).toBe('smart-sync-settings');
 	// Bidirectional is the default, so it is left out; what differs travels.
 	expect(parsed.settings.decider).toBeUndefined();
 	expect(parsed.settings.scheduledSync).toStrictEqual({ enabled: false });
@@ -179,12 +179,12 @@ test('the export save callback writes a timestamped file to the vault', async ()
 	createTransfer(ctx as never).openExport();
 
 	const path = await exportModals[0]?.save('{"a":1}');
-	expect(path).toMatch(/^Drive Bridge settings .*\.json$/u);
+	expect(path).toMatch(/^Smart Sync settings .*\.json$/u);
 	expect(ctx.created[0]?.[0]).toBe(path);
 	expect(ctx.created[0]?.[1]).toBe('{"a":1}');
 });
 
-test('preview rejects text that is not a Drive Bridge export', () => {
+test('preview rejects text that is not a Smart Sync export', () => {
 	importModals.length = 0;
 	createTransfer(baseCtx() as never).openImport();
 	expect(importModals[0]?.preview('not json')).toStrictEqual({ valid: false });
@@ -218,7 +218,7 @@ test('preview reports how many settings would change and whether secrets are inc
 	});
 });
 
-test('apply rejects text that is not a Drive Bridge export', () => {
+test('apply rejects text that is not a Smart Sync export', () => {
 	importModals.length = 0;
 	createTransfer(baseCtx() as never).openImport();
 	expect(importModals[0]?.apply('nope', '')).rejects.toThrow('notAnExport');
@@ -247,7 +247,7 @@ test('apply rethrows a failure that is not a wrong passphrase', async () => {
 	createTransfer(ctx as never).openImport();
 	const transfer = {
 		exported: new Date().toISOString(),
-		format: 'drive-bridge-settings',
+		format: 'smart-sync-settings',
 		secrets: await seal('not valid json', 'pw'),
 		settings: {},
 		version: 1,

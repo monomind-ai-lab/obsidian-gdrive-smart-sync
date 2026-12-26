@@ -69,31 +69,31 @@ function setupCheckConnection({
 }) {
 	let timeout: number | undefined;
 	const possibleClasses = [
-		'drive-bridge-status-ok',
-		'drive-bridge-status-error',
-		'drive-bridge-status-pending',
-		'drive-bridge-spin',
+		'smart-sync-status-ok',
+		'smart-sync-status-error',
+		'smart-sync-status-pending',
+		'smart-sync-spin',
 	];
 	const setChecking = () => {
 		button.setIcon('loader-circle');
 		const ele = button.extraSettingsEl.firstElementChild;
 		if (!ele) return;
 		ele.removeClasses(possibleClasses);
-		ele.addClasses(['drive-bridge-spin', 'drive-bridge-status-pending']);
+		ele.addClasses(['smart-sync-spin', 'smart-sync-status-pending']);
 	};
 	const setSuccess = () => {
 		button.setIcon('check');
 		const ele = button.extraSettingsEl.firstElementChild;
 		if (!ele) return;
 		ele.removeClasses(possibleClasses);
-		ele.addClass('drive-bridge-status-ok');
+		ele.addClass('smart-sync-status-ok');
 	};
 	const setError = () => {
 		button.setIcon('cloud-off');
 		const ele = button.extraSettingsEl.firstElementChild;
 		if (!ele) return;
 		ele.removeClasses(possibleClasses);
-		ele.addClass('drive-bridge-status-error');
+		ele.addClass('smart-sync-status-error');
 	};
 	const scheduleCheckConnection = () =>
 		(timeout = window.setTimeout(() => void check(), CHECK_CONNECTION_INTERVAL));

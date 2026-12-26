@@ -47,7 +47,7 @@ export default function mount(
 		data,
 		(task) => undo && reverseTask(task) !== undefined,
 	);
-	const root = el.createDiv({ cls: 'drive-bridge-file-tree' });
+	const root = el.createDiv({ cls: 'smart-sync-file-tree' });
 	root.toggleClass('is-read-only', readOnly);
 	const rows = new Map<string, Row>();
 	let selectAll: { checkbox: HTMLInputElement; count: HTMLElement } | undefined;
@@ -86,14 +86,14 @@ export default function mount(
 		refresh(selection.toggle(nodeId, nextSelected));
 
 	if (data.taskNodeIds.length > 1 && !readOnly) {
-		const header = root.createDiv({ cls: 'drive-bridge-file-tree-row' });
+		const header = root.createDiv({ cls: 'smart-sync-file-tree-row' });
 		const checkbox = header.createEl('input', { type: 'checkbox' });
-		setIcon(header.createDiv({ cls: 'drive-bridge-file-tree-small-icon' }), 'folders');
+		setIcon(header.createDiv({ cls: 'smart-sync-file-tree-small-icon' }), 'folders');
 		const label = header.createDiv({
-			cls: 'drive-bridge-file-tree-label',
+			cls: 'smart-sync-file-tree-label',
 			text: translate('selectAll'),
 		});
-		selectAll = { checkbox, count: label.createSpan({ cls: 'drive-bridge-file-tree-count' }) };
+		selectAll = { checkbox, count: label.createSpan({ cls: 'smart-sync-file-tree-count' }) };
 		header.addEventListener('click', () => {
 			const nothingSelected = !data.taskNodeIds.some((nodeId) =>
 				selection.isSelected(nodeId),
@@ -106,17 +106,17 @@ export default function mount(
 		const node = data.nodes[nodeId];
 		if (!node) continue;
 		const { task } = node;
-		const row = root.createDiv({ cls: 'drive-bridge-file-tree-row' });
+		const row = root.createDiv({ cls: 'smart-sync-file-tree-row' });
 		row.style.paddingLeft = `${node.depth * 24}px`;
 
 		let checkbox: HTMLInputElement | undefined;
 		if (task) {
 			checkbox = row.createEl('input', { type: 'checkbox' });
 			if (readOnly) checkbox.hide();
-		} else row.createDiv({ cls: 'drive-bridge-file-tree-dot' });
-		const icon = row.createDiv({ cls: 'drive-bridge-file-tree-icon' });
+		} else row.createDiv({ cls: 'smart-sync-file-tree-dot' });
+		const icon = row.createDiv({ cls: 'smart-sync-file-tree-icon' });
 		const label = row.createDiv({
-			cls: 'drive-bridge-file-tree-label',
+			cls: 'smart-sync-file-tree-label',
 			text: node.compressedLabel,
 		});
 
@@ -124,7 +124,7 @@ export default function mount(
 			const entry: Row = { checkbox, icon, label, task };
 			const undoText = UNDO_TEXT[task.name];
 			if (selection.canReverse(nodeId) && undoText) {
-				const button = row.createDiv({ cls: 'drive-bridge-file-tree-undo clickable-icon' });
+				const button = row.createDiv({ cls: 'smart-sync-file-tree-undo clickable-icon' });
 				setIcon(button, 'undo-2');
 				setTooltip(button, translate(undoText));
 				button.setAttr('aria-label', translate(undoText));

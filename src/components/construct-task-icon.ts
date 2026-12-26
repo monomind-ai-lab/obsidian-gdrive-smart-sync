@@ -8,18 +8,18 @@ export default function constructTaskIcon(
 	name: TaskNames,
 	isDir: boolean,
 ): HTMLElement {
-	element.addClass('drive-bridge-task-icon');
+	element.addClass('smart-sync-task-icon');
 	const { icon: mainIcon, color: mainColor } = getMain(name, isDir);
 	setIcon(element, mainIcon);
 	const main = getIcon(element);
-	main.addClass('drive-bridge-cropped-icon');
+	main.addClass('smart-sync-cropped-icon');
 	main.setAttr('stroke', mainColor);
 	const auxiliaryIconColor = getAuxiliary(name);
 	if (!auxiliaryIconColor) return element;
 	const { icon: auxiliaryIcon, color: auxiliaryColor } = auxiliaryIconColor;
 	setIcon(element, auxiliaryIcon);
 	const auxiliary = getIcon(element);
-	auxiliary.addClass('drive-bridge-task-icon-badge');
+	auxiliary.addClass('smart-sync-task-icon-badge');
 	auxiliary.setAttr('stroke', auxiliaryColor);
 	element.empty();
 	element.append(main, auxiliary);

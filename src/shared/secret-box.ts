@@ -2,7 +2,7 @@
 // PBKDF2-SHA256 derives an AES-GCM key from the passphrase and a random salt; AES-GCM
 // both encrypts and detects tampering. Web Crypto only, so it works on phones too.
 
-const PREFIX = 'drive-bridge:v1:';
+const PREFIX = 'smart-sync:v1:';
 const ITERATIONS = 310_000;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
@@ -37,7 +37,7 @@ async function deriveKey(passphrase: string, salt: Uint8Array<ArrayBuffer>) {
 	);
 }
 
-/** `drive-bridge:v1:<base64 of salt, iv and ciphertext>`. */
+/** `smart-sync:v1:<base64 of salt, iv and ciphertext>`. */
 export async function seal(plaintext: string, passphrase: string): Promise<string> {
 	const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
 	const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
@@ -65,7 +65,7 @@ export class WrongPassphraseError extends Error {
 
 /** Reverses `seal`. A wrong passphrase or a changed blob throws `WrongPassphraseError`. */
 export async function open(sealed: string, passphrase: string): Promise<string> {
-	if (!sealed.startsWith(PREFIX)) throw new WrongPassphraseError('Not a Drive Bridge secret.');
+	if (!sealed.startsWith(PREFIX)) throw new WrongPassphraseError('Not a Smart Sync secret.');
 	let packed: Uint8Array;
 	try {
 		packed = fromBase64(sealed.slice(PREFIX.length));

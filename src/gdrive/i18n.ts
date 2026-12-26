@@ -1,6 +1,7 @@
 import type { GdriveTranslations } from './translations';
 
-const SETUP_GUIDE_URL = 'https://github.com/mmayadag/drive-bridge/blob/main/TECHNICAL.md#setup';
+const SETUP_GUIDE_URL =
+	'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync/blob/main/TECHNICAL.md#setup';
 
 const en: GdriveTranslations = {
 	accountConnected: 'Account connected',
@@ -14,7 +15,7 @@ const en: GdriveTranslations = {
 				'Drive folder for this vault, created on the first sync. Use the same one on every device. ',
 			);
 			frag.createSpan({
-				cls: 'drive-bridge-warning-text',
+				cls: 'smart-sync-warning-text',
 				text: 'Sync goes both ways, so use a folder for this vault only.',
 			});
 		}),
@@ -44,7 +45,7 @@ const en: GdriveTranslations = {
 		}),
 	connectFirst: 'Connect your Google account first.',
 	connectPrompt: 'Connect your Google account',
-	connectPromptDescription: 'Start here: Drive Bridge syncs with a folder in your Google Drive.',
+	connectPromptDescription: 'Start here: Smart Sync syncs with a folder in your Google Drive.',
 	connectSuccess: 'Connected to Google Drive.',
 	connected: 'Connected',
 	connection: 'Connection',
@@ -74,7 +75,7 @@ const en: GdriveTranslations = {
 	forgetVaultTagConfirm:
 		'The next sync will adopt whatever id the Drive folder already carries, or write a new one. Only do this if a sync is failing because the folder is tagged for another vault.',
 	forgetVaultTagDescription:
-		'Drive Bridge tags the vault folder so it is found again if moved; this forgets this device’s copy of that tag.',
+		'Smart Sync tags the vault folder so it is found again if moved; this forgets this device’s copy of that tag.',
 	gdrive: 'Google Drive',
 	googleAccount: 'Google account',
 	guide: 'Guide',
@@ -107,9 +108,7 @@ const en: GdriveTranslations = {
 	setupPageDescription: 'No client yet? Four one-time steps in Google Cloud.',
 	setupSteps: () =>
 		createFragment((frag) => {
-			frag.appendText(
-				'Drive Bridge uses your own Google Cloud OAuth client (details in the ',
-			);
+			frag.appendText('Smart Sync uses your own Google Cloud OAuth client (details in the ');
 			frag.createEl('a', {
 				attr: { href: SETUP_GUIDE_URL },
 				text: 'setup guide',

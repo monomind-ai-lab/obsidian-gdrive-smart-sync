@@ -44,7 +44,7 @@ test('without a passphrase the secrets are left out', async () => {
 	expect(await openSecrets(transfer, 'anything')).toStrictEqual({});
 });
 
-test('only Drive Bridge exports are accepted', () => {
+test('only Smart Sync exports are accepted', () => {
 	expect(parseTransfer('{"format":"other","version":1,"settings":{}}')).toBeUndefined();
 	expect(parseTransfer('not json')).toBeUndefined();
 });

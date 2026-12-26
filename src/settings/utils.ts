@@ -36,7 +36,7 @@ export type LabelDefinition = {
 	textColor?: string;
 };
 
-const LABEL = 'drive-bridge-label';
+const LABEL = 'smart-sync-label';
 
 /** Adds a label badge after a setting name, once per label text. */
 export function addLabel(
@@ -81,7 +81,7 @@ export function s(
 }
 
 function setWarningIfNotExist(): void {
-	const name = '--drive-bridge-warning';
+	const name = '--smart-sync-warning';
 	if (activeDocument.body.style.getPropertyValue(name)) return;
 	const dummy = createDiv();
 	setIcon(dummy, 'triangle-alert');
@@ -110,7 +110,7 @@ export function reactivelyValidate<T>({
 }) {
 	setWarningIfNotExist();
 	let validValue: T | undefined;
-	const invalid = 'drive-bridge-invalid-input';
+	const invalid = 'smart-sync-invalid-input';
 	const handleInput = (value: string) => {
 		validValue = parse(value);
 		if (validValue === undefined) text.inputEl.addClass(invalid);
@@ -143,7 +143,7 @@ export function renderTogglableValue({
 }): (setting: Setting) => void {
 	return (setting) => {
 		setting
-			.setClass('drive-bridge-togglable-value')
+			.setClass('smart-sync-togglable-value')
 			.addText((text) => {
 				text.setPlaceholder(placeholder).setValue(formatType(field.value, type));
 				reactivelyValidate<number>({
@@ -242,7 +242,7 @@ export function generateEditableList<T>({
 		items: list.map((item) => ({
 			name: '',
 			render: (setting) => {
-				setting.settingEl.addClass('drive-bridge-editable-list');
+				setting.settingEl.addClass('smart-sync-editable-list');
 				setting.settingEl.querySelector('.setting-item-control')?.addClass('w-100%!');
 				return render(setting, item, saveEdit);
 			},

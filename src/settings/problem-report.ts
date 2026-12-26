@@ -45,7 +45,7 @@ export function buildReport(input: {
 	return [
 		'## Environment',
 		'',
-		`- Drive Bridge: ${input.plugin}`,
+		`- Smart Sync: ${input.plugin}`,
 		`- Obsidian: ${input.obsidian}`,
 		`- Platform: ${input.platform}`,
 		'',

@@ -77,8 +77,8 @@ function setup() {
 	});
 	const spy = modal as unknown as ModalSpy;
 	const el = modal.contentEl;
-	const text = (cls: string) => el.querySelector(`.drive-bridge-${cls}`)?.textContent;
-	const shown = (cls: string) => el.querySelector<HTMLElement>(`.drive-bridge-${cls}`)?.isShown();
+	const text = (cls: string) => el.querySelector(`.smart-sync-${cls}`)?.textContent;
+	const shown = (cls: string) => el.querySelector<HTMLElement>(`.smart-sync-${cls}`)?.isShown();
 	const events = (key: string) =>
 		dispatched.filter(([name]) => name === key).map(([, payload]) => payload);
 	return {
@@ -133,9 +133,8 @@ test('the progress row follows the sync stage', () => {
 	try {
 		emit('syncStarted', { trigger: 'manual' });
 		const count = () =>
-			modal.contentEl.querySelector<HTMLElement>('.drive-bridge-progress-count');
-		const barEl = () =>
-			modal.contentEl.querySelector<HTMLElement>('.drive-bridge-progress-bar');
+			modal.contentEl.querySelector<HTMLElement>('.smart-sync-progress-count');
+		const barEl = () => modal.contentEl.querySelector<HTMLElement>('.smart-sync-progress-bar');
 		syncStage('walkingRemote');
 		walkProgress({ completed: 3, current: 'notes/', total: 4 });
 		expect(text('progress-current')).toBe('walkingRemote notes/');
@@ -220,7 +219,7 @@ test('failed tasks open the modal and are listed once', () => {
 	expect(text('progress-description')).toBe('failedTasksDescription 2');
 	expect(shown('progress-description')).toBe(true);
 	expect(shown('progress-details')).toBe(true);
-	const paths = [...modal.contentEl.querySelectorAll('.drive-bridge-failed-task-path')];
+	const paths = [...modal.contentEl.querySelectorAll('.smart-sync-failed-task-path')];
 	expect(paths.map((el) => el.textContent)).toStrictEqual(['a.md', 'b.md']);
 	expect(visibleButtons(modal.contentEl)).toStrictEqual(['done']);
 
@@ -229,7 +228,7 @@ test('failed tasks open the modal and are listed once', () => {
 	emit('syncStarted', { trigger: 'manual' });
 	emit('taskFailed', { ...failure, key: 'c.md' });
 	emit('syncTerminated');
-	const again = [...modal.contentEl.querySelectorAll('.drive-bridge-failed-task-path')];
+	const again = [...modal.contentEl.querySelectorAll('.smart-sync-failed-task-path')];
 	expect(again.map((el) => el.textContent)).toStrictEqual(['c.md']);
 	expect(text('progress-description')).toBe('failedTasksDescription 1');
 });
@@ -256,8 +255,8 @@ function planned(): Array<BaseTask> {
 }
 
 function treeRow(el: HTMLElement, label: string) {
-	return [...el.querySelectorAll<HTMLElement>('.drive-bridge-file-tree-row')].find((candidate) =>
-		candidate.querySelector('.drive-bridge-file-tree-label')?.textContent?.startsWith(label),
+	return [...el.querySelectorAll<HTMLElement>('.smart-sync-file-tree-row')].find((candidate) =>
+		candidate.querySelector('.smart-sync-file-tree-label')?.textContent?.startsWith(label),
 	) as HTMLElement;
 }
 
@@ -272,7 +271,7 @@ test('confirming planned tasks sends the ticked ones plus the reverse of undone 
 	expect(visibleButtons(modal.contentEl)).toStrictEqual(['cancel', 'confirm']);
 	treeRow(modal.contentEl, 'new.md').click();
 	treeRow(modal.contentEl, 'changed.md')
-		.querySelector<HTMLElement>('.drive-bridge-file-tree-undo')
+		.querySelector<HTMLElement>('.smart-sync-file-tree-undo')
 		?.click();
 	await lastButton('confirm').click();
 
@@ -284,7 +283,7 @@ test('confirming planned tasks sends the ticked ones plus the reverse of undone 
 		'download changed.md',
 	]);
 	expect(shown('progress-details')).toBe(false);
-	expect(modal.contentEl.querySelector('.drive-bridge-file-tree')).toBeNull();
+	expect(modal.contentEl.querySelector('.smart-sync-file-tree')).toBeNull();
 	// Confirming is not cancelling, even when the modal closes later.
 	modal.close();
 	expect(events('syncCanceled')).toHaveLength(0);
@@ -324,7 +323,7 @@ test('when the modal was already open, confirming deletions keeps it open', asyn
 	await lastButton('confirm').click();
 	expect(events('deleteConfirmed')).toStrictEqual([{ delete: [task], reupload: [] }]);
 	expect(spy.closed).toBe(false);
-	expect(modal.contentEl.querySelector('.drive-bridge-progress-modal')).not.toBeNull();
+	expect(modal.contentEl.querySelector('.smart-sync-progress-modal')).not.toBeNull();
 });
 
 test('a mass deletion asks first, and only deleting says yes', async () => {
@@ -371,7 +370,7 @@ test('a preview opens its own window with the plan, or says everything is in syn
 	const window = button('done');
 	const content = settings.at(-1)?.settingEl.parentElement;
 	expect(content?.textContent).toContain('previewIntro confirmTasksDescription');
-	expect(content?.querySelector('.drive-bridge-file-tree.is-read-only')).not.toBeNull();
+	expect(content?.querySelector('.smart-sync-file-tree.is-read-only')).not.toBeNull();
 	void window.click();
 
 	resetSpies();

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "drive-bridge",
+      "name": "gdrive-smart-sync",
       "devDependencies": {
         "@obsidian-typings/obsidian-public-latest": "^6.37.0",
         "@types/bun": "^1.4.2",

@@ -8,10 +8,10 @@ export type HelpItem = { icon: string; name: string; desc: string; run: () => vo
  * a cleanup, since Obsidian may reuse the row when the settings tab re-renders.
  */
 export function asHelpRow(settingEl: HTMLElement, { icon, run }: HelpItem, before = () => {}) {
-	const iconEl = createDiv({ cls: 'drive-bridge-help-icon' });
+	const iconEl = createDiv({ cls: 'smart-sync-help-icon' });
 	setIcon(iconEl, icon);
 	settingEl.prepend(iconEl);
-	settingEl.addClass('drive-bridge-help-item');
+	settingEl.addClass('smart-sync-help-item');
 	settingEl.setAttr('role', 'button');
 	settingEl.setAttr('tabindex', '0');
 	const choose = () => {

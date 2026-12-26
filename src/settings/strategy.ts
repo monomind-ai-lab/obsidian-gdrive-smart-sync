@@ -43,22 +43,22 @@ export function choiceRows(
 		name: choice.name,
 		render: (setting: Setting) => {
 			const row = setting.settingEl;
-			row.addClass('drive-bridge-choice');
+			row.addClass('smart-sync-choice');
 			// Obsidian reuses the row when the tab re-renders; keep a single radio on it.
 			for (const old of row.querySelectorAll(
-				':scope > .drive-bridge-radio, .drive-bridge-flow, .drive-bridge-choice-example',
+				':scope > .smart-sync-radio, .smart-sync-flow, .smart-sync-choice-example',
 			))
 				old.remove();
 			const radio = createDiv({
 				attr: { role: 'radio', tabindex: '0' },
-				cls: 'drive-bridge-radio',
+				cls: 'smart-sync-radio',
 			});
 			row.prepend(radio);
 			radios.set(choice.key, radio);
 			if (choice.flow) drawFlow(setting.descEl, choice.flow);
 			if (choice.example)
 				setting.descEl.createDiv({
-					cls: 'drive-bridge-choice-example',
+					cls: 'smart-sync-choice-example',
 					text: choice.example,
 				});
 			const onClick = () => choose(choice.key);
@@ -87,23 +87,23 @@ export function choiceRows(
 function drawFlow(parent: HTMLElement, flow: Flow) {
 	const svg = parent.createSvg('svg', {
 		attr: { 'aria-hidden': 'true', viewBox: '0 0 124 28' },
-		cls: 'drive-bridge-flow',
+		cls: 'smart-sync-flow',
 	});
 	svg.createSvg('rect', {
 		attr: { height: 20, rx: 5, width: 36, x: 2, y: 4 },
-		cls: 'drive-bridge-flow-vault',
+		cls: 'smart-sync-flow-vault',
 	});
 	svg.createSvg('text', { attr: { x: 20, y: 17.5 } }).textContent = 'Vault';
 	svg.createSvg('rect', {
 		attr: { height: 20, rx: 10, width: 36, x: 86, y: 4 },
-		cls: 'drive-bridge-flow-drive',
+		cls: 'smart-sync-flow-drive',
 	});
 	svg.createSvg('text', {
 		attr: { x: 104, y: 17.5 },
-		cls: 'drive-bridge-flow-dark',
+		cls: 'smart-sync-flow-dark',
 	}).textContent = 'Drive';
 	const arrow = ['M46 14h32'];
 	if (flow !== 'toLocal') arrow.push('M72 8l6 6-6 6');
 	if (flow !== 'toRemote') arrow.push('M52 8l-6 6 6 6');
-	svg.createSvg('path', { attr: { d: arrow.join('') }, cls: 'drive-bridge-flow-arrow' });
+	svg.createSvg('path', { attr: { d: arrow.join('') }, cls: 'smart-sync-flow-arrow' });
 }

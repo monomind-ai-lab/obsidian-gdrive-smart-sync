@@ -24,11 +24,10 @@ const en: Translations = {
 	bidirectional: 'Bidirectional',
 	bidirectionalDescription: 'Changes on either side are copied to the other. Use this normally.',
 	bugTitle: 'Report a bug',
-	buyMeACoffee: 'Buy me a coffee',
 	cancel: 'Cancel',
 	cancelled: 'Cancelled',
 	caseCollision: (names) =>
-		`Drive Bridge: ${names} differ only in letter case or accent form, so one would overwrite the other in this vault. They are left out of sync until one is renamed in Google Drive.`,
+		`Smart Sync: ${names} differ only in letter case or accent form, so one would overwrite the other in this vault. They are left out of sync until one is renamed in Google Drive.`,
 	caseSensitive: 'Case sensitive',
 	checkConnection: 'Check connection',
 	checkConnectionFailed: 'Check connection failed',
@@ -36,7 +35,7 @@ const en: Translations = {
 	clear: 'Clear',
 	clearRecords: 'Clear records',
 	clearRecordsConfirm:
-		'Drive Bridge forgets what it knew about the last sync. The next sync compares everything again and may upload, download or flag conflicts it would otherwise skip. Your files are not changed now.',
+		'Smart Sync forgets what it knew about the last sync. The next sync compares everything again and may upload, download or flag conflicts it would otherwise skip. Your files are not changed now.',
 	clearRecordsDescription: 'Forget the stored sync state. The next sync may decide differently.',
 	completed: 'Completed',
 	completedNoop: 'Already synced',
@@ -119,7 +118,7 @@ const en: Translations = {
 	failedTasksDescription: (count) => `${pcOperations(count)} failed during sync:`,
 	featureTitle: 'Request a feature',
 	fileSkipped: (key) =>
-		`Drive Bridge: "${key}" failed three syncs in a row and is skipped now. Advanced → Development → Skipped files retries it.`,
+		`Smart Sync: "${key}" failed three syncs in a row and is skipped now. Advanced → Development → Skipped files retries it.`,
 	fileSynced: 'Synced',
 	filesSkipped: (count) => `${pc(count, 'file', 'files')} skipped`,
 	filterPlaceholder: 'E.g. temp.md, .trash/**/*',
@@ -128,7 +127,7 @@ const en: Translations = {
 	guideTitle: 'Setup guide',
 	headerKeyPlaceholder: 'Header key',
 	headerValuePlaceholder: 'Header value',
-	help: 'How to set up Drive Bridge, and every setting explained.',
+	help: 'How to set up Smart Sync, and every setting explained.',
 	helpAndSupport: 'Help and support',
 	helpAndSupportDescription: 'Setup guide, bug reports and feature requests.',
 	hide: 'Hide',
@@ -207,14 +206,13 @@ const en: Translations = {
 	noHeaderConfigured: 'No header configured.',
 	noRuleConfigured: 'No rule configured.',
 	none: 'None',
-	notAnExport: 'This is not a Drive Bridge settings export.',
+	notAnExport: 'This is not a Smart Sync settings export.',
 	nothingLost: 'Nothing lost',
 	noticeStatusOnMobile: 'Sync notices',
 	noticeStatusOnMobileDescription:
 		'Show sync progress as a notice on mobile, where there is no status bar, and a notice when Sync this file ends. Failures, skipped files and a nearly full Drive always show.',
 	open: 'Open',
 	openLastExport: (path) => `Open ${path}`,
-	or: 'or',
 	passphrase: 'Passphrase',
 	passphraseDescription:
 		'At least 8 characters. Needed again on the other device; it is not stored.',
@@ -224,7 +222,7 @@ const en: Translations = {
 	pauseAutomaticSync: 'Pause automatic sync',
 	pauseAutomaticSyncDescription:
 		'Skip every automatic sync on this device until turned off. Manual syncs still run.',
-	pluginVersion: (version) => `Drive Bridge ${version}`,
+	pluginVersion: (version) => `Smart Sync ${version}`,
 	preview: 'Preview',
 	previewIntro: 'Nothing has been changed. If you sync now:',
 	previewNothing: 'Everything is in sync: a sync now would change nothing.',
@@ -291,7 +289,7 @@ const en: Translations = {
 	speed: 'Speed',
 	speedLabelDescription: 'Properly configuring this setting could improve sync speed.',
 	starOnGithub: 'Star on GitHub',
-	starOnGithubDescription: 'If Drive Bridge helps you, a star helps others find it.',
+	starOnGithubDescription: 'If Smart Sync helps you, a star helps others find it.',
 	startNonInteractiveSync: 'Start non-interactive sync',
 	startSync: 'Start sync',
 	startupSync: 'Startup sync',
@@ -317,7 +315,7 @@ const en: Translations = {
 	undoUpload: 'Undo: keep the Drive version and download it',
 	updatedTo: ({ version, url }) =>
 		createFragment((frag) => {
-			frag.appendText(`Drive Bridge updated to ${version} · `);
+			frag.appendText(`Smart Sync updated to ${version} · `);
 			frag.createEl('a', { attr: { href: url, rel: 'noopener' }, text: "What's new" });
 		}),
 	upload: 'Upload',

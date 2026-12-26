@@ -6,7 +6,7 @@ export type IndexedDBSchema = Record<string, RecordStat>;
 export type RecordStore = StoreAsync<RecordStat>;
 
 export const SYNC_STATE_STORE_NAME = 'sync-state';
-export const STORAGE_NAME = 'drive-bridge';
+export const STORAGE_NAME = 'gdrive-smart-sync';
 
 export default class Storage {
 	// Shared databases.

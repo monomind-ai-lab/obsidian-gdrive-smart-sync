@@ -109,7 +109,7 @@ export default class FolderPickerModal extends Modal {
 		const { translate } = this.options;
 		contentEl.empty();
 
-		const crumbs = contentEl.createDiv('drive-bridge-folder-crumbs');
+		const crumbs = contentEl.createDiv('smart-sync-folder-crumbs');
 		this.trail.forEach((folder, index) => {
 			if (index > 0) crumbs.createSpan({ text: '/' });
 			const crumb = crumbs.createEl('a', {
@@ -118,16 +118,16 @@ export default class FolderPickerModal extends Modal {
 			crumb.addEventListener('click', () => this.goTo(index));
 		});
 
-		const list = contentEl.createDiv('drive-bridge-folder-list');
+		const list = contentEl.createDiv('smart-sync-folder-list');
 		if (this.loading) {
-			const spinner = list.createDiv('drive-bridge-spin');
+			const spinner = list.createDiv('smart-sync-spin');
 			setIcon(spinner, 'loader-circle');
 		} else if (this.folders.length === 0)
-			list.createDiv({ cls: 'drive-bridge-folder-empty', text: translate('noSubfolders') });
+			list.createDiv({ cls: 'smart-sync-folder-empty', text: translate('noSubfolders') });
 		else
 			for (const folder of this.folders) {
-				const row = list.createDiv('drive-bridge-folder-row');
-				setIcon(row.createSpan('drive-bridge-folder-icon'), 'folder');
+				const row = list.createDiv('smart-sync-folder-row');
+				setIcon(row.createSpan('smart-sync-folder-icon'), 'folder');
 				row.createSpan({ text: folder.name });
 				row.addEventListener('click', () => this.enter(folder));
 			}

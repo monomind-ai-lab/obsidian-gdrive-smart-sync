@@ -1,11 +1,11 @@
-# Drive Bridge technical notes
+# Smart Sync technical notes
 
 ## Install
 
-Install Drive Bridge from the
-[Obsidian Community directory](https://community.obsidian.md/plugins/drive-bridge),
+Install Smart Sync from the
+[Obsidian Community directory](https://community.obsidian.md/plugins/gdrive-smart-sync),
 or in Obsidian: **Settings → Community plugins → Browse**, search for
-**Drive Bridge**, then **Install** and **Enable**. Obsidian keeps it updated.
+**Smart Sync**, then **Install** and **Enable**. Obsidian keeps it updated.
 
 ### Pre-releases with BRAT
 
@@ -13,8 +13,8 @@ Pre-releases (versions such as `0.5.0-beta.1`) are published on GitHub only.
 To try one, use [BRAT](https://github.com/TfTHacker/obsidian42-brat):
 
 1. Install and enable BRAT from Community plugins.
-2. BRAT → **Add beta plugin** → `https://github.com/mmayadag/drive-bridge`.
-3. Enable **Drive Bridge** in Community plugins.
+2. BRAT → **Add beta plugin** → `https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync`.
+3. Enable **Smart Sync** in Community plugins.
 
 BRAT installs the files attached to the latest GitHub release, pre-releases
 included, and can keep them updated.
@@ -33,14 +33,14 @@ a leaked token would expose everything in that account's Drive.
 ### 2. Create an OAuth client in Google Cloud
 
 Sign in to [Google Cloud Console](https://console.cloud.google.com) with that
-account. The Google account page in Drive Bridge lists the same four steps,
+account. The Google account page in Smart Sync lists the same four steps,
 each with a button to its Console page.
 
 1. **Create a project**: project picker → **New project**. Any name works.
 2. **Enable the Drive API**: **APIs & Services → Library**, search for
    **Google Drive API**, open it and press **Enable**.
 3. **Configure the consent screen**: **Google Auth Platform → Branding**. Fill
-   in an app name (for example _Drive Bridge_) and your email as support and
+   in an app name (for example _Smart Sync_) and your email as support and
    developer contact. Save.
 4. **Set the audience**: **Google Auth Platform → Audience**. Choose
    **External**, then press **Publish app** so the status reads
@@ -78,10 +78,10 @@ rclone authorize "drive" "<client ID>" "<client secret>"
 A browser opens; sign in with the account from step 1 and approve. rclone then
 prints the token between `Paste the following into your remote machine --->`
 and `<---End paste`. Recent versions print a long string starting with `eyJ`,
-older ones a JSON object; Drive Bridge accepts either.
+older ones a JSON object; Smart Sync accepts either.
 
 `"drive"` without further options asks for the full `drive` scope, which is
-what Drive Bridge needs. The same token also works as the remote for a backup
+what Smart Sync needs. The same token also works as the remote for a backup
 server running rclone.
 
 #### Method 2: browser and curl (no rclone)
@@ -112,7 +112,7 @@ server running rclone.
    ```
 
 5. The response is JSON containing `refresh_token`. Paste the whole response,
-   or just that value, into Drive Bridge.
+   or just that value, into Smart Sync.
 
 `access_type=offline` and `prompt=consent` are what make Google return a
 refresh token; without them you only get an access token that expires in an
@@ -131,8 +131,8 @@ thinking about that limit.
 
 ### 4. Connect each device
 
-In Obsidian, install Drive Bridge (see [Install](#install)), then open
-**Settings → Drive Bridge**.
+In Obsidian, install Smart Sync (see [Install](#install)), then open
+**Settings → Smart Sync**.
 
 If another device is already set up, export its settings there (Advanced →
 **Export settings**, with _Include the Google account_ and a passphrase), and
@@ -177,7 +177,7 @@ token.
 
 Google's device flow (enter a code on another screen) only allows
 `drive.file`, and a local server to catch the browser's redirect works on
-desktop but not on mobile. Drive Bridge uses the authorization code flow with
+desktop but not on mobile. Smart Sync uses the authorization code flow with
 PKCE and a loopback redirect nobody listens on: the browser shows an error
 page whose address carries the code, and you paste it back. The plugin checks
 the `state` value, trades the code at `oauth2.googleapis.com` with your client
@@ -189,7 +189,7 @@ and no third party in between.
 
 `drive.file` only grants access to files the app created itself. Files
 another app puts in the same folder stay invisible. No error, they just
-never sync. Full `drive` scope is what lets Drive Bridge see them.
+never sync. Full `drive` scope is what lets Smart Sync see them.
 
 The trade-off: a leaked token opens the whole Drive of that account. Use a
 Google account dedicated to your vault, not your personal one.
@@ -212,7 +212,7 @@ settings and the device-specific workspace files never sync. If you keep the
 vault in git or another sync tool as well, exclude them there too:
 
 ```
-.obsidian/plugins/drive-bridge/data.json
+.obsidian/plugins/gdrive-smart-sync/data.json
 .obsidian/workspace.json
 .obsidian/workspace-mobile.json
 ```
@@ -573,7 +573,7 @@ trust; the payload carries the vault name, not its contents.
   brings the folder back too, and undoing a folder deletion brings back what
   was deleted inside it. New files and conflicts have no undo; untick them to
   skip them. The row's icon shows what will run.
-- **Drive storage:** once a day on each device, at startup, Drive Bridge asks
+- **Drive storage:** once a day on each device, at startup, Smart Sync asks
   Google for the account's storage quota. When Drive is over 95% full or has
   under 200 MB left, a notice says so, since uploads fail once it is full. The
   Connection row on the Google account page shows how much is used.
@@ -616,14 +616,14 @@ A throwaway vault on your computer that loads the plugin straight from
 `dist/`. Use a test Google account and a test Drive folder.
 
 ```bash
-REPO=~/Desktop/obsidian/drive-bridge   # this repository
-VAULT=~/Desktop/drive-bridge-test      # any empty folder
-PLUGIN="$VAULT/.obsidian/plugins/drive-bridge"
+REPO=~/Desktop/obsidian/smart-sync   # this repository
+VAULT=~/Desktop/smart-sync-test      # any empty folder
+PLUGIN="$VAULT/.obsidian/plugins/gdrive-smart-sync"
 
 cd "$REPO" && bun run build
 mkdir -p "$PLUGIN"
 for f in main.js manifest.json styles.css; do ln -sf "$REPO/dist/$f" "$PLUGIN/$f"; done
-echo '["drive-bridge"]' > "$VAULT/.obsidian/community-plugins.json"
+echo '["gdrive-smart-sync"]' > "$VAULT/.obsidian/community-plugins.json"
 printf '# Welcome\n\nTest note.\n' > "$VAULT/Welcome.md"
 ```
 

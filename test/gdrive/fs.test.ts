@@ -66,7 +66,7 @@ test('writes and reads a file through Drive multipart upload', async () => {
 	expect(calls[0]?.headers?.['Content-Type']).toContain('multipart/related');
 	const body = new TextDecoder().decode(calls[0]?.body as Binary);
 	expect(body).toContain('"name":"note.md"');
-	expect(body).toMatch(/hello\r\n--drive-bridge-[0-9a-f-]+--$/u);
+	expect(body).toMatch(/hello\r\n--smart-sync-[0-9a-f-]+--$/u);
 });
 
 test('creates folders, lists visible descendants, and honors excluded subtrees', async () => {

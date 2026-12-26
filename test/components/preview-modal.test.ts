@@ -35,7 +35,7 @@ test('shows the plan read-only, and Done closes it', () => {
 	modal.open();
 	expect((modal as unknown as ModalSpy).title).toBe('Sync preview');
 	expect(modal.contentEl.textContent).toContain('If you sync now: 1 operation');
-	expect(modal.contentEl.querySelector('.drive-bridge-file-tree.is-read-only')).not.toBeNull();
+	expect(modal.contentEl.querySelector('.smart-sync-file-tree.is-read-only')).not.toBeNull();
 	void button('Done').click();
 	expect((modal as unknown as ModalSpy).closed).toBe(true);
 	expect(modal.contentEl.childElementCount).toBe(0);
@@ -50,6 +50,6 @@ test('with nothing to do, only the sentence', () => {
 		translate,
 	});
 	modal.open();
-	expect(modal.contentEl.querySelector('.drive-bridge-file-tree')).toBeNull();
+	expect(modal.contentEl.querySelector('.smart-sync-file-tree')).toBeNull();
 	expect(modal.contentEl.textContent).toContain('Everything is in sync');
 });

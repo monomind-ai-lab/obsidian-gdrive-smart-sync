@@ -89,7 +89,7 @@ export default function gdriveSetting(
 	let clientSecretField: TextComponent | undefined;
 	let tokenField: TextComponent | undefined;
 
-	const INVALID = 'drive-bridge-invalid-input';
+	const INVALID = 'smart-sync-invalid-input';
 
 	const markValid = (text: TextComponent) => {
 		text.onChange(() => text.inputEl.removeClass(INVALID));
@@ -296,7 +296,7 @@ export default function gdriveSetting(
 							// The token is long. This row gives the field and the button a line
 							// of their own under the description, instead of squeezing both
 							// into the control column.
-							setting.settingEl.addClass('drive-bridge-stacked-setting');
+							setting.settingEl.addClass('smart-sync-stacked-setting');
 							setting
 								.addText((text) => {
 									tokenField = markValid(text);
@@ -318,7 +318,7 @@ export default function gdriveSetting(
 					// Two ways to connect: a token above, or Sign in with Google below.
 					1022: s(() => ({
 						name: translate('or'),
-						render: (setting) => setting.settingEl.addClass('drive-bridge-or'),
+						render: (setting) => setting.settingEl.addClass('smart-sync-or'),
 						search: false,
 						visible: () => !connected(),
 					})),

@@ -161,7 +161,7 @@ test('lists the folders at the root and lets a choice bubble up', async () => {
 	modal.onOpen();
 	await flush();
 
-	const rows = [...modal.contentEl.querySelectorAll('.drive-bridge-folder-row')];
+	const rows = [...modal.contentEl.querySelectorAll('.smart-sync-folder-row')];
 	expect(rows).toHaveLength(1);
 	expect(rows[0]?.textContent).toContain('Notes');
 
@@ -170,7 +170,7 @@ test('lists the folders at the root and lets a choice bubble up', async () => {
 
 	rows[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	await flush();
-	const crumbs = [...modal.contentEl.querySelectorAll('.drive-bridge-folder-crumbs a')].map(
+	const crumbs = [...modal.contentEl.querySelectorAll('.smart-sync-folder-crumbs a')].map(
 		(a) => a.textContent,
 	);
 	expect(crumbs).toStrictEqual(['myDrive', 'Notes']);
@@ -204,23 +204,23 @@ test('breadcrumbs jump back to an earlier folder', async () => {
 	modal.onOpen();
 	await flush();
 
-	let row = modal.contentEl.querySelector('.drive-bridge-folder-row');
+	let row = modal.contentEl.querySelector('.smart-sync-folder-row');
 	row?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	await flush();
-	row = modal.contentEl.querySelector('.drive-bridge-folder-row');
+	row = modal.contentEl.querySelector('.smart-sync-folder-row');
 	row?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	await flush();
 	expect(
-		[...modal.contentEl.querySelectorAll('.drive-bridge-folder-crumbs a')].map(
+		[...modal.contentEl.querySelectorAll('.smart-sync-folder-crumbs a')].map(
 			(a) => a.textContent,
 		),
 	).toStrictEqual(['myDrive', 'A', 'B']);
 
-	const rootCrumb = modal.contentEl.querySelector('.drive-bridge-folder-crumbs a');
+	const rootCrumb = modal.contentEl.querySelector('.smart-sync-folder-crumbs a');
 	rootCrumb?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	await flush();
 	expect(
-		[...modal.contentEl.querySelectorAll('.drive-bridge-folder-crumbs a')].map(
+		[...modal.contentEl.querySelectorAll('.smart-sync-folder-crumbs a')].map(
 			(a) => a.textContent,
 		),
 	).toStrictEqual(['myDrive']);
@@ -241,10 +241,10 @@ test('shows an empty state with no subfolders, and a spinner while loading', asy
 	}) as unknown as ModalSpy & { onOpen: () => void };
 	modal.onOpen();
 
-	expect(modal.contentEl.querySelector('.drive-bridge-spin')).not.toBeNull();
+	expect(modal.contentEl.querySelector('.smart-sync-spin')).not.toBeNull();
 	resolveList?.();
 	await flush();
-	expect(modal.contentEl.querySelector('.drive-bridge-folder-empty')?.textContent).toBe(
+	expect(modal.contentEl.querySelector('.smart-sync-folder-empty')?.textContent).toBe(
 		'noSubfolders',
 	);
 });
@@ -261,7 +261,7 @@ test('a listing failure shows a Notice and an empty state', async () => {
 	await flush();
 
 	expect(notices[0]?.message).toContain('folderListFailed');
-	expect(modal.contentEl.querySelector('.drive-bridge-folder-empty')).not.toBeNull();
+	expect(modal.contentEl.querySelector('.smart-sync-folder-empty')).not.toBeNull();
 });
 
 test('creating a folder with a slash is refused before any request', async () => {
@@ -306,7 +306,7 @@ test('creating a folder enters it once created', async () => {
 
 	expect(createCalled).toBe(true);
 	expect(
-		[...modal.contentEl.querySelectorAll('.drive-bridge-folder-crumbs a')].map(
+		[...modal.contentEl.querySelectorAll('.smart-sync-folder-crumbs a')].map(
 			(a) => a.textContent,
 		),
 	).toStrictEqual(['myDrive', 'New folder']);
@@ -332,7 +332,7 @@ test('the new-folder button reads the same field as Enter', async () => {
 	await flush();
 
 	expect(
-		[...modal.contentEl.querySelectorAll('.drive-bridge-folder-crumbs a')].map(
+		[...modal.contentEl.querySelectorAll('.smart-sync-folder-crumbs a')].map(
 			(a) => a.textContent,
 		),
 	).toStrictEqual(['myDrive', 'Via button']);

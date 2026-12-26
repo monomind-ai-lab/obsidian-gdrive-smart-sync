@@ -110,14 +110,12 @@ export default function headSettings(
 					const destination = remoteFsRegistry.get(settings.remoteFs)?.destination?.();
 					if (destination)
 						setting.descEl.createDiv({
-							cls: 'drive-bridge-destination',
+							cls: 'smart-sync-destination',
 							text: destination,
 						});
 					if (!lastSync) return icon.hide();
 					const failed = lastSync.result === 'failed';
-					icon.className = failed
-						? 'drive-bridge-status-error'
-						: 'drive-bridge-status-ok';
+					icon.className = failed ? 'smart-sync-status-error' : 'smart-sync-status-ok';
 					setIcon(icon, failed ? 'x' : 'check');
 					icon.show();
 				};
@@ -293,7 +291,7 @@ function warningOr(entry: { warning?: () => string } | undefined, description: s
 	const warning = entry?.warning?.();
 	if (!warning) return description;
 	return createFragment((frag) =>
-		frag.createSpan({ cls: 'drive-bridge-warning-text', text: warning }),
+		frag.createSpan({ cls: 'smart-sync-warning-text', text: warning }),
 	);
 }
 

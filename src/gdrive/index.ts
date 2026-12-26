@@ -26,10 +26,10 @@ import forgetVaultTagSetting from './forget-vault-tag-setting';
 import GdriveFs from './fs';
 import en from './i18n';
 import { QUOTA_CHECK_INTERVAL, fetchQuota, formatBytes, isNearlyFull } from './quota';
-import { adoptLegacySecrets, secretIds, secretScope } from './secret-scope';
+import { secretIds, secretScope } from './secret-scope';
 import gdriveSetting from './setting';
 
-const QUOTA_CHECKED_KEY = 'drive-bridge-quota-checked';
+const QUOTA_CHECKED_KEY = 'gdrive-smart-sync-quota-checked';
 
 export type GdriveSettings = {
 	accountEmail: string;
@@ -134,13 +134,6 @@ export default class Gdrive {
 			registerRemoteRequestMiddleware,
 			registerSetting,
 		} = this.ctx;
-		// Saved settings are applied after the constructor, so whether this vault was
-		// connected is only known here.
-		adoptLegacySecrets(
-			this.ctx.app.secretStorage,
-			this.secretIds,
-			Boolean(this.moduleSettings.userId),
-		);
 		this.cleanup.push(
 			registerRemoteFs('gdrive', {
 				checkConnection,
