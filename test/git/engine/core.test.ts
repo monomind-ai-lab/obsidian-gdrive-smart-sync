@@ -1,8 +1,8 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { merge3 } from "@/github/engine/merge.ts";
-import { compileGlobs } from "@/github/engine/glob.ts";
-import { decide } from "@/github/engine/plan.ts";
+import { merge3 } from "@/git/engine/merge.ts";
+import { compileGlobs } from "@/git/engine/glob.ts";
+import { decide } from "@/git/engine/plan.ts";
 
 const L = { local: "L", remote: "R" };
 

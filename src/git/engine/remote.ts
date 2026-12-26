@@ -1,5 +1,5 @@
-// What the sync engine needs from a git host. Implemented for GitHub (Git Data API); another
-// host can be added by implementing this interface. Paths here are repository paths (after any codec).
+// What the sync engine needs from a git host. Implemented for GitHub (Git Data API), Gitea/Forgejo
+// (ChangeFiles API), GitLab (Commits API) and Bitbucket. Paths here are repository paths (after any codec).
 
 import { RemoteError, SyncError } from "./errors.ts";
 
@@ -61,7 +61,7 @@ export class NotFastForward extends SyncError {
 export { RemoteError };
 
 export interface Remote {
-	readonly kind: "github";
+	readonly kind: "github" | "gitea" | "gitlab" | "bitbucket";
 	readonly label: string;
 
 	getRepo(): Promise<{ private: boolean; default_branch: string; html_url: string; size: number } | null>;

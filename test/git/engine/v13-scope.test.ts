@@ -1,8 +1,8 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { configPatterns, normalizeConfigSync } from "@/github/engine/scope-config.ts";
-import { compileGlobs } from "@/github/engine/glob.ts";
-import { DEFAULT_CONFIG_SYNC } from "@/github/engine/scope-config.ts";
+import { configPatterns, normalizeConfigSync } from "@/git/engine/scope-config.ts";
+import { compileGlobs } from "@/git/engine/glob.ts";
+import { DEFAULT_CONFIG_SYNC } from "@/git/engine/scope-config.ts";
 import { FakeGitHub, device } from "./fakes.ts";
 
 const matcher = (c: Parameters<typeof configPatterns>[0], user: string[] = []) =>
@@ -124,7 +124,7 @@ test("a failed disk listing aborts the sync instead of deleting hidden files", a
 });
 
 test("nested .gitignore rules apply only inside their folder", async () => {
-	const { scopeGitignore } = await import("@/github/engine/glob.ts");
+	const { scopeGitignore } = await import("@/git/engine/glob.ts");
 	assert.deepEqual(scopeGitignore("Notes/sub", ["# c", "", "*.tmp", "build/", "/only-here.md", "a/b.md", "!keep.tmp"]), [
 		"/Notes/sub/**/*.tmp",
 		"/Notes/sub/**/build/",

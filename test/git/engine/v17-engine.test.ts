@@ -3,8 +3,8 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { FakeGitHub, FakeFS, device } from "./fakes.ts";
-import { decide, templateLines, coreSimilarity } from "@/github/engine/plan.ts";
-import { VaultIO, nestedHiddenIndex, NESTED_WALK_MS } from "@/github/engine/io.ts";
+import { decide, templateLines, coreSimilarity } from "@/git/engine/plan.ts";
+import { VaultIO, nestedHiddenIndex, NESTED_WALK_MS } from "@/git/engine/io.ts";
 
 // ---- 6. push-only mode keeps both ----
 

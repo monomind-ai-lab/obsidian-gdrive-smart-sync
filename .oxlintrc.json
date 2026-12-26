@@ -174,8 +174,8 @@
 	"ignorePatterns": [
 		"**/node_modules/**",
 		"**/dist/**",
-		"src/github/engine/**",
-		"test/github/engine/**",
+		"src/git/engine/**",
+		"test/git/engine/**",
 		"*.js"
 	],
 	"options": {

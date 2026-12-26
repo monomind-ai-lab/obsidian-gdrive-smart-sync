@@ -11,7 +11,7 @@ travel with it:
   (commit 4d4bcf6). The plugin core, the Google Drive engine and the settings.
   Copyright (c) 2026 Murat Mayadağ
 - **Vault Sync for Git**, https://github.com/x-o-r-r-o/vault-sync-git, version
-  1.8.0 (commit cb3b064). The GitHub engine in `src/github/engine/`.
+  1.8.0 (commit cb3b064). The GitHub engine in `src/git/engine/`.
   Copyright (c) 2026 Fadi
 
 Drive Bridge states that parts of its sync engine were in turn derived from

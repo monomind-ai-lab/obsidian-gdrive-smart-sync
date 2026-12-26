@@ -1,8 +1,8 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { Codec } from "@/github/engine/codec.ts";
-import type { HttpRequest, HttpResponse } from "@/github/engine/http.ts";
-import { LfsLayer, parsePointer } from "@/github/engine/lfs.ts";
+import { Codec } from "@/git/engine/codec.ts";
+import type { HttpRequest, HttpResponse } from "@/git/engine/http.ts";
+import { LfsLayer, parsePointer } from "@/git/engine/lfs.ts";
 import { FakeGitHub, device } from "./fakes.ts";
 
 function fakeLfs() {
@@ -108,7 +108,7 @@ test("LFS: a device's download limit uses the real size, not the pointer's", asy
 });
 
 test("LFS: files tracked in .gitattributes go to LFS whatever their size", async () => {
-	const { lfsPatternsFrom } = await import("@/github/engine/lfs.ts");
+	const { lfsPatternsFrom } = await import("@/git/engine/lfs.ts");
 	assert.deepEqual(lfsPatternsFrom("# comment\n*.psd filter=lfs diff=lfs merge=lfs -text\n*.md text\nassets/** filter=lfs\n!x filter=lfs\n"), ["*.psd", "assets/**"]);
 	const gh = new FakeGitHub() as any;
 	gh.gitUrl = () => "https://github.test/me/vault.git";

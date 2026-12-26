@@ -1,6 +1,6 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { isAutomaticTrigger, renderCommitTemplate, templateFor } from "@/github/engine/commit-template.ts";
+import { isAutomaticTrigger, renderCommitTemplate, templateFor } from "@/git/engine/commit-template.ts";
 import { FakeGitHub, device } from "./fakes.ts";
 
 // ---------------- 7. commit messages ----------------

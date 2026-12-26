@@ -1,6 +1,6 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { keepSelfEnabled, SELF_PLUGIN_ID } from "@/github/engine/io.ts";
+import { keepSelfEnabled, SELF_PLUGIN_ID } from "@/git/engine/io.ts";
 import { FakeGitHub, device } from "./fakes.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s).buffer;

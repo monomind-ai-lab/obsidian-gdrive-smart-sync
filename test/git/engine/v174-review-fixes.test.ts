@@ -1,9 +1,9 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { FakeGitHub, device } from "./fakes.ts";
-import { nestedHiddenIndex } from "@/github/engine/io.ts";
-import { mergeJson } from "@/github/engine/smartmerge.ts";
-import { parsePointer } from "@/github/engine/lfs.ts";
+import { nestedHiddenIndex } from "@/git/engine/io.ts";
+import { mergeJson } from "@/git/engine/smartmerge.ts";
+import { parsePointer } from "@/git/engine/lfs.ts";
 
 // Bugs found in the 1.7.4 review, each reproduced first (these failed before the fixes).
 

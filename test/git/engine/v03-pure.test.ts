@@ -1,7 +1,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { decide, detectRenames } from "@/github/engine/plan.ts";
-import { mergeJson, mergeMarkdown, smartMerge } from "@/github/engine/smartmerge.ts";
+import { decide, detectRenames } from "@/git/engine/plan.ts";
+import { mergeJson, mergeMarkdown, smartMerge } from "@/git/engine/smartmerge.ts";
 
 const M = (o: Record<string, string>) => new Map(Object.entries(o));
 const plan = (b: Record<string, string>, l: Record<string, string>, r: Record<string, string>) => {

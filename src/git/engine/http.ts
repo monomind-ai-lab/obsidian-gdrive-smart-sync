@@ -48,6 +48,20 @@ export const obsidianTransport: Transport = async (req) => {
 };
 
 /**
+ * True when `url` has the same scheme, host and port as `base` (host compared case-insensitively;
+ * default ports normalised). Used before sending credentials to a URL that a server returned.
+ */
+export function sameOrigin(url: string, base: string): boolean {
+	try {
+		const a = new URL(url);
+		const b = new URL(base);
+		return a.protocol === b.protocol && a.host.toLowerCase() === b.host.toLowerCase();
+	} catch {
+		return false;
+	}
+}
+
+/**
  * False when a response body is shorter or longer than its Content-Length says (a proxy cut it off).
  * Unknown (no length, or a compressed body whose length header counts compressed bytes) passes.
  */
@@ -111,4 +125,80 @@ export async function httpRequest(
 	throw codedRemoteError((m, st, i) => new RemoteError(m, st, i), "network", 0, opts.hostLabel);
 }
 
+export function b64encode(buf: ArrayBuffer): string {
+	const u = new Uint8Array(buf);
+	let s = "";
+	for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+	return btoa(s);
+}
+
+export function b64decode(s: string): ArrayBuffer {
+	const bin = atob(s.replace(/\s/g, ""));
+	const out = new Uint8Array(bin.length);
+	for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+	return out.buffer;
+}
+
+/**
+ * Ancestry via commit lists, for hosts without a compare/merge-base endpoint. `list` may say whether
+ * more pages follow (from a header or a `next` link); otherwise only an empty page ends the history,
+ * because hosts clamp the page size (Gitea's MAX_RESPONSE_ITEMS) and a short page proves nothing.
+ */
+export async function compareByWalking(
+	list: (sha: string, page: number) => Promise<string[] | { shas: string[]; more?: boolean }>,
+	base: string,
+	head: string,
+): Promise<"ahead" | "behind" | "identical" | "diverged"> {
+	if (base === head) return "identical";
+	// Returns true (found), false (reached the root without finding it) or null (gave up: too deep).
+	const walk = async (from: string, target: string): Promise<boolean | null> => {
+		for (let page = 1; page <= 60; page++) {
+			const got = await list(from, page);
+			const shas = Array.isArray(got) ? got : got.shas;
+			const more = Array.isArray(got) ? undefined : got.more;
+			if (shas.includes(target)) return true;
+			if (!shas.length || more === false) return false;
+		}
+		return null;
+	};
+	const fwd = await walk(head, base);
+	if (fwd) return "ahead";
+	const back = await walk(base, head);
+	if (back) return "behind";
+	// Only call it rewritten history when both walks reached the root. A very long history we could not
+	// fully walk is almost certainly just "ahead" (e.g. a device that was offline for weeks).
+	if (fwd === null || back === null) return "ahead";
+	return "diverged";
+}
+
 /** multipart/form-data body (fields and files) as one ArrayBuffer, for APIs that require it. */
+/**
+ * multipart/form-data body. `attributes` goes into the part's Content-Disposition, as Bitbucket's
+ * /src endpoint expects (`x-attributes:"executable"` keeps the executable bit).
+ */
+export function buildMultipart(parts: { name: string; value: string | ArrayBuffer; filename?: string; attributes?: string }[]): { body: ArrayBuffer; contentType: string } {
+	const boundary = `----vaultsync${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+	const te = new TextEncoder();
+	const chunks: Uint8Array[] = [];
+	const esc = (s: string) => s.replace(/"/g, "%22").replace(/\r|\n/g, " ");
+	for (const p of parts) {
+		const head =
+			`--${boundary}\r\nContent-Disposition: form-data; name="${esc(p.name)}"` +
+			(p.filename !== undefined ? `; filename="${esc(p.filename)}"` : "") +
+			(p.attributes ? `; x-attributes:"${esc(p.attributes)}"` : "") +
+			(p.filename !== undefined ? "\r\nContent-Type: application/octet-stream" : "") +
+			"\r\n\r\n";
+		chunks.push(te.encode(head));
+		chunks.push(typeof p.value === "string" ? te.encode(p.value) : new Uint8Array(p.value));
+		chunks.push(te.encode("\r\n"));
+	}
+	chunks.push(te.encode(`--${boundary}--\r\n`));
+	const total = chunks.reduce((n, c) => n + c.length, 0);
+	const out = new Uint8Array(total);
+	let o = 0;
+	for (const c of chunks) {
+		out.set(c, o);
+		o += c.length;
+	}
+	return { body: out.buffer, contentType: `multipart/form-data; boundary=${boundary}` };
+}

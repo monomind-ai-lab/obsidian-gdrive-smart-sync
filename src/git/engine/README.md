@@ -5,7 +5,7 @@ cb3b064), Copyright (c) 2026 Fadi, MIT License. The full notice is in [NOTICE](.
 
 These files keep the upstream code style on purpose, so a later upstream fix can be compared and
 carried over by hand. That is why the linter and formatter skip this folder. The type checker and
-the tests in `test/github/engine/` cover it.
+the tests in `test/git/engine/` cover it.
 
 What changed from upstream:
 

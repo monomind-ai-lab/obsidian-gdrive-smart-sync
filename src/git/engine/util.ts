@@ -89,7 +89,7 @@ const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
  */
 export function portableNameProblem(path: string): string | null {
 	for (const seg of path.split("/")) {
-		// eslint-disable-next-line no-control-regex -- control characters are not allowed in Windows file names
+		// Control characters are not allowed in Windows file names either.
 		if (/[<>:"|?*\u0000-\u001f]/.test(seg)) return "char";
 		if (/[. ]$/.test(seg)) return "end";
 		if (WINDOWS_RESERVED.test(seg)) return "reserved";

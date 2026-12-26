@@ -108,6 +108,8 @@ export interface SyncReport {
 	/** The same entries, translatable (see skippedLines). */
 	skipNotes?: SkipNote[];
 	errors: string[];
+	/** The same failures by path, for the task list. */
+	failures: { path: string; error: string }[];
 	commit: string | null;
 	/** Deletions the user chose to skip at the delete guard (the mirror must not apply them either). */
 	guardKept?: string[];
@@ -984,6 +986,7 @@ export class SyncEngine {
 			conflictCopies: [],
 			skipped: [],
 			errors: [],
+			failures: [],
 			commit: null,
 		};
 
@@ -1122,6 +1125,7 @@ export class SyncEngine {
 				return;
 			}
 			report.errors.push(`${path}: ${errMsg(e)}`);
+			report.failures.push({ path, error: localizeError(e, this.gh.label) });
 			host.log(`Error on ${path}: ${errMsg(e)}`);
 			keepBase(path);
 		};

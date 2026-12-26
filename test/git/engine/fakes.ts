@@ -1,21 +1,18 @@
 // Ported from Vault Sync for Git (MIT, see NOTICE), like the tests next to it.
+import "./fast-timers.ts";
 import { TFile, TFolder } from "obsidian";
-import { gitBlobSha } from "@/github/engine/util.ts";
-import { NotFastForward } from "@/github/engine/remote.ts";
-import { SyncEngine } from "@/github/engine/sync.ts";
-import type { SyncHost } from "@/github/engine/sync.ts";
-import { DEFAULT_SETTINGS, emptyState } from "@/github/engine/types.ts";
-import type { VaultSyncSettings, ConflictChoice, DeleteGuardChoice } from "@/github/engine/types.ts";
+import { gitBlobSha } from "@/git/engine/util.ts";
+import { NotFastForward } from "@/git/engine/remote.ts";
+import { SyncEngine } from "@/git/engine/sync.ts";
+import type { SyncHost } from "@/git/engine/sync.ts";
+import { DEFAULT_SETTINGS, emptyState } from "@/git/engine/types.ts";
+import type { VaultSyncSettings, ConflictChoice, DeleteGuardChoice } from "@/git/engine/types.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const toAB = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
 const hidden = (p: string) => p.split("/").some((s) => s.startsWith("."));
 let clock = 1000;
-
-// The engine waits seconds before it asks again about an outdated branch; tests don't.
-const realSetTimeout = globalThis.setTimeout;
-window.setTimeout = ((fn: () => void) => realSetTimeout(fn, 0)) as typeof window.setTimeout;
 
 export class FakeFS {
 	files = new Map<string, { data: Uint8Array; mtime: number }>();

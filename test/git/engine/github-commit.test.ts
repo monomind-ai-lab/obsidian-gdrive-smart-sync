@@ -1,7 +1,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { GitHub } from "@/github/engine/github.ts";
-import { NotFastForward } from "@/github/engine/remote.ts";
+import { GitHub } from "@/git/engine/github.ts";
+import { NotFastForward } from "@/git/engine/remote.ts";
 
 const enc = new TextEncoder();
 function client(ffOk = true) {

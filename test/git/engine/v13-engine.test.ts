@@ -1,7 +1,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 
-import { smartMerge } from "@/github/engine/smartmerge.ts";
+import { smartMerge } from "@/git/engine/smartmerge.ts";
 import { FakeGitHub, device } from "./fakes.ts";
 
 const incremental = (d: ReturnType<typeof device>) => {

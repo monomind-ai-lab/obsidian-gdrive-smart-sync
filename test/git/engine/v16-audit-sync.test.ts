@@ -4,11 +4,11 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { FakeGitHub, FakeFS, device } from "./fakes.ts";
-import { lineSimilarity, detectSimilarRenames } from "@/github/engine/plan.ts";
-import type { Decision } from "@/github/engine/plan.ts";
-import { merge3 } from "@/github/engine/merge.ts";
-import { VaultIO } from "@/github/engine/io.ts";
-import { pointerFor } from "@/github/engine/lfs.ts";
+import { lineSimilarity, detectSimilarRenames } from "@/git/engine/plan.ts";
+import type { Decision } from "@/git/engine/plan.ts";
+import { merge3 } from "@/git/engine/merge.ts";
+import { VaultIO } from "@/git/engine/io.ts";
+import { pointerFor } from "@/git/engine/lfs.ts";
 
 const tpl = (d: string) => `---\ntags: [daily]\n---\n# ${d}\n\n## Tasks\n\n## Notes\n\n## Log\n`;
 
