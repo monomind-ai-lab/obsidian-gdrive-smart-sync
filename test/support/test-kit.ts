@@ -79,7 +79,12 @@ function folderRecord(): RecordStat {
 
 function runDecider(
 	decider: Decider,
-	input: { localStats?: StatsMap; remoteStats?: StatsMap; records?: RecordStatsMap },
+	input: {
+		localStats?: StatsMap;
+		remoteStats?: StatsMap;
+		records?: RecordStatsMap;
+		sameSizeDifferences?: ReadonlySet<string>;
+	},
 ): Array<ExtractedTask> {
 	const localStats = input.localStats ?? new Map<string, Stat>();
 	const remoteStats = input.remoteStats ?? new Map<string, Stat>();
@@ -103,7 +108,14 @@ function runDecider(
 		return task;
 	}) as TaskFactory;
 
-	decider({ localStats, logger: () => {}, records, remoteStats, taskFactory });
+	decider({
+		localStats,
+		logger: () => {},
+		records,
+		remoteStats,
+		sameSizeDifferences: input.sameSizeDifferences ?? new Set(),
+		taskFactory,
+	});
 	return tasks;
 }
 

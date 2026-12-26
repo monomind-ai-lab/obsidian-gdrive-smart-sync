@@ -4,7 +4,7 @@ import type { DeciderInput } from './interface';
 import isChanged from '../utils/is-changed';
 
 export default function bidirectionalDecider(input: DeciderInput): Array<BaseTask> {
-	const { localStats, remoteStats, records, taskFactory, logger } = input;
+	const { localStats, remoteStats, records, sameSizeDifferences, taskFactory, logger } = input;
 
 	const tasks: Array<BaseTask> = [];
 	const files: Array<{
@@ -76,7 +76,7 @@ export default function bidirectionalDecider(input: DeciderInput): Array<BaseTas
 		} else if (remote)
 			if (local)
 				caseName =
-					local.size === remote.size
+					local.size === remote.size && !sameSizeDifferences.has(key)
 						? 'NORECORD_REMOTE_LOCAL_RECORD'
 						: 'NORECORD_REMOTE_LOCAL_CONFLICT';
 			else caseName = 'NORECORD_REMOTE_NOLOCAL_PULL';

@@ -99,6 +99,8 @@ export type DeciderInput = {
 	localStats: StatsMap;
 	remoteStats: StatsMap;
 	records: RecordStatsMap;
+	/** Unrecorded files of equal size on both sides whose content differs. */
+	sameSizeDifferences: ReadonlySet<string>;
 	taskFactory: TaskFactory;
 	logger: (log: string) => void;
 };

@@ -48,6 +48,21 @@ for (const [name, decider, source] of strategies) {
 		expect(task.name).toBe('addRecord');
 	});
 
+	test(`${name} replaces a same-size unrecorded file with other content`, () => {
+		const sourceFile = file('note.md', { uid: 'source' });
+		const targetFile = file('note.md', { uid: 'target' });
+		const task = findTask(
+			runDecider(decider, {
+				...sourceStats(sourceFile),
+				...targetStats(targetFile),
+				sameSizeDifferences: new Set(['note.md']),
+			}),
+			'note.md',
+		);
+
+		expect(task.name).toBe(source === 'local' ? 'upload' : 'download');
+	});
+
 	test(`${name} overwrites a differently sized unrecorded file`, () => {
 		const sourceFile = file('note.md', { uid: 'source' });
 		const targetFile = file('note.md', { size: 99, uid: 'target' });

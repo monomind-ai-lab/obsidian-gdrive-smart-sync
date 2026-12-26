@@ -65,5 +65,13 @@ export function toFileStat(key: string, file: DriveFile): FileStat {
 	if (!file.modifiedTime) throw mtimeMissing;
 	const mtime = new Date(file.modifiedTime).valueOf();
 	const size = file.size === undefined ? 0 : Number.parseInt(file.size);
-	return { isDir: false, key, mtime, size, uid: file.md5Checksum ?? `${mtime}~${size}` };
+	const md5 = file.md5Checksum;
+	return {
+		isDir: false,
+		key,
+		mtime,
+		size,
+		uid: md5 ?? `${mtime}~${size}`,
+		...(md5 && { md5 }),
+	};
 }

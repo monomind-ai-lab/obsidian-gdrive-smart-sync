@@ -13,7 +13,7 @@ export function mirrorRemoteDecider(input: DeciderInput): Array<BaseTask> {
 }
 
 function mirrorDecider(input: DeciderInput, source: Source): Array<BaseTask> {
-	const { localStats, logger, records, remoteStats, taskFactory } = input;
+	const { localStats, logger, records, remoteStats, sameSizeDifferences, taskFactory } = input;
 	const sourceStats = source === 'local' ? localStats : remoteStats;
 	const targetStats = source === 'local' ? remoteStats : localStats;
 	const tasks: Array<BaseTask> = [];
@@ -79,7 +79,7 @@ function mirrorDecider(input: DeciderInput, source: Source): Array<BaseTask> {
 			continue;
 		}
 		const targetFile = targetStat as FileStat;
-		if (!record && sourceStat.size === targetFile.size) {
+		if (!record && sourceStat.size === targetFile.size && !sameSizeDifferences.has(key)) {
 			tasks.push(
 				taskFactory('addRecord', {
 					key,

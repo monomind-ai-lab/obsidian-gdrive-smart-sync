@@ -10,6 +10,8 @@ export type FileStat = {
 	size: number;
 	// Etag or other kinds of string whose equality signifies the file is unchanged
 	uid: string;
+	/** The remote's MD5 of the content as lowercase hex, when it reports one. */
+	md5?: string;
 };
 export type FolderStat = {
 	isDir: true;

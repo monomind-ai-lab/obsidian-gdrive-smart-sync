@@ -44,6 +44,19 @@ test('file both sides, no record, same size → addRecord', () => {
 	expect(task.remote).toBe(remote);
 });
 
+test('file both sides, no record, same size but other content → resolveConflict', () => {
+	const task = findTask(
+		runDecider(bidirectionalDecider, {
+			localStats: new Map([['a.md', file('a.md', { uid: 'local-uid' })]]),
+			remoteStats: new Map([['a.md', file('a.md', { uid: 'remote-uid' })]]),
+			sameSizeDifferences: new Set(['a.md']),
+		}),
+		'a.md',
+	);
+
+	expect(task.name).toBe('resolveConflict');
+});
+
 test('file both sides, no record, different size → resolveConflict', () => {
 	const local = file('a.md', { uid: 'local-uid' });
 	const remote = { ...file('a.md', { uid: 'remote-uid' }), size: 999 };
