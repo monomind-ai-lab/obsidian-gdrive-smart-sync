@@ -171,7 +171,13 @@
 			}
 		}
 	],
-	"ignorePatterns": ["**/node_modules/**", "**/dist/**", "src/github/engine/**", "test/github/engine/**", "*.js"],
+	"ignorePatterns": [
+		"**/node_modules/**",
+		"**/dist/**",
+		"src/github/engine/**",
+		"test/github/engine/**",
+		"*.js"
+	],
 	"options": {
 		"typeAware": true
 	}

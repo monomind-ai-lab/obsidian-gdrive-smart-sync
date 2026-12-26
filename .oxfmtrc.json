@@ -27,5 +27,10 @@
 			}
 		}
 	],
-	"ignorePatterns": ["**/node_modules/**", "**/dist/**", "src/github/engine/**", "test/github/engine/**"]
+	"ignorePatterns": [
+		"**/node_modules/**",
+		"**/dist/**",
+		"src/github/engine/**",
+		"test/github/engine/**"
+	]
 }
