@@ -79,3 +79,30 @@ test("dissimilar delete + add are not paired", async () => {
 	assert.equal(r.renamed.length, 0);
 	assert.deepEqual(r.deletedRemote, ["old.md"]);
 });
+
+for (const renamer of ["here", "elsewhere"]) {
+	test(`renamed ${renamer} with an edit that overlaps the other device's: both versions stay on every device`, async () => {
+		const { gh, a, b } = pair();
+		a.fs.put("draft.md", body(12));
+		await a.sync();
+		await b.sync();
+		const [first, second] = renamer === "here" ? [b, a] : [a, b];
+		const edit = (d: typeof a, renames: boolean) => {
+			if (renames) move(d.fs, "draft.md", "final.md");
+			d.fs.put(renames ? "final.md" : "draft.md", body(12, d === a ? " (A)" : " (B)"));
+		};
+		// `a` syncs last when it renames, and first when the other side's rename has to reach `b`.
+		edit(first, renamer === "elsewhere");
+		await first.sync();
+		edit(second, renamer === "here");
+		const r = await second.sync();
+		assert.deepEqual(r.errors, []);
+		assert.equal(r.conflictCopies.length, 1);
+		await first.sync();
+		for (const files of [new Map([...a.fs.files.keys()].map((p) => [p, a.fs.text(p)!])), new Map([...b.fs.files.keys()].map((p) => [p, b.fs.text(p)!])), gh.headFiles()]) {
+			const notes = [...files].filter(([p]) => p.endsWith(".md"));
+			assert.deepEqual(notes.map(([, text]) => text).sort(), [body(12, " (A)"), body(12, " (B)")]);
+			assert.ok(files.has("final.md") && !files.has("draft.md"));
+		}
+	});
+}

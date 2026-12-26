@@ -6,7 +6,7 @@ import type { GitSettings } from '@/git/setting';
 import type { BaseTask } from '@/sync';
 import { ref } from '@/shared/reactive';
 import createDevice from './device';
-import { FakeRepo, giteaTransport } from './engine/fakehosts';
+import { bitbucketTransport, FakeRepo, giteaTransport, gitlabTransport } from './engine/fakehosts';
 import { withFetch } from './engine/request-url';
 import GitHubServer from './github-server';
 
@@ -266,30 +266,43 @@ test('files the repository keeps in LFS are recognised by its .gitattributes', (
 		expect(server.files()['.gitattributes']).toContain('filter=lfs');
 	}));
 
-test('syncs with a self-hosted Gitea too', async () => {
+const services = [
+	['gitea', 'https://git.example/me/vault', giteaTransport],
+	['gitlab', 'https://git.example/me/vault', gitlabTransport],
+	[
+		'bitbucket',
+		'https://bitbucket.org/me/vault',
+		(repo: FakeRepo) => bitbucketTransport(repo).transport,
+	],
+] as const;
+
+test.each(services)('syncs two devices through %s', async (host, repository, transport) => {
 	const repo = new FakeRepo();
 	repo.branches.set('main', repo.commit(new Map(), [], 'start'));
-	const answer = giteaTransport(repo);
+	const respond = transport(repo);
 	await withFetch(
 		async (url, init) => {
-			const response = await answer({
+			const { arrayBuffer, headers, status } = await respond({
 				body: init.body as string,
+				contentType: new Headers(init.headers).get('content-type') ?? undefined,
 				headers: {},
 				method: init.method ?? 'GET',
 				url,
 			});
-			return new Response(response.status === 204 ? undefined : response.arrayBuffer, {
-				headers: response.headers,
-				status: response.status,
-			});
+			return new Response(arrayBuffer, { headers, status });
 		},
 		async () => {
-			const settings = { host: 'gitea', repository: 'https://gitea.test/me/vault' } as const;
+			const settings = { host, repository };
 			const [laptop, phone] = [device(settings), device(settings)];
 			laptop.vault.put('Note.md', 'note');
 			expect(await laptop.run()).toEqual({ result: 'completed' });
 			expect(await phone.run()).toEqual({ result: 'completed' });
 			expect(phone.vault.text('Note.md')).toBe('note');
+			phone.vault.put('Note.md', 'edited');
+			await phone.run();
+			await laptop.run();
+			expect(laptop.vault.text('Note.md')).toBe('edited');
+			expect(await laptop.run()).toEqual({ result: 'noop' });
 		},
 	);
 });
