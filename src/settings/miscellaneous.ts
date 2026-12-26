@@ -50,7 +50,9 @@ export default function miscellaneousSettings({
 	rerenderSettingTab,
 	app,
 	dispatch,
+	usesRemoteFs,
 }: {
+	usesRemoteFs: () => boolean;
 	dispatch: Dispatch<Events>;
 	translate: Translate<MiscellaneousSettingTranslations>;
 	saveSettings: () => Promise<void>;
@@ -77,6 +79,7 @@ export default function miscellaneousSettings({
 								items: Object.values(self).map((node) => node(node)),
 								name: translate('customHeaders'),
 								type: 'page',
+								visible: usesRemoteFs,
 							}),
 							{
 								1000: s(() =>

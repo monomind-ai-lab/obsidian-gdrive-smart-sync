@@ -26,8 +26,8 @@ you prefer a terminal or want a token for another tool.
 
 ### 1. Pick a Google account
 
-Use a Google account dedicated to this vault, not your personal one. Drive
-Bridge asks for full Drive access (see [below](#why-the-full-drive-scope)), so
+Use a Google account dedicated to this vault, not your personal one. Smart
+Sync asks for full Drive access (see [below](#why-the-full-drive-scope)), so
 a leaked token would expose everything in that account's Drive.
 
 ### 2. Create an OAuth client in Google Cloud
@@ -196,13 +196,15 @@ Google account dedicated to your vault, not your personal one.
 
 ## Security model
 
-| Rule                          | How                                                                                                       |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| No remote code                | The plugin never downloads or evaluates code at runtime. All modules are bundled at build time.           |
-| No third-party servers        | Network calls go only to Google, plus any webhook URL you configure yourself.                             |
-| No credentials in the release | You bring your own OAuth client; nothing is compiled in.                                                  |
-| Exports sealed                | A settings export carries the client secret and token only encrypted with your passphrase, or not at all. |
-| Secrets off disk              | Client secret and refresh token live in Obsidian's secret storage, not in `data.json`.                    |
+| Rule                          | How                                                                                                  |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| No remote code                | The plugin never downloads or evaluates code at runtime. All modules are bundled at build time.      |
+| No third-party servers        | Network calls go only to Google and the Git service you connect, plus any webhook URL you configure. |
+| No credentials in the release | You bring your own OAuth client and access token; nothing is compiled in.                            |
+| Exports sealed                | A settings export carries secrets and tokens only encrypted with your passphrase, or not at all.     |
+| Secrets off disk              | Client secret and tokens live in Obsidian's secret storage, not in `data.json`.                      |
+| Tokens stay with their server | A Git access token is stored per server and only sent there, over `https`.                           |
+| No public notes by accident   | A public repository is refused unless _Allow a public repository_ is on.                             |
 
 To report a vulnerability, or if a token leaks, see [SECURITY.md](SECURITY.md).
 
@@ -284,11 +286,15 @@ A failed task leaves its record untouched, so the next sync retries it.
 | ------ | ----- | ----- | ------------------------------------------------------------------------------------------ |
 | no     | yes   | no    | Upload                                                                                     |
 | no     | no    | yes   | Download                                                                                   |
-| no     | yes   | yes   | Same size: just record it. Otherwise: resolve conflict                                     |
+| no     | yes   | yes   | Same contents: just record it. Otherwise: resolve conflict                                 |
 | yes    | yes   | yes   | Only Drive changed: download · only vault changed: upload · both changed: resolve conflict |
 | yes    | yes   | no    | Vault changed: upload again · unchanged: delete from vault (confirmed in auto-sync)        |
 | yes    | no    | yes   | Drive changed: download again · unchanged: delete from Drive                               |
 | yes    | no    | no    | Forget the record                                                                          |
+
+Same contents means the same size and, on a first sync, the same MD5 checksum.
+Drive reports the checksum of its files; the vault's copy is only read when the
+sizes match.
 
 Folders follow the same idea. A deleted folder is only removed on the other
 side if nothing inside it changed since the last sync; otherwise it is
@@ -380,10 +386,14 @@ The main screen is grouped by purpose:
 - **Last sync** with Start sync and the history. While this device is not
   connected, **Connect your Google account** sits right under it and opens the
   account page.
+- **Where it syncs**: Google Drive, GitHub, or both. In GitHub mode the settings
+  that only concern Drive are hidden.
 - **How it syncs**: Sync strategy, Conflict resolve strategy, Automatic sync
   (the entry shows how many are on) and Filter rules (the rule count).
 - **Deletions**: Never delete on Drive and Delete to trash.
 - **Google Drive**: Google account and Base directory.
+- **GitHub** (or the service you picked): see
+  [GitHub and other Git hosts](#github-and-other-git-hosts).
 - **Advanced**, then the Help and support card (its title opens the help
   page) and [Support](#support).
 
@@ -478,19 +488,88 @@ trust; the payload carries the vault name, not its contents.
 | Setting          | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Help and support | Tap the title for the Help and support page, which lists the same items with their labels. Icons for the setup guide, a bug report, a feature request, and **Problem report**: versions, settings with secrets, addresses and file names removed, and the last 300 log lines, shown in a window to select and paste into a bug report. Both reports open GitHub's issue form with the plugin version, Obsidian version and platform filled in. Nothing leaves the device until you submit the form yourself. |
-| Buy me a coffee  | The yellow footer at the bottom of the settings; opens the donation page. The line above it follows the last sync: _It works! Coffee time?_ after a good sync, a setup hint before the first one, and a pointer to the bug report after a failure. The version below it is the installed plugin version.                                                                                                                                                                                                     |
 
 ### Development
 
-| Setting                         | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Clear records                   | Forgets what was synced before. The next sync treats every file present on both sides as a conflict or a new file. Only for recovery.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Forget this device's folder tag | Forgets this device's `driveBridgeVaultId` tag (see Layout, above). The next sync adopts whatever the folder currently carries, or writes a new one. Only if a sync fails because the folder is tagged for another vault.                                                                                                                                                                                                                                                                                                                        |
-| Export logs to file             | Writes the sync log into the vault for troubleshooting.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Skipped files                   | How many files keep failing and are left out of syncs; **Retry** clears the list so they are tried again.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Export settings                 | Shows the settings that differ from the defaults as JSON to copy (the Drive folder, client and account always travel), or saves it in the vault; the row then says where the last saved file is, with a button to open it, while it is still there (the file syncs like any note). With _Include the Google account_, the client secret and refresh token are added sealed with a passphrase (PBKDF2-SHA256, 310,000 rounds, AES-GCM); without it they are left out. Device state (last sync, skipped files, files kept on Drive) never travels. |
-| Import settings                 | Pastes an export: every setting it leaves out goes back to its default, so both devices end up the same. Shows how many settings change, asks for the passphrase if the Google account is included, and asks before replacing an account this device already has. The imported token is verified like a pasted one.                                                                                                                                                                                                                              |
-| Reset to defaults               | At the bottom of Advanced, after a confirmation. Every setting goes back to its default, including filter rules, strategies, automatic sync, controls and webhooks. The Google account, OAuth client, base directory, backend and sync records are kept.                                                                                                                                                                                                                                                                                         |
+| Setting                         | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Clear records                   | Forgets what was synced before. The next sync treats every file present on both sides as a conflict or a new file. Only for recovery.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Forget this device's folder tag | Forgets this device's `driveBridgeVaultId` tag (see Layout, above). The next sync adopts whatever the folder currently carries, or writes a new one. Only if a sync fails because the folder is tagged for another vault.                                                                                                                                                                                                                                                                                                                                                            |
+| Export logs to file             | Writes the sync log into the vault for troubleshooting.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Skipped files                   | How many files keep failing and are left out of syncs; **Retry** clears the list so they are tried again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Export settings                 | Shows the settings that differ from the defaults as JSON to copy (the Drive folder, client and account always travel), or saves it in the vault; the row then says where the last saved file is, with a button to open it, while it is still there (the file syncs to Drive like any note, never to a Git repository). With _Include the Google account_, the client secret and refresh token are added sealed with a passphrase (PBKDF2-SHA256, 310,000 rounds, AES-GCM); without it they are left out. Device state (last sync, skipped files, files kept on Drive) never travels. |
+| Import settings                 | Pastes an export: every setting it leaves out goes back to its default, so both devices end up the same. Shows how many settings change, asks for the passphrase if the Google account is included, and asks before replacing an account this device already has. The imported token is verified like a pasted one.                                                                                                                                                                                                                                                                  |
+| Reset to defaults               | At the bottom of Advanced, after a confirmation. Every setting goes back to its default, including filter rules, strategies, automatic sync, controls and webhooks. The Google account, OAuth client, base directory, backend and sync records are kept.                                                                                                                                                                                                                                                                                                                             |
+
+## GitHub and other Git hosts
+
+**Where it syncs** picks one of three modes. Use the same one on every device.
+
+| Mode                    | What happens                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Google Drive            | Drive syncs your devices. No Git host is contacted.                                                                    |
+| GitHub                  | A repository syncs your devices, both ways. Google is not contacted.                                                   |
+| Google Drive and GitHub | Drive syncs your devices. After a full sync, the vault is copied to the repository. The copy never changes your vault. |
+
+The two are never both allowed to write to the vault: two engines that each
+think a file was deleted or edited by the other would undo each other's work.
+
+### Set up a repository
+
+1. Create an empty **private** repository, for this vault only.
+2. In **Where it syncs**, pick a mode with GitHub.
+3. Paste the address of the repository into **Repository**. The service is
+   recognised from it. For your own GitLab, Gitea or GitHub Enterprise server,
+   pick the **Service** too.
+4. Press **Create token**, then paste the token into **Access token**.
+5. Press **Test**, then **Start sync**.
+
+| Service                  | Token                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GitHub                   | Fine-grained personal access token. Under _Repository access_ select only this repository; under _Permissions_ set _Contents_ to _Read and write_.     |
+| GitLab                   | Personal or project access token with the `api` scope.                                                                                                 |
+| Gitea, Forgejo, Codeberg | Access token with read and write access to repositories.                                                                                               |
+| Bitbucket Cloud          | Repository access token with the _repository write_ scope, or an Atlassian API token written as `email:token`. Bitbucket Data Center is not supported. |
+
+A fine-grained GitHub token has an expiry date. When it passes, syncs fail with
+a message about the token until you enter a new one.
+
+### Settings
+
+| Setting                   | Default        | What it does                                                                                                                                                      |
+| ------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Service                   | GitHub         | The kind of server. Public services are recognised from the address.                                                                                              |
+| Repository                | none           | Its `https` address, or `owner/name`.                                                                                                                             |
+| Access token              | none           | In the device's secure storage, one per server. It travels in a settings export only with the sign-ins included.                                                  |
+| Branch                    | default branch | Another branch of the repository; it is created if it does not exist.                                                                                             |
+| Conflicts                 | Merge          | GitHub mode only. Edits to different lines are merged, and what cannot be merged is kept twice. Or always keep both, the vault version or the repository version. |
+| Allow a public repository | off            | Off, a sync with a public repository fails before anything is sent. Checked once each time Obsidian starts, and when these settings change.                       |
+| Connection                | none           | How the last sync with the repository went and how many files were left out. **Test** checks the token and whether the repository is private.                     |
+
+### What to expect
+
+- Filter rules and Max file size apply to the repository too. Files over 50 MB
+  never go there. Hidden files, the sync logs folder and saved settings exports
+  are always left out.
+- Each sync that changes something is one commit, named after the kind of device
+  (_iPhone: 2 updated_).
+- In GitHub mode, the mass deletion question, the review of planned changes,
+  _Preview sync_ and _Sync this file_ work as they do with Drive. Files deleted
+  elsewhere go to the trash you chose in Obsidian.
+- As a backup, the copy follows the vault without asking again. A file you deleted
+  while _Never delete on Drive_ is on stays in the repository as well.
+- As a backup, a file deleted in the repository is put back by the next sync that
+  runs. An edit made there stays until the note next changes in the vault, and a
+  file added there stays. None of these reach the vault.
+- If a backup fails, Last sync says _GitHub backup failed_ with the reason. The
+  Drive sync before it is not affected, and the next backup catches up.
+- A file deleted from the vault stays in the history of the repository. To remove
+  it for good, rewrite the history or delete the repository.
+- An empty repository first gets a `.gitattributes` file, which keeps Git
+  programs from changing line endings.
+- `.gitattributes` patterns with `filter=lfs` are respected: those files are kept
+  in Git LFS. The plugin does not turn LFS on by itself.
+- Repositories encrypted by Vault Sync for Git are refused, not read.
 
 ## Sync behavior
 
@@ -606,6 +685,7 @@ bun fix                # auto-fix lint and format
 | ------------------ | --------------------------------------------------- |
 | `src/`             | Plugin core: sync logic, settings, UI               |
 | `src/gdrive/`      | Google Drive backend                                |
+| `src/git/`         | GitHub and other Git hosts; the engine in `engine/` |
 | `src/smart-merge/` | Three-way text merge                                |
 | `src/shared/`      | Shared utilities and storage                        |
 | `test/`            | Tests, mirroring `src/`; helpers in `test/support/` |
@@ -677,7 +757,7 @@ real devices:
 
 - **Main screen**: Last sync, the two strategy entries, _Never delete on
   Drive_, the Google Drive group, the sub-page entries, the Help row and the
-  coffee footer all show; labels (Match, Speed) sit next to their names.
+  version footer all show; labels (Match, Speed) sit next to their names.
 - **Strategy pages**: pick every option twice; each row keeps one radio, the
   entry value and warning follow, _Merge markers_ shows only with Smart merge.
 - **Google account**: client ID and secret save on blur; Connect with an empty

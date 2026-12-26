@@ -64,3 +64,22 @@ test('the report ends with the last log lines', () => {
 	expect(report).toContain('line 100');
 	expect(report).not.toContain('line 99\n');
 });
+
+test('the repository is hidden in the settings, the last error and the log', () => {
+	const report = (repository: string) =>
+		buildReport({
+			log: 'Repository changed to me/diary@main.\nhttps://git.example/me/diary was not found',
+			obsidian: '1',
+			platform: 'macOS',
+			plugin: '1',
+			settings: {
+				lastSync: { error: 'https://git.example/me/diary is public' },
+				modules: { git: { branch: 'private', mode: 'git', repository } },
+			},
+		});
+	const hidden = report('https://git.example/me/diary');
+	expect(hidden).not.toContain('diary');
+	expect(hidden).not.toContain('private');
+	expect(hidden).toContain('"mode": "git"');
+	expect(report('')).toContain('"repository": ""');
+});

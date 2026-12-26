@@ -35,7 +35,9 @@ export default function controlsSettings({
 	speedLabel,
 	isIdle,
 	executeSync,
+	usesRemoteFs,
 }: {
+	usesRemoteFs: () => boolean;
 	isIdle: Ref<boolean>;
 	executeSync: (trigger: string, options?: SyncOptions) => Promise<SyncTerminateReason>;
 	translate: Translate<ControlsSettingTranslations>;
@@ -87,6 +89,7 @@ export default function controlsSettings({
 								saveSettings,
 								type: 'number',
 							}),
+							visible: usesRemoteFs,
 						})),
 						3000: s(() => ({
 							desc: translate('minRequestIntervalDescription'),
@@ -98,6 +101,7 @@ export default function controlsSettings({
 								saveSettings,
 								type: 'time',
 							}),
+							visible: usesRemoteFs,
 						})),
 						4000: s(() => ({
 							desc: translate('maxMemoryConsumptionDescription'),
@@ -110,6 +114,7 @@ export default function controlsSettings({
 								saveSettings,
 								type: 'fileSize',
 							}),
+							visible: usesRemoteFs,
 						})),
 					},
 				),

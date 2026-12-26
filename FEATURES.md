@@ -3,6 +3,17 @@
 A closer look at what Smart Sync does. Setup steps and every setting are in
 [TECHNICAL.md](TECHNICAL.md).
 
+## Drive, GitHub, or both
+
+- **Google Drive** (recommended) syncs your devices with every kind of file.
+- **GitHub** syncs them through a private repository instead, and keeps the
+  history of every change. GitLab, Bitbucket, Gitea, Forgejo and Codeberg work
+  too.
+- **Google Drive and GitHub**: Drive syncs your devices, and each sync also
+  saves a copy of the vault to the repository.
+
+Details: [GitHub and other Git hosts](TECHNICAL.md#github-and-other-git-hosts).
+
 ## Two-way sync
 
 Your vault and one Google Drive folder stay in step, on desktop and on phones.
@@ -62,10 +73,13 @@ Details: [Setup](TECHNICAL.md#setup).
 
 ## Private by design
 
-- Your own Google Cloud client; nothing is compiled into the plugin.
-- The client secret and refresh token stay in the device's secure storage,
+- Your own Google Cloud client and your own access token; nothing is compiled
+  into the plugin.
+- The client secret, refresh token and access token stay in the device's secure storage,
   never in synced files.
-- Requests go only to Google, plus a webhook URL if you set one.
+- Requests go only to the services you connect, plus a webhook URL if you set
+  one.
+- A public repository is refused unless you allow it.
 - No telemetry, no analytics, no code downloaded at runtime.
 - The plugin never touches the clipboard: logs, reports and exports are shown
   for you to select and copy.

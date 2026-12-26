@@ -1,6 +1,6 @@
 # Smart Sync
 
-This is the repository for Smart Sync, an Obsidian plugin that syncs vault files with Google Drive. All source code is in `src/`, tests in `test/`. User-facing overview is in `README.md`, technical notes in `TECHNICAL.md`.
+This is the repository for Smart Sync, an Obsidian plugin that syncs vault files with Google Drive, a Git host (GitHub, GitLab, Gitea, Bitbucket), or both. All source code is in `src/`, tests in `test/`. User-facing overview is in `README.md`, technical notes in `TECHNICAL.md`.
 
 ## Context
 
@@ -37,6 +37,7 @@ This is the repository for Smart Sync, an Obsidian plugin that syncs vault files
 
 - `src/`: plugin core (sync, settings, UI). Entry point `src/index.ts`.
 - `src/gdrive/`: Google Drive backend module.
+- `src/git/`: Git host module: modes, settings, tokens. `src/git/engine/` is adapted from Vault Sync for Git; its `README.md` lists the changes. Oxlint and Oxfmt skip that folder, so keep its style.
 - `src/smart-merge/`: three-way merge module.
 - `src/shared/`: shared utilities: module context, reactive values, key-value store, paths.
 - `test/`: tests at the same path as the file they cover (`src/fs/vault/` → `test/fs/vault.test.ts`). Helpers live in `test/support/`; `setup.ts` is preloaded and mocks `obsidian`.
@@ -44,10 +45,10 @@ This is the repository for Smart Sync, an Obsidian plugin that syncs vault files
 ## Security
 
 - No remote code: never add code that downloads, evaluates or imports JavaScript at runtime. Everything the plugin runs must be bundled from this repo.
-- Network calls go only to Google (`googleapis.com`, `oauth2.googleapis.com`). Do not add other endpoints, telemetry or analytics.
+- Network calls go only to Google (`googleapis.com`, `oauth2.googleapis.com`) and to the server of the repository the user entered. A token is only sent to the server it was entered for. Do not add other endpoints, telemetry or analytics.
 - Do not add a dependency without asking first. Prefer platform APIs (Obsidian, Web APIs) or a small local implementation.
 - No telemetry, analytics or crash reporting, in any form. The plugin must never report anything about a user, a vault or its use to anyone.
-- Never commit credentials. Client ID and secret come from settings; the refresh token lives in secret storage.
+- Never commit credentials. The client ID comes from settings; the client secret, refresh token and Git access tokens live in secret storage.
 
 ## Conventions
 
@@ -58,6 +59,7 @@ This is the repository for Smart Sync, an Obsidian plugin that syncs vault files
 - All Obsidian API mocks go in `test/support/obsidian-api.ts`.
 - Styling goes in `src/global.css` with `smart-sync-` prefixed classes; never add unscoped selectors that could affect Obsidian or other plugins. Use `el.show()` / `el.hide()` for visibility.
 - When any function or class needs to use `Context` as argument, prefer structural typing instead of direct `Context`.
-- `gdrive` and `smart-merge` are modules bundled into `main.js` by `src/modules/bundled-modules.ts`. To add a module, import it there; there is no runtime module loading.
+- Only one engine may write to the vault. A module that registers a sync engine (`src/modules/sync-engine.ts`) either replaces the Drive sync or follows it without changing the vault.
+- `gdrive`, `git` and `smart-merge` are modules bundled into `main.js` by `src/modules/bundled-modules.ts`. To add a module, import it there; there is no runtime module loading.
 - `null` forbidden, use `undefined` consistently.
 - Lint warnings must be cleared, except time-bounded ones (TODO with date, deprecated API for compat)

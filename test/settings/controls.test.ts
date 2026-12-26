@@ -18,6 +18,7 @@ function previewRow() {
 		settings: {} as never,
 		speedLabel: () => ({ text: 'speed', tooltip: '' }),
 		translate: ((key: string) => key) as never,
+		usesRemoteFs: () => true,
 	}) as unknown as Record<number, Record<number, Record<number, Record<number, Row>>>>;
 	const row = tree[MORE][PAGE.advanced][ADVANCED.controls][100]();
 	let click = () => {};

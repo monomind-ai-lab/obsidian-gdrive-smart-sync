@@ -72,6 +72,7 @@ function row(indexedDB: ReturnType<typeof fakeDB>['db']) {
 		app: {} as never,
 		indexedDB,
 		translate: ((key: string) => key) as never,
+		usesRemoteFs: () => true,
 	}) as never as {
 		[MORE]: {
 			[PAGE.advanced]: {

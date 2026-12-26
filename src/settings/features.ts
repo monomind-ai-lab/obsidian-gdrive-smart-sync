@@ -33,6 +33,7 @@ export default function featuresSettings(ctx: {
 	stopScheduledSync: () => void;
 	settings: Settings;
 	speedLabel: () => LabelDefinition;
+	usesRemoteFs: () => boolean;
 }): CallableOrObjectTree {
 	const {
 		setAutomaticSyncPaused,
@@ -42,6 +43,7 @@ export default function featuresSettings(ctx: {
 		stopScheduledSync,
 		settings,
 		speedLabel,
+		usesRemoteFs,
 	} = ctx;
 	return {
 		[HOW]: {
@@ -103,6 +105,7 @@ export default function featuresSettings(ctx: {
 					desc: translate('realtimeSyncFastModeDescription'),
 					labels: [speedLabel()],
 					name: translate('realtimeSyncFastMode'),
+					visible: usesRemoteFs,
 				})),
 				500: s(() => ({
 					desc: translate('pauseAutomaticSyncDescription'),

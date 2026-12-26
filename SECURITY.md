@@ -12,19 +12,20 @@ vulnerability**. Please do not open a public issue or discussion.
 
 Include the Smart Sync and Obsidian versions, the platform (desktop or
 mobile), the steps to reproduce and what an attacker gains. Never paste a
-refresh token, client secret or settings export into a report.
+refresh token, access token, client secret or settings export into a report.
 
 You will get an answer within 7 days. Fixes are prioritized by impact; there
 is no fixed deadline.
 
 ## Scope
 
-In scope: anything in the plugin that exposes the refresh token or client
-secret (written in plain text to a file, a log or a report), weakens
-the encryption of a settings export, sends data anywhere other than Google,
-or runs code that is not part of the release.
+In scope: anything in the plugin that exposes the refresh token, client
+secret or a Git access token (written in plain text to a file, a log or a
+report, or sent to another server), weakens the encryption of a settings
+export, sends data anywhere other than the services the user connected, puts
+notes in a public repository without the user allowing it, or runs code that is not part of the release.
 
-Out of scope: the security of the Google account itself, a misconfigured
+Out of scope: the security of the Google or Git account itself, a misconfigured
 OAuth client of your own, Obsidian itself, webhook URLs you configure, and a
 token or secret that left your hands some other way (pasted somewhere, an
 export shared with its passphrase, a lost device). Smart Sync ships no
@@ -52,3 +53,6 @@ gh attestation verify main.js --repo monomind-ai-lab/obsidian-gdrive-smart-sync
    delete the old one.
 3. On each device, enter the new secret and connect again. **Forget on this
    device** alone only deletes the local copy; it revokes nothing.
+
+If a Git access token leaks, revoke it on the page of your Git service where
+you made it, create a new one and enter it on each device.

@@ -42,7 +42,7 @@ function reset(...next: Array<HttpResponse>) {
 	responses = [...next];
 }
 
-function setup(entries: Array<[string, string]> = []) {
+function setup(entries: Array<[string, string]> = [], usesDrive = true) {
 	const secrets = new Map(entries);
 	const translations: Array<unknown> = [];
 	const remoteFs = new Map<string, RemoteFsEntry>();
@@ -97,6 +97,7 @@ function setup(entries: Array<[string, string]> = []) {
 		registerTranslations: (resource: unknown) => void translations.push(resource),
 		translate: (key: string, ...args: Array<unknown>) =>
 			args.length ? `${key}(${args.join(',')})` : key,
+		usesRemoteFs: () => usesDrive,
 	};
 	const gdrive = new Gdrive(ctx as never);
 	Object.assign(gdrive, { settings: { remoteFs: 'gdrive' } });
@@ -384,4 +385,11 @@ test('after a check, the Connection row says how much of Drive is used', async (
 	)[0].items.find((item) => item.name === 'connection');
 	expect(connection?.desc).toBe('connectionUsage([object Object])');
 	env.gdrive.dispose();
+});
+
+test('the storage is not checked while Drive is not used', async () => {
+	const env = setup([[REFRESH_ID, '1//token']], false);
+	env.gdrive.start();
+	await runQuotaCheck(env);
+	expect(env.driveRequests).toEqual([]);
 });

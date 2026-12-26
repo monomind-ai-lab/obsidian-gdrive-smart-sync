@@ -24,10 +24,12 @@ export default function forgetVaultTagSetting({
 	app,
 	indexedDB,
 	translate,
+	usesRemoteFs,
 }: {
 	app: App;
 	indexedDB: SnapshotDB;
 	translate: Translate<ForgetVaultTagTranslations>;
+	usesRemoteFs: () => boolean;
 }): CallableOrObjectTree {
 	return {
 		[MORE]: {
@@ -55,6 +57,7 @@ export default function forgetVaultTagSetting({
 									),
 							);
 						},
+						visible: usesRemoteFs,
 					})),
 				},
 			},

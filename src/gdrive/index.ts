@@ -67,6 +67,7 @@ export default class Gdrive {
 			registerRemoteRequestMiddleware: (entry: RemoteRequestMiddlewareEntry) => () => void;
 			registerSetting: (entry: SettingEntry) => () => void;
 			registerTranslations: (resource: TranslationResource) => void;
+			usesRemoteFs: () => boolean;
 		}>,
 	) {
 		if (!this.moduleSettings.baseDirectory)
@@ -134,6 +135,7 @@ export default class Gdrive {
 			registerRemoteFsWrapper,
 			registerRemoteRequestMiddleware,
 			registerSetting,
+			usesRemoteFs,
 		} = this.ctx;
 		this.cleanup.push(
 			registerRemoteFs('gdrive', {
@@ -174,7 +176,12 @@ export default class Gdrive {
 				priority: 683,
 			}),
 			registerSetting({
-				apply: forgetVaultTagSetting({ app: this.ctx.app, indexedDB, translate }),
+				apply: forgetVaultTagSetting({
+					app: this.ctx.app,
+					indexedDB,
+					translate,
+					usesRemoteFs,
+				}),
 				priority: 684,
 			}),
 		);
@@ -186,8 +193,13 @@ export default class Gdrive {
 	 * failing without a word. Any failure is only logged.
 	 */
 	private readonly checkQuota = async (now = Date.now()) => {
-		const { app, dispatch, getRequest, translate } = this.ctx;
-		if (this.settings.remoteFs !== 'gdrive' || !this.tokenManager.getRefreshToken()) return;
+		const { app, dispatch, getRequest, translate, usesRemoteFs } = this.ctx;
+		if (
+			!usesRemoteFs() ||
+			this.settings.remoteFs !== 'gdrive' ||
+			!this.tokenManager.getRefreshToken()
+		)
+			return;
 		const last = Number(app.loadLocalStorage(QUOTA_CHECKED_KEY) ?? 0);
 		if (now - last < QUOTA_CHECK_INTERVAL && now >= last) return;
 		app.saveLocalStorage(QUOTA_CHECKED_KEY, String(now));

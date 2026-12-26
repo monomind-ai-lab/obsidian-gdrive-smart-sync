@@ -31,7 +31,18 @@ export function sanitizeSettings(settings: Settings): Record<string, unknown> {
 	if (gdrive)
 		for (const key of ['clientId', 'accountEmail', 'userId'])
 			if (key in gdrive) gdrive[key] = mark(gdrive[key]);
+	const git = copy.modules?.git;
+	if (git) for (const key of ['repository', 'branch']) if (key in git) git[key] = mark(git[key]);
 	return copy;
+}
+
+/** Hides the repository, which errors and the log name by its address or as `owner/name`. */
+function hideRepository(report: string, settings: Settings) {
+	const address = settings.modules?.git?.repository;
+	if (typeof address !== 'string' || !address) return report;
+	const name = address.split('/').slice(3).join('/');
+	const hidden = report.replaceAll(address, '<repository>');
+	return name ? hidden.replaceAll(name, '<repository>') : hidden;
 }
 
 export function buildReport(input: {
@@ -42,7 +53,7 @@ export function buildReport(input: {
 	log: string;
 }) {
 	const tail = input.log.split('\n').slice(-LOG_LINES).join('\n');
-	return [
+	const report = [
 		'## Environment',
 		'',
 		`- Smart Sync: ${input.plugin}`,
@@ -61,4 +72,5 @@ export function buildReport(input: {
 		tail,
 		'```',
 	].join('\n');
+	return hideRepository(report, input.settings);
 }
