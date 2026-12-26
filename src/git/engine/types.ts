@@ -25,9 +25,6 @@ export interface VaultSyncSettings {
 	deleteGuardEnabled: boolean;
 	deleteGuardMin: number;
 	deleteGuardPercent: number;
-	commitTemplate: string;
-	/** Template for automatic syncs (empty = the same as commitTemplate). */
-	commitTemplateAuto: string;
 	/** Commit author (empty = the host's default identity for the token). */
 	authorName: string;
 	authorEmail: string;
@@ -62,8 +59,6 @@ export const DEFAULT_SETTINGS: VaultSyncSettings = {
 	deleteGuardEnabled: true,
 	deleteGuardMin: 10,
 	deleteGuardPercent: 20,
-	commitTemplate: "{{device}}: {{summary}}",
-	commitTemplateAuto: "",
 	authorName: "",
 	authorEmail: "",
 	keepEmptyFolders: true,

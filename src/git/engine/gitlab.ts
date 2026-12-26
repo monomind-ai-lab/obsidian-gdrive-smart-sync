@@ -68,28 +68,20 @@ export class GitLab implements Remote {
 	}
 
 	async request(method: string, path: string, body?: unknown, opts: { accept?: string; okStatuses?: number[] } = {}): Promise<HttpResponse> {
-		const send = (c: HostConfig) =>
-			httpRequest(
-				this.transport,
-				{
-					url: this.base + path,
-					method,
-					// Pasted personal tokens use PRIVATE-TOKEN; sign-in (OAuth) tokens use Bearer.
-					headers: { ...(c.bearer ? { Authorization: `Bearer ${c.token}` } : { "PRIVATE-TOKEN": c.token }), Accept: opts.accept ?? "application/json" },
-					body: body !== undefined ? JSON.stringify(body) : undefined,
-					contentType: body !== undefined ? "application/json" : undefined,
-				},
-				{ okStatuses: opts.okStatuses, hostLabel: this.label },
-			);
 		const c = this.cfg();
 		if (!c.token) throw new SyncError("noToken", { host: this.label });
-		try {
-			return await send(c);
-		} catch (e) {
-			// A sign-in token that expired: renew it once and retry.
-			if (e instanceof RemoteError && e.status === 401 && c.onUnauthorized && (await c.onUnauthorized(c.token))) return send(this.cfg());
-			throw e;
-		}
+		return httpRequest(
+			this.transport,
+			{
+				url: this.base + path,
+				method,
+				// Personal and project tokens.
+				headers: { "PRIVATE-TOKEN": c.token, Accept: opts.accept ?? "application/json" },
+				body: body !== undefined ? JSON.stringify(body) : undefined,
+				contentType: body !== undefined ? "application/json" : undefined,
+			},
+			{ okStatuses: opts.okStatuses, hostLabel: this.label },
+		);
 	}
 	private async json<T>(method: string, path: string, body?: unknown): Promise<T> {
 		return (await this.request(method, path, body)).json as T;

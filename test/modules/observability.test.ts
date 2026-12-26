@@ -530,3 +530,14 @@ test('clicking the status bar item opens the settings, or the history when it ca
 	expect(modals).toHaveLength(1);
 	expect(modals[0].options).toHaveProperty('history');
 });
+
+test('a second engine shows its own steps, and edits count as new again', () => {
+	const { emit, observability, status } = setup();
+	emit('syncStarted', { trigger: 'manual' });
+	emit('executionStarted', []);
+	expect(observability.root.syncStage()).toBe('executing');
+	emit('engineFollowed');
+	expect(observability.root.syncStage()).toBe('walkingRemote');
+	emit('remoteWalkProgress', { completed: 2, label: 'Uploading', total: 5 });
+	expect(status()).toBe('Uploading 2/5');
+});

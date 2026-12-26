@@ -1,4 +1,4 @@
-# GitHub engine
+# Git engine
 
 Adapted from [Vault Sync for Git](https://github.com/x-o-r-r-o/vault-sync-git) 1.8.0 (commit
 cb3b064), Copyright (c) 2026 Fadi, MIT License. The full notice is in [NOTICE](../../../NOTICE).
@@ -9,10 +9,10 @@ the tests in `test/git/engine/` cover it.
 
 What changed from upstream:
 
-- Only the GitHub host is included. `remote.ts` is still the interface another host would implement.
-- Removed: encryption, shared folders, subfolders of a repository, conflicts as pull requests, reset,
+- Removed: signing in with an account (tokens only), commit message templates, encryption, shared folders, subfolders of a repository, conflicts as pull requests, reset,
   restore, freeing up space, history browsing, translations, and the user interface.
 - An encrypted repository is refused instead of read (`marker.ts`).
+- A backup (`backupMirror`) puts back files that were deleted from the repository (`plan.ts`).
 - Added to `SyncHost`: `accepts` and `acceptsSignature`, so this plugin's own file rules decide
   what syncs, and counts in `progress`.
 

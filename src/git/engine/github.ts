@@ -14,8 +14,6 @@ export interface GitHubConfig {
 	apiBase: string;
 	owner: string;
 	repo: string;
-	/** Called once after a 401 with the token that failed (e.g. to refresh a sign-in token); true = retry. */
-	onUnauthorized?: (failedToken: string) => Promise<boolean>;
 }
 
 export interface NewTreeEntry {
@@ -27,18 +25,6 @@ export interface NewTreeEntry {
 }
 
 export class GitHubError extends RemoteError {}
-
-/**
- * Parses GitHub's `github-authentication-token-expiration` header ("2026-11-01 12:00:00 -0700" or
- * "... UTC"). Done by hand because Safari/iOS's Date.parse rejects that format.
- */
-export function parseTokenExpiry(v: string | undefined): number | null {
-	const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)\s*(?:(UTC|Z)|([+-])(\d\d):?(\d\d))?/i.exec((v ?? "").trim());
-	if (!m) return null;
-	const utc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
-	const offset = m[8] ? (m[8] === "-" ? -1 : 1) * (+m[9] * 60 + +m[10]) * 60_000 : 0;
-	return utc - offset;
-}
 
 // Text up to this size is sent inline in tree requests (saves one API call per file).
 const INLINE_MAX = 400 * 1024;
@@ -73,16 +59,10 @@ export class GitHub implements Remote {
 	readonly kind = "github" as const;
 	readonly label = "GitHub";
 	private cfg: () => GitHubConfig;
-	private expiry: { token: string; at: number | null } | null = null;
 	/** Waits between retries; replaceable in tests so they don't really sleep. */
 	delay: (ms: number) => Promise<void> = sleep;
 	constructor(cfg: () => GitHubConfig) {
 		this.cfg = cfg;
-	}
-
-	tokenExpiresAt(): number | null {
-		const e = this.expiry;
-		return e && e.token === this.cfg().token ? e.at : null;
 	}
 
 	gitUrl(): string {
@@ -158,11 +138,10 @@ export class GitHub implements Remote {
 		body?: unknown,
 		opts: { accept?: string; okStatuses?: number[] } = {},
 	): Promise<RequestUrlResponse> {
-		let c = this.cfg();
+		const c = this.cfg();
 		if (!c.token) throw codedRemoteError((m, st, i) => new GitHubError(m, st, i), "noToken", 401, "GitHub");
 		const url = (c.apiBase || "https://api.github.com").replace(/\/+$/, "") + path;
 		let lastErr: unknown;
-		let reauthed = false;
 		let secondaryWaited = false;
 		// Blobs, trees and commits are content-addressed and moving a branch to the same commit changes
 		// nothing, so those are safe to repeat. Other writes (a new branch, the first file, a repository,
@@ -198,14 +177,7 @@ export class GitHub implements Remote {
 				continue;
 			}
 
-			if (res.status < 300 || opts.okStatuses?.includes(res.status)) {
-				if (res.status < 300) {
-					// Not every endpoint sends the header: keep what we learned for this token.
-					const at = parseTokenExpiry(header(res, "github-authentication-token-expiration"));
-					if (at !== null || this.expiry?.token !== c.token) this.expiry = { token: c.token, at };
-				}
-				return res;
-			}
+			if (res.status < 300 || opts.okStatuses?.includes(res.status)) return res;
 
 			const data = safeJson(res);
 			const msg = data?.message ?? `HTTP ${res.status}`;
@@ -241,15 +213,7 @@ export class GitHub implements Remote {
 				await this.delay(1000 * 2 ** attempt);
 				continue;
 			}
-			if (res.status === 401) {
-				if (!reauthed && c.onUnauthorized && (await c.onUnauthorized(c.token))) {
-					reauthed = true;
-					c = this.cfg();
-					attempt--;
-					continue;
-				}
-				throw codedRemoteError((m, st, i) => new GitHubError(m, st, i), "badToken", 401, "GitHub");
-			}
+			if (res.status === 401) throw codedRemoteError((m, st, i) => new GitHubError(m, st, i), "badToken", 401, "GitHub");
 			throw new GitHubError(`${msg} (${method} ${path.split("?")[0]})`, res.status, { host: "GitHub" });
 		}
 		if (lastErr instanceof RemoteError) throw lastErr;

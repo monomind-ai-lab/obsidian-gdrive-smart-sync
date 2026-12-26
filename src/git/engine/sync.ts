@@ -3,7 +3,6 @@
 import { arrayBufferToBase64 } from "obsidian";
 import type { App } from "obsidian";
 import { Codec, PLAIN } from "./codec.ts";
-import { renderCommitTemplate, templateFor } from "./commit-template.ts";
 import { MARKER_PATH } from "./marker.ts";
 
 /** Repository file listing the vault's empty folders (git can't store empty folders). */
@@ -73,8 +72,6 @@ export interface SyncHost {
 	gitignorePatterns?(): string[];
 	/** Path/content transforms (encryption, folder mapping, LFS). Defaults to none. */
 	codec?(): Codec;
-	/** What started this sync ("manual", "interval", …) and a message the user typed for it, if any. */
-	commitContext?(): { trigger?: string; message?: string | null };
 	/**
 	 * Notes left out on this device by `sync: false` in their frontmatter (`out`), and notes whose
 	 * frontmatter Obsidian hasn't read yet (`unknown`: they wait for the next sync, keeping their baseline).
@@ -1625,27 +1622,9 @@ export class SyncEngine {
 			...deletes.filter((p) => !sources.has(p)),
 		].slice(0, 10);
 		const summary = parts.join(", ") || "sync";
-		const ctx = this.host.commitContext?.() ?? {};
-		const changedPaths = [
-			...renames.map((r) => r.split(" → ")[1]),
-			...uploads.map((u) => u.path).filter((p) => !targets.has(p)),
-			...deletes.filter((p) => !sources.has(p)),
-		];
-		const custom = ctx.message?.replace(/[\r\n]+/g, " ").trim();
-		const subject =
-			custom ||
-			renderCommitTemplate(templateFor(this.s.commitTemplate, this.s.commitTemplateAuto, ctx.trigger), {
-				device,
-				summary,
-				count: uploads.length + deletes.length,
-				files: changedPaths,
-				trigger: ctx.trigger ?? "manual",
-				date: new Date(),
-			}) ||
-			`${device}: ${summary}`;
 		const total = renames.length + uploads.filter((u) => !targets.has(u.path)).length + deleted;
 		const more = total - files.length;
 		const list = `${files.map((f) => `- ${f}`).join("\n")}${more > 0 ? `\n- …and ${more} more` : ""}`;
-		return `${subject}\n\n${list}\n\n${this.trailer(device)}`;
+		return `${device}: ${summary}\n\n${list}\n\n${this.trailer(device)}`;
 	}
 }

@@ -1,50 +1,6 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { isAutomaticTrigger, renderCommitTemplate, templateFor } from "@/git/engine/commit-template.ts";
 import { FakeGitHub, device } from "./fakes.ts";
-
-// ---------------- 7. commit messages ----------------
-
-const vars = (over: Partial<Parameters<typeof renderCommitTemplate>[1]> = {}) => ({
-	device: "Mac",
-	summary: "1 added",
-	count: 1,
-	files: ["a.md"],
-	trigger: "manual",
-	date: new Date(2026, 9, 13, 9, 5, 7),
-	...over,
-});
-
-test("commit template: automatic syncs use their own template when set", () => {
-	assert.equal(isAutomaticTrigger("manual"), false);
-	assert.equal(isAutomaticTrigger("close"), false, "Sync and close is started by the user");
-	assert.equal(isAutomaticTrigger("interval"), true);
-	assert.equal(templateFor("{{device}}: {{summary}}", "", "interval"), "{{device}}: {{summary}}", "empty = same template");
-	assert.equal(templateFor("{{device}}: {{summary}}", "auto: {{summary}}", "interval"), "auto: {{summary}}");
-	assert.equal(templateFor("{{device}}: {{summary}}", "auto: {{summary}}", "manual"), "{{device}}: {{summary}}");
-	assert.equal(templateFor("  ", "", "manual"), "{{device}}: {{summary}}", "blank falls back to the default");
-});
-
-test("sync: the commit message follows the template, trigger and a typed message", async () => {
-	const gh = new FakeGitHub();
-	const a = device("A", gh, { commitTemplate: "{{device}} {{trigger}}: {{files}}", commitTemplateAuto: "auto {{count}}" });
-	let ctx: { trigger?: string; message?: string | null } = { trigger: "manual" };
-	a.host.commitContext = () => ctx;
-	a.fs.put("one.md", "1\n");
-	a.fs.put("two.md", "2\n");
-	await a.sync();
-	const subject = () => gh.commits.get(gh.refs.get("main")!)!.message.split("\n")[0];
-	assert.equal(subject(), "A manual: one.md, two.md");
-	ctx = { trigger: "interval" };
-	a.fs.put("one.md", "1b\n");
-	await a.sync();
-	assert.equal(subject(), "auto 1", "automatic template");
-	ctx = { trigger: "manual", message: "Weekly review\nline two" };
-	a.fs.put("two.md", "2b\n");
-	await a.sync();
-	assert.equal(subject(), "Weekly review line two", "the typed message replaces the template (one line)");
-	assert.match(gh.commits.get(gh.refs.get("main")!)!.message, /- two\.md/, "the file list is still there");
-});
 
 // ---------------- 13b. sync: false in frontmatter ----------------
 

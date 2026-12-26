@@ -48,3 +48,11 @@ test('countTasks counts deletions on each side and conflicts', async () => {
 		]),
 	).toStrictEqual({ conflict: 1, deleteLocal: 1, deleteRemote: 2, total: 5 });
 });
+
+test('an engine that names its step replaces the usual text', () => {
+	const labelled = () => ({ completed: 2, label: 'Uploading', total: 8 });
+	expect(describeProgress('walkingRemote', labelled, run as never, t)).toMatchObject({
+		current: 'Uploading',
+		total: 8,
+	});
+});

@@ -13,10 +13,6 @@ export interface HostConfig {
 	apiBase: string;
 	owner: string;
 	repo: string;
-	/** Refresh a sign-in token after a 401 (GitHub, GitLab); true = retry with the new token. */
-	onUnauthorized?: (failedToken: string) => Promise<boolean>;
-	/** The token is an OAuth access token (GitLab sign-in): sent as Bearer instead of PRIVATE-TOKEN. */
-	bearer?: boolean;
 }
 
 const encPath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
