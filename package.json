@@ -1,0 +1,43 @@
+{
+	"name": "drive-bridge",
+	"version": "0.5.7",
+	"private": true,
+	"license": "MIT",
+	"author": {
+		"name": "Murat Mayadağ",
+		"url": "https://github.com/mmayadag"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/mmayadag/drive-bridge.git"
+	},
+	"type": "module",
+	"scripts": {
+		"dev": "bun scripts/build.ts --watch",
+		"build": "bun scripts/build.ts",
+		"changelog": "bun scripts/draft-changelog.ts",
+		"check": "tsc && oxlint --deny-warnings && oxfmt --check",
+		"coverage": "bun --preload=./test/support/setup.ts test --isolate --coverage && bun scripts/coverage-summary.ts",
+		"fix": "oxlint --silent --fix && oxfmt",
+		"tests": "bun --preload=./test/support/setup.ts test --isolate",
+		"ver": "bun scripts/version-bump.ts",
+		"visual": "bun scripts/visual-check.ts"
+	},
+	"devDependencies": {
+		"@obsidian-typings/obsidian-public-latest": "^6.37.0",
+		"@types/bun": "^1.4.2",
+		"@types/jsdom": "^30.0.0",
+		"esbuild": "^0.28.2",
+		"fake-indexeddb": "^6.2.5",
+		"jsdom": "^30.1.1",
+		"obsidian": "^1.13.1",
+		"oxfmt": "^0.70.0",
+		"oxlint": "^1.85.0",
+		"oxlint-tsgolint": "^7.0.2002",
+		"typescript": "^7.0.2"
+	},
+	"overrides": {
+		"moment": "^2.31.0"
+	},
+	"packageManager": "bun@1.4.2"
+}
