@@ -1,4 +1,4 @@
-import type { Progress, Stat } from '@/types';
+import type { ListProgress, Stat } from '@/types';
 import type { GlobMatchResult } from '@/utils/glob-match';
 import { isSub } from '@/shared/path';
 import type { BaseTask } from './index';
@@ -34,7 +34,7 @@ export function prepareReporter(match: (path: string) => GlobMatchResult) {
 				if (content.some((p) => isSub(probe, p.key, false))) keptProbes.add(probe);
 			return stats.filter((p) => !probeSet.has(p.key) || keptProbes.has(p.key));
 		},
-		reporter: (prog: Required<Progress>) => {
+		reporter: (prog: ListProgress) => {
 			const result = match(prog.current);
 			if (result === 'probe') {
 				probes.push(prog.current);

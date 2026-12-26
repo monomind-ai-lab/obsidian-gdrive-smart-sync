@@ -132,7 +132,7 @@ const en: Translations = {
 	helpAndSupportDescription: 'Setup guide, bug reports and feature requests.',
 	hide: 'Hide',
 	historyCounts: ({ uploaded, downloaded, deletedHere, deletedOnDrive, conflicts, failed }) =>
-		`↑${uploaded} ↓${downloaded} · deleted ${deletedHere} here, ${deletedOnDrive} on Drive · ${pc(conflicts, 'conflict', 'conflicts')}${failed ? ` · ${failed} failed` : ''}`,
+		`↑${uploaded} ↓${downloaded} · deleted ${deletedHere} here, ${deletedOnDrive} remotely · ${pc(conflicts, 'conflict', 'conflicts')}${failed ? ` · ${failed} failed` : ''}`,
 	historyEmpty: 'No sync on this device yet.',
 	howItSyncs: 'How it syncs',
 	idle: 'Idle',
@@ -300,7 +300,7 @@ const en: Translations = {
 	syncLog: 'Sync log',
 	syncOnFileOpen: 'Sync a note when you open it',
 	syncOnFileOpenDescription:
-		'Brings in a newer version from Drive before you edit it. Fastest with Drive scan: Changes only.',
+		'Brings in a newer version before you edit it. Fastest with Drive scan: Changes only.',
 	syncOnLeave: 'Sync when leaving Obsidian',
 	syncOnLeaveDescription: 'Sync when Obsidian goes to the background, if files changed.',
 	syncOverdue: 'no sync for a while',

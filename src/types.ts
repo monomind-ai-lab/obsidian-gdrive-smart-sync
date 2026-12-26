@@ -31,4 +31,8 @@ export type Progress<T = string> = {
 	total: number;
 	completed: number;
 	current?: T;
+	/** What is being done, when it is not listing the remote. */
+	label?: string;
 };
+/** An item found while listing one side. */
+export type ListProgress = Required<Omit<Progress, 'label'>>;

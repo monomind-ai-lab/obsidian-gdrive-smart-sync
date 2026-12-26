@@ -23,10 +23,10 @@ export function describeProgress(
 	t: Translate<Translations>,
 ): ProgressView {
 	if (stage === 'walkingRemote') {
-		const { completed, current, total } = walkProgress();
+		const { completed, current, label = t('walkingRemote'), total } = walkProgress();
 		return {
 			completed,
-			current: current ? `${t('walkingRemote')} ${current}` : t('walkingRemote'),
+			current: current ? `${label} ${current}` : label,
 			percent: roundPercent(completed, total),
 			total,
 		};

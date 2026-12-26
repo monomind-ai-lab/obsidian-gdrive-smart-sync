@@ -1,9 +1,10 @@
-// The bundled modules loader: adds Google Drive and Smart merge to the context, keeps their
+// The bundled modules loader: adds Google Drive, Git and Smart merge to the context, keeps their
 // settings under `modules`, and fans reset, secret export and secret import out to them.
 
 import { expect, test } from 'bun:test';
 import type { ModuleInstance } from '@/modules/bundled-modules';
 import Gdrive from '@/gdrive';
+import Git from '@/git';
 import BundledModules from '@/modules/bundled-modules';
 import SmartMerge from '@/smart-merge';
 
@@ -27,6 +28,7 @@ function setup(modules: Record<string, object> = {}) {
 				transferDefaults: { useTrash: true },
 			},
 		],
+		[Git, { moduleSettings: { mode: 'drive' }, resets: 0 }],
 		// No secrets and nothing to reset.
 		[SmartMerge, { moduleSettings: { conflictAStart: '<<<' }, resets: 0 }],
 	]);
@@ -60,10 +62,11 @@ test('loadAllModules adds each bundled module and stores its settings under modu
 		gdrive: { clientId: 'saved-client' },
 	});
 	bundled.root.loadAllModules();
-	expect(added).toEqual([Gdrive, SmartMerge]);
-	expect([...allModules]).toEqual([Gdrive, SmartMerge]);
+	expect(added).toEqual([Gdrive, Git, SmartMerge]);
+	expect([...allModules]).toEqual([Gdrive, Git, SmartMerge]);
 	expect(dispatched).toEqual([
 		['moduleLoaded', 'gdrive'],
+		['moduleLoaded', 'git'],
 		['moduleLoaded', 'smart-merge'],
 	]);
 	// Saved values are merged into the live settings object, which then is what is saved.
@@ -73,7 +76,7 @@ test('loadAllModules adds each bundled module and stores its settings under modu
 	expect(settings.modules['smart-merge']).toBe(
 		instances.get(SmartMerge)?.moduleSettings as object,
 	);
-	expect([...bundled.root.loadedModules.keys()]).toEqual(['gdrive', 'smart-merge']);
+	expect([...bundled.root.loadedModules.keys()]).toEqual(['gdrive', 'git', 'smart-merge']);
 	expect(saves()).toBe(1);
 });
 

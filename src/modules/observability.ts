@@ -60,16 +60,14 @@ export default class Observability {
 	private readonly stageText = () => {
 		const stage = this.syncStage();
 		if (stage === 'walkingRemote') {
-			const { completed, total } = this.walkProgress();
-			return `${this.t('walkingRemote')} ${completed}/${total}`;
-		} else if (stage === 'awaitingConfirmation') return this.t('awaitingConfirmation');
+			const { completed, label = this.t('walkingRemote'), total } = this.walkProgress();
+			return `${label} ${completed}/${total}`;
+		} else if (stage === 'awaitingConfirmation' || stage === 'cancelled') return this.t(stage);
 		else if (stage === 'executing') {
 			const { completed, total } = this.executionProgress();
 			return `${this.t('executing')} ${roundPercent(completed, total)}%`;
-		} else if (stage === 'cancelled') return this.t('cancelled');
-		else if (stage === 'completed') return `${this.t('completed')}${this.sinceLastSyncText()}`;
-		else if (stage === 'completedNoop')
-			return `${this.t('completedNoop')}${this.sinceLastSyncText()}`;
+		} else if (stage === 'completed' || stage === 'completedNoop')
+			return `${this.t(stage)}${this.sinceLastSyncText()}`;
 		else if (stage === 'failed')
 			return `${this.t('failed')}: ${describeError(this.lastFailure ?? '', this.t)}`;
 		return '';
@@ -207,6 +205,7 @@ export default class Observability {
 				executionProgress({ completed: 0, total: totalSyncTasks });
 				syncStage('executing');
 			}),
+			on('engineFollowed', () => syncStage('walkingRemote')),
 			on('taskFailed', () => void currentCounts.failed++),
 			on('remoteWalkProgress', (progress) => walkProgress(progress)),
 			on('taskCompleted', (current) => {

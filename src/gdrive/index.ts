@@ -14,6 +14,7 @@ import digOriginal from '@/fs/dig-original';
 import prefixWrapper from '@/fs/wrappers/prefix';
 import { getMessage } from '@/shared/error';
 import { normalizeBaseDir } from '@/shared/path';
+import secretScope from '@/shared/secret-scope';
 import type { RemoteScan, SnapshotDB } from './changes';
 import type { GdriveDB } from './fs';
 import type { Quota } from './quota';
@@ -26,7 +27,7 @@ import forgetVaultTagSetting from './forget-vault-tag-setting';
 import GdriveFs from './fs';
 import en from './i18n';
 import { QUOTA_CHECK_INTERVAL, fetchQuota, formatBytes, isNearlyFull } from './quota';
-import { secretIds, secretScope } from './secret-scope';
+import { secretIds } from './secret-scope';
 import gdriveSetting from './setting';
 
 const QUOTA_CHECKED_KEY = 'gdrive-smart-sync-quota-checked';

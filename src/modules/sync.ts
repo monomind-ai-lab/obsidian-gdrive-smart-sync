@@ -119,6 +119,11 @@ export default class Sync {
 		/** The plan of a preview, to show read-only; empty when everything is in sync. */
 		requestPreview: Array<BaseTask>;
 		syncCanceled: undefined;
+		/**
+		 * The storage backend is done and the engine that follows it starts. It only reads the
+		 * vault, so edits count as new again.
+		 */
+		engineFollowed: undefined;
 		taskCompleted: TaskInfo;
 		taskFailed: FailedTaskInfo;
 		executionStarted: Array<BaseTask>;
@@ -212,6 +217,7 @@ export default class Sync {
 			else {
 				reason = await this.syncRemoteFs(options, isCancelled);
 				if (engine && engineFollows(reason, options)) {
+					ctx.dispatch('engineFollowed');
 					const followed = await runEngine(engine);
 					if (followed.result === 'failed' || followed.result === 'cancelled')
 						reason = followed;

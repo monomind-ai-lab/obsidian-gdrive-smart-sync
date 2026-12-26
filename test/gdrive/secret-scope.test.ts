@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { CLIENT_SECRET_ID, REFRESH_TOKEN_ID, secretIds, secretScope } from '@/gdrive/secret-scope';
+import { CLIENT_SECRET_ID, REFRESH_TOKEN_ID, secretIds } from '@/gdrive/secret-scope';
+import secretScope from '@/shared/secret-scope';
 
 function localStorage(entries: Array<[string, unknown]> = []) {
 	const values = new Map(entries);

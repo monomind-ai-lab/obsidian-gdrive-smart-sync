@@ -109,7 +109,7 @@ export interface SyncReport {
 	skipNotes?: SkipNote[];
 	errors: string[];
 	/** The same failures by path, for the task list. */
-	failures: { path: string; error: string }[];
+	failures: { decision: Decision; error: string }[];
 	commit: string | null;
 	/** Deletions the user chose to skip at the delete guard (the mirror must not apply them either). */
 	guardKept?: string[];
@@ -1117,7 +1117,8 @@ export class SyncEngine {
 			const hash = sha ?? (await this.codec.storedSha(path, data ?? (await this.io.read(path))));
 			uploads.push({ path, data, sha: hash, mode: remote.get(path)?.mode ?? "100644" });
 		};
-		const fail = (path: string, e: unknown) => {
+		const fail = (decision: Decision, e: unknown) => {
+			const { path } = decision;
 			if (e instanceof EditedDuringSync) {
 				editedDuringSync = true;
 				addSkip(report, path, "editedDuringSync");
@@ -1125,7 +1126,7 @@ export class SyncEngine {
 				return;
 			}
 			report.errors.push(`${path}: ${errMsg(e)}`);
-			report.failures.push({ path, error: localizeError(e, this.gh.label) });
+			report.failures.push({ decision, error: localizeError(e, this.gh.label) });
 			host.log(`Error on ${path}: ${errMsg(e)}`);
 			keepBase(path);
 		};
@@ -1229,7 +1230,7 @@ export class SyncEngine {
 						break;
 				}
 			} catch (e) {
-				fail(d.path, e);
+				fail(d, e);
 				// A rename that didn't happen leaves the old path as it was: keep its baseline too, or the
 				// untouched old file would read as new here next time and be uploaded again.
 				if ((d.kind === "move-local" || d.kind === "adopt-remote-edit") && ctx.base[d.from]) next[d.from] = ctx.base[d.from];
@@ -1243,7 +1244,7 @@ export class SyncEngine {
 				if (d.kind === "conflict") await this.resolveConflict(d, mode, device, next, report, queueUpload, recordWrite);
 				else await this.renameMerge(d, device, next, cacheNext, report, remoteDeletes, renames, queueUpload, recordWrite);
 			} catch (e) {
-				fail(d.path, e);
+				fail(d, e);
 				if (d.kind === "rename-merge" && ctx.base[d.from]) next[d.from] = ctx.base[d.from];
 			}
 		}

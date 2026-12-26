@@ -1,5 +1,6 @@
 import type { Context, Events } from '@';
 import Gdrive from '@/gdrive';
+import Git from '@/git';
 import SmartMerge from '@/smart-merge';
 import type { Dispatch } from './event-bus';
 
@@ -23,6 +24,7 @@ export type ModuleCtor = new (ctx: object) => ModuleInstance;
 // Every module ships inside main.js. Nothing is downloaded or evaluated at runtime.
 const BUNDLED_MODULES: Record<string, ModuleCtor> = {
 	gdrive: Gdrive as ModuleCtor,
+	git: Git as ModuleCtor,
 	'smart-merge': SmartMerge as ModuleCtor,
 };
 

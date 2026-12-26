@@ -1,5 +1,5 @@
 // oxlint-disable typescript/method-signature-style
-import type { MaybePromise, Progress, Stat, Binary, FileStat } from '@/types';
+import type { ListProgress, MaybePromise, Stat, Binary, FileStat } from '@/types';
 
 /**
  * All keys use unified format:
@@ -22,7 +22,7 @@ export type RootFs = {
 };
 
 export type ListReporter = (
-	progress: Required<Progress>,
+	progress: ListProgress,
 ) => MaybePromise<'include' | 'exclude' | 'advance'>;
 export type WrappedFs = RootFs & { original: Fs };
 export type Fs = WrappedFs | RootFs;

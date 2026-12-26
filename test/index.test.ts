@@ -41,7 +41,7 @@ test('bundled modules are loaded and their settings stored under modules', async
 	});
 	await harness.plugin.onload();
 	const { modules } = harness.plugin.settings;
-	expect(Object.keys(modules)).toEqual(['gdrive', 'smart-merge']);
+	expect(Object.keys(modules)).toEqual(['gdrive', 'git', 'smart-merge']);
 	expect(modules.gdrive).toMatchObject({ baseDirectory: 'Notes/', clientId: 'saved-client' });
 	expect(harness.plugin.allModules.size).toBeGreaterThan(12);
 	harness.plugin.onunload();

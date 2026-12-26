@@ -10,8 +10,12 @@ export async function requestUrl() {
 export const Platform = {
 	isAndroidApp: false,
 	isDesktop: true,
+	isIosApp: false,
+	isMacOS: false,
 	isMobile: false,
 	isMobileApp: false,
+	isTablet: false,
+	isWin: false,
 };
 
 export function arrayBufferToBase64(buffer: ArrayBuffer) {
