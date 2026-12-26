@@ -2,9 +2,9 @@
 
 import { arrayBufferToBase64 } from "obsidian";
 import type { App } from "obsidian";
-import { Codec, PLAIN, RepoSubdirLayer } from "./codec.ts";
+import { Codec, PLAIN } from "./codec.ts";
 import { renderCommitTemplate, templateFor } from "./commit-template.ts";
-import { MARKER_PATH, markerPathFor, pickMarker } from "./crypto.ts";
+import { MARKER_PATH } from "./marker.ts";
 
 /** Repository file listing the vault's empty folders (git can't store empty folders). */
 export const FOLDERS_PATH = ".vault-sync/folders.json";
@@ -52,14 +52,16 @@ export interface SyncHost {
 	deviceScope?(): DeviceScope;
 	/** Folders handled by another engine (shared folders): never touched by this one. */
 	extraExcludes?(): string[];
-	/** Human-readable progress for long syncs. */
-	progress?(text: string): void;
+	/** Human-readable progress for long syncs, with counts while files transfer. */
+	progress?(text: string, done?: number, total?: number): void;
+	/** This plugin's own file rules, applied on top of the patterns in `settings`. */
+	accepts?(path: string): boolean;
+	/** Changes whenever `accepts` could answer differently: the next sync then compares everything. */
+	acceptsSignature?(): string;
 	/** True once Obsidian unloaded the plugin (disable, update, reload): a running sync stops at the next safe point. */
 	isUnloaded?(): boolean;
 	/** True on Windows: remote names Windows can't store are skipped instead of failing. */
 	windows?: boolean;
-	/** On a conflict, push this device's version to a branch and open a pull request (instead of a copy). */
-	conflictsAsPullRequest?(): boolean;
 	/** This plugin's version, written into commit trailers. */
 	pluginVersion?: string;
 	/**
@@ -71,12 +73,6 @@ export interface SyncHost {
 	gitignorePatterns?(): string[];
 	/** Path/content transforms (encryption, folder mapping, LFS). Defaults to none. */
 	codec?(): Codec;
-	/**
-	 * Checks this device's encryption setup against the repository's marker file (blob sha or null).
-	 * Throws if the repo is encrypted and this device can't read it. Returns marker JSON to publish
-	 * when this device is the first to encrypt the repository, else null.
-	 */
-	checkEncryption?(markerSha: string | null): Promise<string | null>;
 	/** What started this sync ("manual", "interval", …) and a message the user typed for it, if any. */
 	commitContext?(): { trigger?: string; message?: string | null };
 	/**
@@ -97,29 +93,6 @@ export interface DeviceScope {
 	pinned?: string[];
 }
 
-export interface FreeSpacePlan {
-	files: string[];
-	bytes: number;
-}
-
-export interface ResetPlan {
-	overwrite: string[];
-	download: string[];
-	remove: string[];
-}
-
-/** "Make the repository match this device": uploads and deletions in one forward commit. */
-export interface OverwritePlan {
-	upload: string[];
-	remove: string[];
-}
-
-export interface RestorePlan {
-	changed: string[];
-	added: string[];
-	removed: string[];
-}
-
 export interface SyncReport {
 	mode: SyncMode;
 	upToDate: boolean;
@@ -136,8 +109,6 @@ export interface SyncReport {
 	skipNotes?: SkipNote[];
 	errors: string[];
 	commit: string | null;
-	/** Pull/merge requests opened for conflicts (shared folders set to "pull request"). */
-	pullRequests?: string[];
 	/** Deletions the user chose to skip at the delete guard (the mirror must not apply them either). */
 	guardKept?: string[];
 }
@@ -210,13 +181,10 @@ export class SyncEngine {
 	private host: SyncHost;
 	private opts: SyncOptions = {};
 	private codec: Codec = PLAIN;
-	private markerToAdd: string | null = null;
 	private assertUnchanged: (path: string) => Promise<void> = async () => {};
 	/** Set after repeated "behind" answers: the branch really was moved back, so treat it like a rewrite. */
 	private acceptRewind = false;
 	private pinnedRemote: Remote | null = null;
-	/** Conflicts waiting to be sent as a pull request at the end of this run. */
-	private prConflicts: { path: string; local: ArrayBuffer; remote: ArrayBuffer; remoteSha: string }[] = [];
 	/** Repository metadata files (not vault files) and their blob shas at the head last listed. */
 	private metaShas = new Map<string, string>();
 	/**
@@ -247,49 +215,6 @@ export class SyncEngine {
 
 	private loadCodec() {
 		this.codec = this.pinnedCodec ?? this.host.codec?.() ?? PLAIN;
-	}
-
-	/** Repository path of a vault path (for history lookups). */
-	remotePathOf(path: string): Promise<string> {
-		this.loadCodec();
-		return this.codec.encodePath(path);
-	}
-
-	/** This vault's folder in the repository ("" = its root), from the codec. */
-	private get repoSubdir(): string {
-		return this.codec.layers.find((l): l is RepoSubdirLayer => l instanceof RepoSubdirLayer)?.repoSubdir ?? "";
-	}
-
-	/** Where this vault's encryption marker lives (inside its repository folder when it has one). */
-	private get markerPath(): string {
-		return markerPathFor(this.repoSubdir);
-	}
-
-	/** Vault path of a repository path, or null if it isn't a file this vault manages. */
-	vaultPathOf(raw: string): Promise<string | null> {
-		this.loadCodec();
-		if (raw === MARKER_PATH || raw === this.markerPath) return Promise.resolve(null);
-		return this.codec.transformsPaths ? this.codec.decodePath(raw) : Promise.resolve(raw);
-	}
-
-	/** File content as stored at `ref`, decoded (decrypted) for display or restore. */
-	async readRemoteFile(path: string, ref: string): Promise<ArrayBuffer | null> {
-		this.loadCodec();
-		const data = await this.gh.getFileAt(await this.codec.encodePath(path), ref);
-		return data ? this.codec.decode(path, data) : null;
-	}
-
-	/** Decoded file list of a commit: vault path → stored entry. */
-	async filesAt(commit: string, scope = this.buildScope(false)): Promise<Map<string, RemoteEntry & { size: number }>> {
-		this.loadCodec();
-		const out = new Map<string, RemoteEntry & { size: number }>();
-		for (const e of await this.gh.listTree(await this.gh.getCommitTree(commit))) {
-			if (e.type !== "blob" || (e.mode !== "100644" && e.mode !== "100755")) continue;
-			const p = await this.vaultPathOf(e.path);
-			if (p === null || !safePath(p) || !scope(p)) continue;
-			out.set(p, { sha: e.sha, mode: e.mode, raw: e.path, size: e.size ?? 0 });
-		}
-		return out;
 	}
 
 	private async blob(path: string, sha: string): Promise<ArrayBuffer> {
@@ -411,15 +336,13 @@ export class SyncEngine {
 			this.host.stateFilePath.replace(/[^/]+$/, "sync-state*"),
 		]);
 		const includes = (ds?.include ?? []).map((x) => x.trim()).filter((x) => x && !x.startsWith("#"));
-		// A codec that maps a folder (shared folders) only ever handles paths inside that folder.
-		const prefix = (this.codec.layers.find((l) => "folderPrefix" in l) as { folderPrefix?: string } | undefined)?.folderPrefix;
 		const included = includes.length ? compileGlobs(includes.map(sub)) : null;
 		// Notes marked `sync: false` stay on this device: never uploaded, and their repository copy is left alone.
 		const fmOut = device ? this.host.frontmatterScope?.()?.out : undefined;
 		return (p: string) => {
 			if (excluded(p)) return false;
+			if (this.host.accepts && !this.host.accepts(p)) return false;
 			if (fmOut?.has(p)) return false;
-			if (prefix && !p.startsWith(prefix)) return false;
 			if (included && !included(p) && !p.startsWith(cfg + "/")) return false;
 			if (!isHiddenPath(p)) return true;
 			if (p.startsWith(cfg + "/")) return this.s.syncConfigDir && !isHiddenPath(p.slice(cfg.length + 1));
@@ -501,33 +424,11 @@ export class SyncEngine {
 		return kept.size ? decisions.filter((d) => !(d.kind === "delete-remote" && kept.has(d.path))) : decisions;
 	}
 
-	/**
-	 * Vault files that look changed since the last sync: new, deleted, or with a different mtime/size
-	 * than when last hashed. In-memory only (no reads, no network), so it is cheap enough for the UI.
-	 */
-	quickLocalPending(): string[] {
-		const state = this.host.state;
-		const scope = this.buildScope();
-		const cfgPrefix = this.host.app.vault.configDir + "/";
-		const seen = new Set<string>();
-		const out: string[] = [];
-		for (const f of this.io.listVault(scope)) {
-			seen.add(f.path);
-			const c = state.cache[f.path];
-			// A file whose only change is CRLF <-> LF syncs as unchanged, so it isn't pending either.
-			const eolOnly = this.s.ignoreLineEndingChanges && !!c?.n && state.baseNorm?.[f.path] === c.n;
-			if (!c || c.m !== f.mtime || c.s !== f.size || (state.base[f.path] !== c.h && !eolOnly)) out.push(f.path);
-		}
-		for (const p of Object.keys(state.base)) {
-			if (!seen.has(p) && !p.startsWith(cfgPrefix) && !isHiddenPath(p) && scope(p)) out.push(p);
-		}
-		return out;
-	}
-
 	private scopeSignature(): string {
 		const ds = this.host.deviceScope?.();
 		return JSON.stringify([
 			this.s.excludePatterns,
+			this.host.acceptsSignature?.() ?? "",
 			this.s.syncConfigDir,
 			this.s.syncConfigDir ? configPatterns(this.s.configSync) : [],
 			this.s.syncHidden,
@@ -611,17 +512,6 @@ export class SyncEngine {
 				return t;
 			},
 		});
-	}
-
-	/** Content of a local file (for diffs). */
-	readLocal(path: string): Promise<ArrayBuffer> {
-		return this.io.read(path);
-	}
-
-	/** Decoded content of a remote blob of `path` (for diffs). */
-	readBlob(path: string, sha: string): Promise<ArrayBuffer> {
-		this.loadCodec();
-		return this.blob(path, sha);
 	}
 
 	async run(mode: SyncMode, opts: SyncOptions = {}): Promise<SyncReport> {
@@ -709,63 +599,6 @@ export class SyncEngine {
 		// Names this device skips (Windows) never exist here, so they stay out of its baseline too.
 		const here = (f: string) => scope(f) && !(this.host.windows && portableNameProblem(f));
 		return { upload: mode !== "pull" && changed ? JSON.stringify(nextList, null, 1) + "\n" : null, base: newBase.filter(here) };
-	}
-
-	/**
-	 * Pushes this device's side of each conflict to a new branch and opens a pull request; only then is
-	 * the note replaced by the repository's version (the edits live on the branch). If anything fails,
-	 * falls back to a conflict copy, so nothing is ever lost.
-	 */
-	private async sendConflictsAsPullRequest(
-		head: string,
-		remote: Map<string, RemoteEntry>,
-		device: string,
-		next: Record<string, string>,
-		report: SyncReport,
-		recordWrite: (path: string, sha: string, data?: ArrayBuffer) => Promise<void>,
-	): Promise<void> {
-		const items = this.prConflicts;
-		this.prConflicts = [];
-		const gh = this.gh;
-		const d = new Date();
-		const p2 = (n: number) => String(n).padStart(2, "0");
-		const slug = device.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "device";
-		const branch = `vault-sync/conflict-${slug}-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
-		let prUrl: string | null = null;
-		try {
-			await gh.createRef(`refs/heads/${branch}`, head);
-			const tree = await gh.getCommitTree(head);
-			const upserts: Upsert[] = [];
-			for (const c of items) {
-				const raw = remote.get(c.path)?.raw ?? (await this.codec.encodePath(c.path));
-				upserts.push({ path: raw, mode: remote.get(c.path)?.mode ?? "100644", load: () => this.codec.encode(c.path, c.local) });
-			}
-			const list = this.hidesNames ? `${items.length} encrypted file(s)` : items.map((c) => `- ${c.path}`).join("\n");
-			await gh.commit({ author: this.author(), branch, parent: head, parentTree: tree, message: `${device}: conflicting edits (${items.length})\n\n${list}\n\n${this.trailer(device)}`, upserts, deletes: [] });
-			prUrl = (await gh.createPullRequest!(branch, this.s.branch, `Conflicting edits from ${device}`, `${device} and another device changed the same lines. This branch holds ${device}'s version; review and merge what you need.\n\n${list}`)).url;
-		} catch (e) {
-			this.host.log(`Pull request for conflicts failed (${errMsg(e)}); keeping both versions as copies instead.`);
-		}
-		for (const c of items) {
-			try {
-				await this.assertUnchanged(c.path);
-				if (!prUrl) {
-					// Fallback: the classic conflict copy (uploaded on the next sync).
-					const copy = await this.freeCopyPath(c.path, device);
-					await this.io.write(copy, c.local);
-					report.conflictCopies.push(copy);
-				}
-				await this.io.write(c.path, c.remote);
-				await recordWrite(c.path, c.remoteSha, c.remote);
-				next[c.path] = c.remoteSha;
-			} catch (e) {
-				addSkip(report, c.path, "conflictKept", { error: localizeError(e, this.gh.label) }, { error: errMsg(e) });
-			}
-		}
-		if (prUrl) {
-			(report.pullRequests ??= []).push(prUrl);
-			this.host.log(`Conflicts sent as a pull request: ${prUrl}`);
-		}
 	}
 
 	/** Commit trailer: the device, and this plugin's version (the status panel warns about mixed versions). */
@@ -982,7 +815,7 @@ export class SyncEngine {
 		const scopeSig = this.scopeSignature();
 		// A folder emptied or created here is a change too (its list lives in the repository).
 		const foldersSame =
-			!this.s.keepEmptyFolders || this.codec.transformsPaths || how.mode === "pull" || this.s.mode === "pull" ||
+			!this.s.keepEmptyFolders || this.codec.transformsPaths || how.mode === "pull" ||
 			JSON.stringify(this.io.listEmptyFolders(scope).sort()) === JSON.stringify([...(state.baseFolders ?? [])].filter(scope).sort());
 		if (!how.noFastPath && head && head === state.head && unchangedLocal && foldersSame && !state.dirty && state.scopeSig === scopeSig) {
 			return { scope, skipPaths, skipped, skipNotes, localShas, cacheNext, head, treeSha: null, remote: null, remoteShas: localShas, upToDate: true, base, eolSame, covered, remoteOnly: state.remoteOnly ?? {}, scopeSig, unknownLocal, caseRenames: [] as [string, string][] };
@@ -993,7 +826,6 @@ export class SyncEngine {
 		const remoteOnly: SyncState["remoteOnly"] = {};
 		let treeSha: string | null = null;
 		let markerSha: string | null = null;
-		let markerLegacy = false;
 		let foldersSha: string | null = null;
 		const winSkipped = new Set<string>();
 		// Folder + extension of each skipped name: a note renamed (and edited) into it shares both.
@@ -1015,19 +847,15 @@ export class SyncEngine {
 			const seenLower = new Map<string, string>();
 			const listed: { raw: TreeEntry; vp: string }[] = [];
 			const tree = await this.gh.listTree(treeSha);
-			// The encryption marker of this vault: its own copy inside its repository folder, or (migration)
-			// the root copy older versions wrote, when this vault is the encrypted one.
-			const markerFile = this.markerPath;
-			const picked = pickMarker(tree, this.repoSubdir, this.codec.has("enc:"));
-			markerSha = picked.sha;
-			markerLegacy = picked.legacy;
-			if (picked.sha && !picked.legacy) this.metaShas.set(markerFile, picked.sha);
 			for (const raw of tree) {
 				if (raw.type === "blob") this.treePaths.set(raw.path, raw.sha);
 				if (raw.path === FOLDERS_PATH) foldersSha = raw.sha;
 				if (raw.path === FOLDERS_PATH) this.metaShas.set(raw.path, raw.sha);
-				// Marker files are never vault files (neither this vault's nor the root copy).
-				if (raw.path === MARKER_PATH || raw.path === markerFile) continue;
+				// The encryption marker is never a vault file.
+				if (raw.path === MARKER_PATH) {
+					markerSha = raw.sha;
+					continue;
+				}
 				if (raw.type !== "blob" || (raw.mode !== "100644" && raw.mode !== "100755")) continue;
 				// Map the repository path back to a vault path (decrypt names, strip folder prefix).
 				const vp = this.codec.transformsPaths ? await this.codec.decodePath(raw.path) : raw.path;
@@ -1090,14 +918,8 @@ export class SyncEngine {
 				remoteShas.set(e.path, e.sha);
 			}
 		}
-		// Encryption: refuse to read an encrypted repo without the key, or to mix keys.
-		if (this.host.checkEncryption && !readOnly) this.markerToAdd = await this.host.checkEncryption(head ? markerSha : null);
-		else if (this.host.checkEncryption) await this.host.checkEncryption(head ? markerSha : null);
-		// Migration: this vault's marker was only at the repository root. Its next commit writes a copy into
-		// the vault's own folder (the root copy is left for other devices still on an older version).
-		if (markerLegacy && markerSha && !readOnly && !this.markerToAdd && this.codec.has("enc:")) {
-			this.markerToAdd = new TextDecoder().decode(await this.gh.getBlob(markerSha));
-		}
+		// Never mix readable files into a repository that another plugin encrypted.
+		if (markerSha) throw new SyncError("encrypted", { host: this.gh.label });
 		// Renamed elsewhere to a name Windows can't store: the old name looks deleted remotely. Keep the
 		// note here (skip its old path too) instead of trashing it.
 		// Renamed and edited at once: same folder and type as a name that is NEW in this sync (a name
@@ -1136,7 +958,7 @@ export class SyncEngine {
 			await this.gh.createRef(`refs/heads/${this.s.branch}`, otherHead);
 			this.host.log(`Created branch ${this.s.branch} from ${repo.default_branch}.`);
 		} else {
-			const content = "# Managed by Vault Sync for Git. Keeps git clients from rewriting line endings.\n* -text\n";
+			const content = "# Managed by Smart Sync for Google Drive. Keeps git clients from rewriting line endings.\n* -text\n";
 			await this.gh.putFile(".gitattributes", "Initialise vault repository", arrayBufferToBase64(encodeText(content)), this.s.branch);
 			this.host.log("Initialised empty repository.");
 		}
@@ -1148,10 +970,8 @@ export class SyncEngine {
 	private async runOnce(mode: SyncMode, opts: SyncOptions): Promise<SyncReport> {
 		const host = this.host;
 		const state = host.state;
-		this.prConflicts = [];
 		this.opts = opts;
 		this.loadCodec();
-		this.markerToAdd = null;
 		const report: SyncReport = {
 			mode,
 			upToDate: false,
@@ -1353,7 +1173,7 @@ export class SyncEngine {
 						remoteDeletes.push(d.from);
 						renames.push(`${d.from} → ${d.path}`);
 						report.renamed.push(`${d.from} → ${d.path} (with edits from ${this.gh.label})`);
-						host.progress?.(t("p.downloading", { done: ++done, total: downloads }));
+						host.progress?.(t("p.downloading", { done: ++done, total: downloads }), done, downloads);
 						break;
 					}
 					case "download": {
@@ -1380,7 +1200,7 @@ export class SyncEngine {
 						await recordWrite(d.path, d.sha, data);
 						next[d.path] = d.sha;
 						report.downloaded.push(d.path);
-						host.progress?.(t("p.downloading", { done: ++done, total: downloads }));
+						host.progress?.(t("p.downloading", { done: ++done, total: downloads }), done, downloads);
 						break;
 					}
 					case "delete-local":
@@ -1459,9 +1279,6 @@ export class SyncEngine {
 				if (!renamedSources.has(p)) report.deletedRemote.push(p);
 			}
 		}
-
-		// ---- conflicts sent as a pull request (team shared folders) ----
-		if (this.prConflicts.length && newHead) await this.sendConflictsAsPullRequest(newHead, remote, device, next, report, recordWrite);
 
 		// Anything whose new baseline isn't what the repository holds (e.g. remote edits kept out in push
 		// mode) still has to be synced: never let the "nothing changed" fast path hide it.
@@ -1626,14 +1443,6 @@ export class SyncEngine {
 		};
 		const keepBoth = async (uploadCopy: boolean) => {
 			await this.assertUnchanged(d.path);
-			// Team flow: this device's version goes to a branch with a pull request after the main push;
-			// the note is only replaced once that branch holds it (see sendConflictsAsPullRequest).
-			if (uploadCopy && this.gh.createPullRequest && this.host.conflictsAsPullRequest?.()) {
-				this.prConflicts.push({ path: d.path, local: localData, remote: remoteData, remoteSha: d.remote });
-				// The base of this comparison (empty after a rewritten history: then no baseline is kept).
-				if (d.base) next[d.path] = d.base;
-				return;
-			}
 			const copy = await this.freeCopyPath(d.path, device);
 			await this.io.write(copy, localData);
 			// Recorded like any scanned file (see renameMerge), so the copy never reads as deleted later.
@@ -1774,10 +1583,6 @@ export class SyncEngine {
 				text: (b) => asText(u.path, b),
 			});
 		}
-		if (this.markerToAdd) {
-			const content = this.markerToAdd;
-			upserts.push({ path: this.markerPath, mode: "100644", load: async () => encodeText(content), text: () => content });
-		}
 		if (foldersJson !== null) upserts.push({ path: FOLDERS_PATH, mode: "100644", load: async () => encodeText(foldersJson), text: () => foldersJson });
 		const rawDeletes: string[] = [];
 		for (const p of deletes) rawDeletes.push(remote.get(p)?.raw ?? (await codec.encodePath(p)));
@@ -1792,314 +1597,10 @@ export class SyncEngine {
 			deletes: rawDeletes,
 			// Metadata files too: hosts that create-or-update per file (GitLab, Gitea) must update them.
 			existing: new Map([...this.treePaths, ...[...remote.values()].map((e): [string, string] => [e.raw, e.sha]), ...this.metaShas]),
-			progress: (done, total) => this.host.progress?.(t("p.uploading", { done, total })),
+			progress: (done, total) => this.host.progress?.(t("p.uploading", { done, total }), done, total),
 		});
 		this.host.log(`Pushed commit ${res.sha.slice(0, 7)} (${uploads.length} changed, ${deletes.length} deleted).`);
 		return res;
-	}
-
-	/**
-	 * After switching an existing repository to encryption, the old unencrypted files are still there
-	 * (sync ignores them). This deletes them in one commit. Their history keeps old copies.
-	 */
-	/**
-	 * Re-encrypts every encrypted file of the repository in the newer content format (bound to its
-	 * path) and publishes the new marker, in one commit. `next` is this vault's codec with the new
-	 * encryption layer; names don't change (they use the same key). Files that aren't encrypted are
-	 * left alone. Returns how many files were re-encrypted.
-	 */
-	async upgradeEncryption(next: Codec, markerJson: string): Promise<number> {
-		this.loadCodec();
-		if (!this.codec.has("enc:")) throw new SyncError("encryptionOff");
-		const gh = this.gh;
-		const head = await gh.getRef(this.s.branch);
-		if (!head) return 0;
-		const tree = await gh.getCommitTree(head);
-		const sub = this.repoSubdir;
-		const current = this.codec;
-		const upserts: Upsert[] = [];
-		const entries = await gh.listTree(tree);
-		for (const e of entries) {
-			if (e.type !== "blob" || e.path === MARKER_PATH || e.path === this.markerPath || e.path === ".gitattributes" || e.path === FOLDERS_PATH) continue;
-			if (sub && !e.path.startsWith(sub)) continue;
-			const vp = await current.decodePath(e.path);
-			if (vp === null) continue; // not one of this vault's encrypted files
-			upserts.push({
-				path: e.path,
-				mode: e.mode,
-				// Read when sent (bounded memory): decrypt as stored, encrypt bound to its path.
-				load: async () => next.encode(vp, await current.decode(vp, await this.verifiedBlob(e.sha, vp))),
-			});
-		}
-		upserts.push({ path: this.markerPath, mode: "100644", load: async () => encodeText(markerJson), text: () => markerJson });
-		const device = this.host.deviceName();
-		const n = upserts.length - 1;
-		await gh.commit({
-			author: this.author(),
-			branch: this.s.branch,
-			parent: head,
-			parentTree: tree,
-			message: `${device}: upgrade end-to-end encryption (${n} file(s) re-encrypted)\n\n${this.trailer(device)}`,
-			upserts,
-			deletes: [],
-			existing: new Map(entries.filter((x) => x.type === "blob").map((x): [string, string] => [x.path, x.sha])),
-			progress: (done, total) => this.host.progress?.(t("p.uploading", { done, total })),
-		});
-		this.host.log(`Upgraded end-to-end encryption: ${n} files re-encrypted bound to their paths.`);
-		return n;
-	}
-
-	async removeUnencryptedFiles(confirm: (files: string[]) => Promise<boolean>): Promise<string[]> {
-		this.loadCodec();
-		if (!this.codec.has("enc:")) throw new SyncError("encryptionOff");
-		const gh = this.gh;
-		const head = await gh.getRef(this.s.branch);
-		if (!head) return [];
-		const tree = await gh.getCommitTree(head);
-		const foreign: string[] = [];
-		// A vault in a folder of the repository: everything outside that folder belongs to others.
-		const sub = this.repoSubdir;
-		for (const e of await gh.listTree(tree)) {
-			if (e.type !== "blob" || e.path === MARKER_PATH || e.path === this.markerPath || e.path === ".gitattributes") continue;
-			if (sub && !e.path.startsWith(sub)) continue;
-			if ((await this.codec.decodePath(e.path)) === null) foreign.push(e.path);
-		}
-		if (!foreign.length) return [];
-		if (!(await confirm(foreign))) throw new SyncCancelled();
-		const device = this.host.deviceName();
-		await gh.commit({
-			author: this.author(),
-			branch: this.s.branch,
-			parent: head,
-			parentTree: tree,
-			message: `${device}: remove ${foreign.length} unencrypted file(s)\n\n${this.trailer(device)}`,
-			upserts: [],
-			deletes: foreign,
-		});
-		this.host.log(`Removed ${foreign.length} unencrypted files from the repository.`);
-		return foreign;
-	}
-
-	/**
-	 * Remove local copies of files this device doesn't need (outside its device scope, or above its
-	 * download limit) — only when the exact same content is safely on GitHub.
-	 */
-	async freeUpSpace(confirm: (plan: FreeSpacePlan) => Promise<boolean>): Promise<FreeSpacePlan> {
-		const state = this.host.state;
-		const shared = this.buildScope(false);
-		const mine = this.buildScope(true);
-		const max = (this.host.deviceScope?.().maxDownloadMB ?? 0) * 1024 * 1024;
-		const pinned = new Set(this.host.deviceScope?.().pinned ?? []);
-		this.loadCodec();
-		const head = await this.gh.getRef(this.s.branch);
-		if (!head) throw new SyncError("branchEmpty");
-		const remote = new Map<string, string>();
-		for (const [p, e] of await this.filesAt(head, shared)) remote.set(p, e.sha);
-
-		const plan: FreeSpacePlan = { files: [], bytes: 0 };
-		// Notes marked `sync: false` are kept on this device on purpose (and ones not read yet may be):
-		// they read as "not this device's" above, but are never removed here.
-		const fm = this.host.frontmatterScope?.();
-		for (const f of this.io.listVault(shared)) {
-			if (fm?.out.has(f.path) || fm?.unknown.has(f.path)) continue;
-			if (mine(f.path) && !(max && f.size > max && !pinned.has(f.path))) continue;
-			const r = remote.get(f.path);
-			if (!r) continue;
-			const c = state.cache[f.path];
-			const h = c && c.m === f.mtime && c.s === f.size ? c.h : await this.codec.storedSha(f.path, await this.io.read(f.path));
-			if (h !== r) continue; // not safely on GitHub: keep it
-			plan.files.push(f.path);
-			plan.bytes += f.size;
-		}
-		if (!plan.files.length) return plan;
-		if (!(await confirm(plan))) throw new SyncCancelled();
-		for (const p of plan.files) {
-			await this.io.remove(p);
-			delete state.cache[p];
-			// Forget the baseline too: a missing local file must never later read as "deleted here".
-			delete state.base[p];
-			delete state.baseNorm[p];
-		}
-		// The next sync compares fully, so the freed files are listed as available on demand (the
-		// "nothing changed" shortcut would skip that).
-		state.dirty = true;
-		await this.host.saveState();
-		this.host.log(`Freed ${(plan.bytes / 1048576).toFixed(1)} MB: removed ${plan.files.length} local copies that are safe in the repository.`);
-		return plan;
-	}
-
-	/**
-	 * Make this device match GitHub exactly. Files that would be overwritten or removed are moved
-	 * to the trash first, so local-only work stays recoverable.
-	 */
-	async resetToRemote(confirm: (plan: ResetPlan) => Promise<boolean>): Promise<ResetPlan> {
-		const state = this.host.state;
-		this.loadCodec();
-		// Always the real remote listing: the "nothing changed" shortcut would compare against local hashes.
-		const ctx = await this.gather(false, {}, true, { noFastPath: true });
-		const head = ctx.head;
-		if (!head) throw new SyncError("resetEmpty");
-		for (const [from, to] of ctx.caseRenames) {
-			this.rekey(ctx, from, to);
-			if (ctx.cacheNext[from]) ctx.cacheNext[to] = ctx.cacheNext[from];
-		}
-		const remoteShas = ctx.remoteShas;
-		const plan: ResetPlan = { overwrite: [], download: [], remove: [] };
-		for (const p of new Set([...ctx.localShas.keys(), ...remoteShas.keys()])) {
-			// Exact bytes on disk (a line-ending-only difference still counts here).
-			const l = ctx.localShas.has(p) ? (ctx.cacheNext[p]?.h ?? ctx.localShas.get(p)) : undefined;
-			const r = remoteShas.get(p);
-			if (r && l && l !== r) plan.overwrite.push(p);
-			else if (r && !l) plan.download.push(p);
-			else if (!r && l) plan.remove.push(p);
-		}
-		if (!plan.overwrite.length && !plan.download.length && !plan.remove.length) return plan;
-		if (!(await confirm(plan))) throw new SyncCancelled("resetCancelled");
-
-		const cacheNext = ctx.cacheNext;
-		// Renamed by letter case only in the repository: take the new name first (content is handled below).
-		for (const [from, to] of ctx.caseRenames) {
-			await this.io.rename(from, to);
-			delete cacheNext[from];
-			delete cacheNext[to];
-		}
-		const write = async (p: string) => {
-			const sha = remoteShas.get(p)!;
-			const data = await this.blob(p, sha);
-			await this.io.write(p, data);
-			const st = await this.io.stat(p);
-			const n = await this.normHash(p, data, sha);
-			if (st) cacheNext[p] = n ? { m: st.mtime, s: st.size, h: sha, n } : { m: st.mtime, s: st.size, h: sha };
-		};
-		// Overwritten and removed files hold local work that isn't in the repository: they always go to a
-		// recoverable trash, never a permanent delete. Empty folders are pruned after all writes finished.
-		await this.io.deferPruning(async () => {
-			await pool(plan.overwrite, 4, async (p) => {
-				await this.io.removeRecoverable(p);
-				await write(p);
-			});
-			await pool(plan.download, 4, write);
-			for (const p of plan.remove) {
-				await this.io.removeRecoverable(p);
-				delete cacheNext[p];
-			}
-		});
-
-		const base: Record<string, string> = {};
-		for (const [p, sha] of remoteShas) base[p] = sha;
-		for (const p of ctx.skipPaths) if (ctx.base[p]) base[p] = ctx.base[p];
-		state.head = head;
-		state.base = base;
-		state.baseNorm = {};
-		for (const [p, sha] of Object.entries(base)) if (cacheNext[p]?.h === sha && cacheNext[p].n) state.baseNorm[p] = cacheNext[p].n!;
-		state.cache = cacheNext;
-		state.lastSync = Date.now();
-		state.dirty = false;
-		await this.host.saveState();
-		this.host.log(
-			`Reset to ${this.gh.label}: ${plan.overwrite.length} replaced, ${plan.download.length} downloaded, ${plan.remove.length} removed (old versions in trash).`,
-		);
-		return plan;
-	}
-
-	/**
-	 * The opposite of resetToRemote: one new commit that makes the repository equal to this device
-	 * (within scope). History is kept, nothing is force-pushed. Files only in the repository that this
-	 * device chose not to download (on demand) or kept after moving them out of scope are left alone.
-	 */
-	async overwriteRemote(confirm: (plan: OverwritePlan) => Promise<boolean>): Promise<OverwritePlan> {
-		const state = this.host.state;
-		this.loadCodec();
-		if (this.s.mode === "pull") throw new SyncError("overwritePullOnly");
-		// Not read-only: like a normal sync, this run must publish the encryption marker if it is the first
-		// encrypted push (checkEncryption sets markerToAdd).
-		this.markerToAdd = null;
-		const ctx = await this.gather(true, {}, false, { noFastPath: true });
-		const remote = ctx.remote ?? new Map<string, RemoteEntry>();
-		const plan: OverwritePlan = { upload: [], remove: [] };
-		for (const [p, l] of ctx.localShas) if (ctx.remoteShas.get(p) !== (ctx.cacheNext[p]?.h ?? l)) plan.upload.push(p);
-		for (const p of ctx.remoteShas.keys()) if (!ctx.localShas.has(p) && !state.keptMoved?.[p]) plan.remove.push(p);
-		if (!plan.upload.length && !plan.remove.length) return plan;
-		if (!(await confirm(plan))) throw new SyncCancelled();
-		const uploads: Upload[] = [];
-		for (const p of plan.upload) uploads.push({ path: p, sha: ctx.cacheNext[p]?.h ?? ctx.localShas.get(p)!, mode: remote.get(p)?.mode ?? "100644" });
-		const device = this.host.deviceName();
-		const head = ctx.head;
-		let newHead = head;
-		if (head && ctx.treeSha) newHead = (await this.push(head, ctx.treeSha, uploads, plan.remove, remote, device)).sha;
-		else throw new SyncError("overwriteEmpty");
-		// The repository now equals this device: that is the new baseline.
-		const base: Record<string, string> = {};
-		const removed = new Set(plan.remove);
-		for (const [p, sha] of ctx.remoteShas) if (!removed.has(p)) base[p] = sha;
-		for (const u of uploads) base[u.path] = u.sha;
-		for (const p of ctx.skipPaths) if (ctx.base[p]) base[p] = ctx.base[p];
-		state.head = newHead;
-		state.base = base;
-		state.cache = ctx.cacheNext;
-		state.lastSync = Date.now();
-		state.dirty = true; // compare fully once more, to settle line-ending and encoding details
-		await this.host.saveState();
-		this.host.log(`Repository set to this device: ${plan.upload.length} uploaded, ${plan.remove.length} removed (still in history).`);
-		return plan;
-	}
-
-	/**
-	 * Restore the whole vault, or one folder, to how it was at `commit`. Local changes are synced
-	 * first, then the restore is pushed as a new commit on top (history is never rewritten), then
-	 * pulled down to this device.
-	 */
-	async restoreTo(commit: string, folder: string, confirm: (plan: RestorePlan) => Promise<boolean>): Promise<RestorePlan> {
-		this.loadCodec();
-		if (this.s.mode === "pull") throw new SyncError("restorePullOnly");
-		await this.run(this.s.mode);
-		const gh = this.gh;
-		const head = await gh.getRef(this.s.branch);
-		if (!head) throw new SyncError("branchEmpty");
-		// Restores act on GitHub for every device, so they use the shared scope, not this device's.
-		const scope = this.buildScope(false);
-		const prefix = folder.replace(/^\/+|\/+$/g, "");
-		const inScope = (p: string) => scope(p) && (!prefix || p === prefix || p.startsWith(prefix + "/"));
-		const headTree = await gh.getCommitTree(head);
-		const cur = await this.filesAt(head, inScope);
-		const tgt = await this.filesAt(commit, inScope);
-
-		const plan: RestorePlan = { changed: [], added: [], removed: [] };
-		const upserts: Upsert[] = [];
-		const deletes: string[] = [];
-		for (const [p, e] of tgt) {
-			const c = cur.get(p);
-			if (!c) plan.added.push(p);
-			else if (c.sha !== e.sha) plan.changed.push(p);
-			else continue;
-			// Reuse the old blob as stored (still encrypted if the repo is): no decrypt/re-encrypt.
-			upserts.push({ path: c?.raw ?? e.raw, mode: e.mode, sha: e.sha, load: () => this.verifiedBlob(e.sha, p) });
-		}
-		for (const [p, c] of cur) {
-			if (tgt.has(p)) continue;
-			plan.removed.push(p);
-			deletes.push(c.raw);
-		}
-		if (!upserts.length && !deletes.length) return plan;
-		if (!(await confirm(plan))) throw new SyncCancelled("restoreCancelled");
-
-		const what = !prefix ? "vault" : this.hidesNames ? "a folder" : `"${prefix}"`;
-		const message = `${this.host.deviceName()}: restore ${what} to ${commit.slice(0, 7)}\n\n${plan.changed.length} restored, ${plan.added.length} brought back, ${plan.removed.length} removed\n\n${this.trailer(this.host.deviceName())}`;
-		let newCommit: string;
-		try {
-			newCommit = (await gh.commit({ author: this.author(), branch: this.s.branch, parent: head, parentTree: headTree, message, upserts, deletes })).sha;
-		} catch (e) {
-			if (e instanceof NotFastForward) throw new SyncError("restoreRaced");
-			throw e;
-		}
-		this.host.log(`Restored ${what} to ${commit.slice(0, 7)} as commit ${newCommit.slice(0, 7)}.`);
-		await this.run("sync");
-		return plan;
-	}
-
-	/** With encryption on, commit messages and pull requests must not name files (names would leak). */
-	private get hidesNames(): boolean {
-		return this.codec.has("enc:");
 	}
 
 	private commitMessage(uploads: Upload[], deletes: string[], device: string, renames: string[] = []): string {
@@ -2132,7 +1633,7 @@ export class SyncEngine {
 				device,
 				summary,
 				count: uploads.length + deletes.length,
-				files: this.hidesNames ? [] : changedPaths,
+				files: changedPaths,
 				trigger: ctx.trigger ?? "manual",
 				date: new Date(),
 			}) ||
@@ -2140,7 +1641,6 @@ export class SyncEngine {
 		const total = renames.length + uploads.filter((u) => !targets.has(u.path)).length + deleted;
 		const more = total - files.length;
 		const list = `${files.map((f) => `- ${f}`).join("\n")}${more > 0 ? `\n- …and ${more} more` : ""}`;
-		if (this.hidesNames) return `${subject}\n\n${this.trailer(device)}`;
 		return `${subject}\n\n${list}\n\n${this.trailer(device)}`;
 	}
 }

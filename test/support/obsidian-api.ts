@@ -14,6 +14,10 @@ export const Platform = {
 	isMobileApp: false,
 };
 
+export function arrayBufferToBase64(buffer: ArrayBuffer) {
+	return btoa(String.fromCodePoint(...new Uint8Array(buffer)));
+}
+
 export function normalizePath(path: string) {
 	return path.replaceAll('\\', '/').replaceAll(/\/+/gu, '/');
 }

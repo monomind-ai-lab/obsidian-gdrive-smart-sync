@@ -94,15 +94,3 @@ export function renderCommitTemplate(template: string, v: CommitVars, moment: Mo
 	// A subject is one line: a multi-line result would push the file list around.
 	return out.replace(/[\r\n]+/g, " ").trim();
 }
-
-/** What the settings preview shows. */
-export function previewCommitMessage(template: string, device: string, trigger = "manual", moment?: MomentLike | null): string {
-	return renderCommitTemplate(template.trim() || DEFAULT_COMMIT_TEMPLATE, {
-		device,
-		summary: "1 added, 2 updated",
-		count: 3,
-		files: ["Notes/Idea.md", "Daily/2026-10-13.md", "Projects/Plan.md"],
-		trigger,
-		date: new Date(),
-	}, moment === undefined ? momentFromGlobal() : moment);
-}

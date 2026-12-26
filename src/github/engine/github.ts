@@ -6,10 +6,8 @@ import type { RequestUrlResponse } from "obsidian";
 import { webBase } from "./auth.ts";
 import { NotFastForward, RemoteError } from "./remote.ts";
 import { codedRemoteError, SyncError } from "./errors.ts";
-import type { CommitFile, CommitInfo, CommitRequest, CommitResult, Relation, Remote, TreeEntry, WebLink } from "./remote.ts";
+import type { CommitRequest, CommitResult, Relation, Remote, TreeEntry } from "./remote.ts";
 import { gitBlobSha, pool, sleep } from "./util.ts";
-
-export type { CommitInfo, TreeEntry } from "./remote.ts";
 
 export interface GitHubConfig {
 	token: string;
@@ -56,16 +54,10 @@ function header(res: RequestUrlResponse, name: string): string | undefined {
 
 // Shapes of the GitHub REST responses this client reads (only the fields used).
 interface GhRepo { private: boolean; default_branch: string; html_url: string; size: number }
-interface GhRepoListItem { owner: { login: string }; name: string; private: boolean; updated_at: string; default_branch: string }
 interface GhRef { object: { sha: string } }
 interface GhSha { sha: string }
 interface GhCommit { tree: { sha: string } }
 interface GhTree { tree: TreeEntry[]; truncated: boolean }
-interface GhCommitListItem { sha: string; commit: { message: string; author?: { date?: string; name?: string }; committer?: { date?: string } } }
-interface GhCommitDetail { parents?: { sha: string }[]; files?: { filename: string; status: string; previous_filename?: string }[] }
-interface GhTag { name: string; commit: { sha: string } }
-interface GhBranch { name: string; commit: { sha: string } }
-interface GhRateLimit { resources: { core: { limit: number; remaining: number; reset: number } } }
 
 function safeJson(res: RequestUrlResponse): { message?: string } | null {
 	try {
@@ -271,55 +263,9 @@ export class GitHub implements Remote {
 
 	// ---- account / repo ----
 
-	async getUser(): Promise<{ login: string }> {
-		return this.json<{ login: string }>("GET", "/user");
-	}
-
 	async getRepo(): Promise<{ private: boolean; default_branch: string; html_url: string; size: number } | null> {
 		const res = await this.request("GET", this.repoPath, undefined, { okStatuses: [404] });
 		return res.status === 404 ? null : (res.json as GhRepo);
-	}
-
-	/** Repositories the token can see, most recently updated first. */
-	async listRepos(maxPages = 3): Promise<{ owner: string; name: string; private: boolean; updated: string; defaultBranch: string }[]> {
-		const out: { owner: string; name: string; private: boolean; updated: string; defaultBranch: string }[] = [];
-		// Signed in through the GitHub App (user-to-server tokens start with ghu_): /user/repos lists every
-		// repository the user can see, but the app can only sync those it is installed on.
-		if (this.cfg().token.startsWith("ghu_")) {
-			const inst = await this.json<{ installations: { id: number }[] }>("GET", "/user/installations?per_page=100");
-			for (const i of inst.installations ?? []) {
-				for (let page = 1; page <= maxPages; page++) {
-					const res = await this.json<{ repositories: GhRepoListItem[] }>("GET", `/user/installations/${i.id}/repositories?per_page=100&page=${page}`);
-					const list = res.repositories ?? [];
-					for (const r of list) out.push({ owner: r.owner.login, name: r.name, private: r.private, updated: r.updated_at, defaultBranch: r.default_branch });
-					if (list.length < 100) break;
-				}
-			}
-			return out.sort((a, b) => b.updated.localeCompare(a.updated));
-		}
-		for (let page = 1; page <= maxPages; page++) {
-			const list = await this.json<GhRepoListItem[]>("GET", `/user/repos?per_page=100&page=${page}&sort=updated&affiliation=owner,collaborator,organization_member`);
-			for (const r of list) out.push({ owner: r.owner.login, name: r.name, private: r.private, updated: r.updated_at, defaultBranch: r.default_branch });
-			if (list.length < 100) break;
-		}
-		return out;
-	}
-
-	/** Number of files on a branch (0 if the branch or repo is empty). */
-	async countFiles(branch: string): Promise<number> {
-		const head = await this.getRef(branch);
-		if (!head) return 0;
-		return (await this.listTree(await this.getCommitTree(head))).filter((e) => e.type === "blob").length;
-	}
-
-	async createRepo(name: string, org?: string): Promise<{ html_url: string }> {
-		const path = org ? `/orgs/${encodeURIComponent(org)}/repos` : "/user/repos";
-		return this.json<{ html_url: string }>("POST", path, {
-			name,
-			private: true,
-			auto_init: false,
-			description: "Obsidian vault (synced by Vault Sync for Git)",
-		});
 	}
 
 	// ---- refs / commits / trees / blobs ----
@@ -418,75 +364,6 @@ export class GitHub implements Remote {
 	/** Creates the first commit in an empty repo (the Git Data API refuses to work on empty repos). */
 	async putFile(path: string, message: string, base64: string, branch: string): Promise<void> {
 		await this.json<unknown>("PUT", `${this.repoPath}/contents/${encPath(path)}`, { message, content: base64, branch });
-	}
-
-	/** Core API budget. This endpoint does not count against the limit. */
-	async rateLimit(): Promise<{ limit: number; remaining: number; reset: number } | null> {
-		return (await this.json<GhRateLimit>("GET", "/rate_limit")).resources.core;
-	}
-
-	async listTags(): Promise<{ name: string; sha: string }[]> {
-		const out: { name: string; sha: string }[] = [];
-		for (let page = 1; page <= 30; page++) {
-			const list = await this.json<GhTag[]>("GET", `${this.repoPath}/tags?per_page=100&page=${page}`);
-			for (const t of list) out.push({ name: t.name, sha: t.commit.sha });
-			if (list.length < 100) break;
-		}
-		return out;
-	}
-
-	/** All branches (GET /repos/{owner}/{repo}/branches), up to 3000. */
-	async listBranches(): Promise<{ name: string; sha: string }[]> {
-		const out: { name: string; sha: string }[] = [];
-		for (let page = 1; page <= 30; page++) {
-			const list = await this.json<GhBranch[]>("GET", `${this.repoPath}/branches?per_page=100&page=${page}`);
-			for (const b of list) out.push({ name: b.name, sha: b.commit.sha });
-			if (list.length < 100) break;
-		}
-		return out;
-	}
-
-	webUrl(kind: WebLink, path: string, ref: string): string | null {
-		const c = this.cfg();
-		const repo = `${webBase(c.apiBase)}/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`;
-		if (kind === "repo") return repo;
-		const tail = path ? `/${encPath(path)}` : "";
-		return `${repo}/${kind === "file" ? "blob" : "commits"}/${encPath(ref)}${tail}`;
-	}
-
-	async createPullRequest(head: string, base: string, title: string, body: string): Promise<{ url: string }> {
-		const pr = await this.json<{ html_url: string }>("POST", `${this.repoPath}/pulls`, { title, head, base, body });
-		return { url: pr.html_url };
-	}
-
-	// ---- history ----
-
-	async listCommits(branch: string, path?: string, perPage = 30, page = 1): Promise<CommitInfo[]> {
-		const q = new URLSearchParams({ sha: branch, per_page: String(perPage) });
-		if (page > 1) q.set("page", String(page));
-		if (path) q.set("path", path);
-		const list = await this.json<GhCommitListItem[]>("GET", `${this.repoPath}/commits?${q.toString()}`);
-		return list.map((c) => ({
-			sha: c.sha,
-			message: c.commit.message,
-			date: c.commit.author?.date ?? c.commit.committer?.date ?? "",
-			author: c.commit.author?.name ?? "",
-		}));
-	}
-
-	async getCommitFiles(sha: string): Promise<{ parent: string | null; files: CommitFile[] }> {
-		// Files come 300 per page (GitHub stops at 3000 in total).
-		const c = await this.json<GhCommitDetail>("GET", `${this.repoPath}/commits/${sha}?per_page=300&page=1`);
-		const files = [...(c.files ?? [])];
-		for (let page = 2, last = files.length; page <= 10 && last >= 300; page++) {
-			const more = (await this.json<GhCommitDetail>("GET", `${this.repoPath}/commits/${sha}?per_page=300&page=${page}`)).files ?? [];
-			files.push(...more);
-			last = more.length;
-		}
-		return {
-			parent: c.parents?.[0]?.sha ?? null,
-			files: files.map((f) => (f.previous_filename ? { filename: f.filename, status: f.status, previous: f.previous_filename } : { filename: f.filename, status: f.status })),
-		};
 	}
 
 	/** File content at a commit, or null if it did not exist there. */

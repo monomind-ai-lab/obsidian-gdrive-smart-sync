@@ -1,0 +1,19 @@
+# GitHub engine
+
+Adapted from [Vault Sync for Git](https://github.com/x-o-r-r-o/vault-sync-git) 1.8.0 (commit
+cb3b064), Copyright (c) 2026 Fadi, MIT License. The full notice is in [NOTICE](../../../NOTICE).
+
+These files keep the upstream code style on purpose, so a later upstream fix can be compared and
+carried over by hand. That is why the linter and formatter skip this folder. The type checker and
+the tests in `test/github/engine/` cover it.
+
+What changed from upstream:
+
+- Only the GitHub host is included. `remote.ts` is still the interface another host would implement.
+- Removed: encryption, shared folders, subfolders of a repository, conflicts as pull requests, reset,
+  restore, freeing up space, history browsing, translations, and the user interface.
+- An encrypted repository is refused instead of read (`marker.ts`).
+- Added to `SyncHost`: `accepts` and `acceptsSignature`, so this plugin's own file rules decide
+  what syncs, and counts in `progress`.
+
+Everything that connects the engine to the rest of the plugin is one folder up.
