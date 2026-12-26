@@ -9,6 +9,7 @@ import { toArrayBuffer, toUint8Array } from '@/shared/binary';
 import hash from '@/shared/crypto';
 import type { RecordStore } from './storage';
 import type { SyncOptions } from './sync';
+import type { SyncEngineEntry } from './sync-engine';
 
 type RejectableWrapper<T> = (value: T) => T | undefined;
 type OrderedWrapperEntry<T> = { priority: number; apply: RejectableWrapper<T> };
@@ -95,6 +96,7 @@ export default class Registrar {
 	private readonly deciderRegistry = new Map<string, DeciderEntry>();
 	private readonly triggerRegistry = new Map<string, TriggerEntry>();
 	private readonly conflictResolverRegistry = new Map<string, ConflictResolverEntry>();
+	private readonly syncEngineRegistry = new Map<string, SyncEngineEntry>();
 
 	declare readonly settings: { remoteFs: string; decider: string; conflictResolver: string };
 
@@ -167,6 +169,17 @@ export default class Registrar {
 		return resolver.resolver;
 	};
 
+	/** The registered engine that is switched on, if any. */
+	private readonly getSyncEngine = () =>
+		[...this.syncEngineRegistry.values()].find((engine) => engine.role() !== 'off');
+
+	/** False while an engine syncs the vault on its own, so the storage backend is not used. */
+	private readonly usesRemoteFs = () => this.getSyncEngine()?.role() !== 'alone';
+
+	private readonly clearSyncEngineRecords = async () => {
+		for (const engine of this.syncEngineRegistry.values()) await engine.clearRecords();
+	};
+
 	private readonly getNamespace = (localFs?: Fs, remoteFs?: Fs) => {
 		localFs ??= this.createLocalFs();
 		remoteFs ??= this.createRemoteFs();
@@ -182,6 +195,7 @@ export default class Registrar {
 	};
 
 	root = {
+		clearSyncEngineRecords: this.clearSyncEngineRecords,
 		conflictResolverRegistry: this.conflictResolverRegistry,
 		createLocalFs: this.createLocalFs,
 		createRemoteFs: this.createRemoteFs,
@@ -191,6 +205,7 @@ export default class Registrar {
 		getDecider: this.getDecider,
 		getNamespace: this.getNamespace,
 		getRequest: this.getRequest,
+		getSyncEngine: this.getSyncEngine,
 		getVaultRequest: this.getVaultRequest,
 		initializeSync: this.initializeSync,
 		optimizeLocal: this.optimizeLocal,
@@ -205,8 +220,10 @@ export default class Registrar {
 		registerRemoteFsWrapper: setRegister(this.remoteFsWrapperRegistry),
 		registerRemoteOptimizer: setRegister(this.remoteOptimizerRegistry),
 		registerRemoteRequestMiddleware: setRegister(this.remoteRequestMiddlewareRegistry),
+		registerSyncEngine: mapRegister(this.syncEngineRegistry),
 		registerTrigger: mapRegister(this.triggerRegistry),
 		remoteFsRegistry: this.remoteFsRegistry,
+		usesRemoteFs: this.usesRemoteFs,
 	};
 }
 

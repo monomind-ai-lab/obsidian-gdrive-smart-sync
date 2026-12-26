@@ -10,6 +10,7 @@ import type {
 	RemoteFsEntry,
 } from '@/modules/registrar';
 import type { CallableOrObjectTree } from '@/modules/setting';
+import type { SyncEngineEntry } from '@/modules/sync-engine';
 import type { Ref } from '@/shared/reactive';
 import type { MaybePromise } from '@/types';
 import type { ErrorTranslations } from '@/utils/describe-error';
@@ -67,6 +68,9 @@ export default function headSettings(
 		rerenderSettingTab: () => void;
 		refreshSettingTab: () => void;
 		showSyncHistory: () => void;
+		getSyncEngine: () => SyncEngineEntry | undefined;
+		/** False while another engine syncs the vault alone; backend settings are hidden then. */
+		usesRemoteFs: () => boolean;
 	},
 	getSettingTab: () => PluginSettingTab | undefined,
 ): CallableOrObjectTree {
@@ -84,6 +88,8 @@ export default function headSettings(
 		rerenderSettingTab,
 		refreshSettingTab,
 		showSyncHistory,
+		getSyncEngine,
+		usesRemoteFs,
 	} = ctx;
 	const choose = (key: 'decider' | 'conflictResolver', value: string) => {
 		settings[key] = value;
@@ -107,7 +113,12 @@ export default function headSettings(
 					setting.setDesc(describeLastSync(lastSync, translate));
 					// The sentence replaces the raw error; keep the original one step away.
 					setting.descEl.setAttr('title', lastSync?.error ?? '');
-					const destination = remoteFsRegistry.get(settings.remoteFs)?.destination?.();
+					const destination = [
+						usesRemoteFs() && remoteFsRegistry.get(settings.remoteFs)?.destination?.(),
+						getSyncEngine()?.destination(),
+					]
+						.filter(Boolean)
+						.join(' + ');
 					if (destination)
 						setting.descEl.createDiv({
 							cls: 'smart-sync-destination',
@@ -183,7 +194,7 @@ export default function headSettings(
 			},
 			// With a single backend there is nothing to choose; its module shows the
 			// connection check instead.
-			visible: () => remoteFsRegistry.size > 1,
+			visible: () => usesRemoteFs() && remoteFsRegistry.size > 1,
 		})),
 		[HOW]: {
 			[SYNC_STRATEGY]: s(() => {
@@ -219,6 +230,7 @@ export default function headSettings(
 						return repair ? 'warning' : null;
 					},
 					type: 'page',
+					visible: usesRemoteFs,
 				};
 			}),
 			[CONFLICTS]: s((self) => {
@@ -272,6 +284,7 @@ export default function headSettings(
 						return lossy ? 'warning' : null;
 					},
 					type: 'page',
+					visible: usesRemoteFs,
 				};
 			}),
 		},

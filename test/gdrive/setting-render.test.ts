@@ -84,6 +84,7 @@ function setup({
 	secret = '',
 	token = '',
 	useTrash = false,
+	usesRemoteFs = true,
 }: {
 	baseDirectory?: string;
 	clientId?: string;
@@ -91,6 +92,7 @@ function setup({
 	secret?: string;
 	token?: string;
 	useTrash?: boolean;
+	usesRemoteFs?: boolean;
 } = {}) {
 	const secrets = new Map<string, string>();
 	if (secret) secrets.set(SECRET_ID, secret);
@@ -133,6 +135,7 @@ function setup({
 		settings: { remoteFs: 'gdrive' } as never,
 		translate: ((key: string, arg?: unknown) =>
 			arg === undefined ? key : `${key}:${JSON.stringify(arg)}`) as never,
+		usesRemoteFs: () => usesRemoteFs,
 	};
 	const tree = gdriveSetting(ctx, moduleSettings as never, tokenManager) as never as Record<
 		number,

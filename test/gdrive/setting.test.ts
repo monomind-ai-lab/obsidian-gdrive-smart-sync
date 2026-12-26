@@ -20,11 +20,13 @@ function setup({
 	email = '',
 	secret = '',
 	token = '',
+	usesRemoteFs = true,
 }: {
 	clientId?: string;
 	email?: string;
 	secret?: string;
 	token?: string;
+	usesRemoteFs?: boolean;
 }) {
 	const secrets = new Map<string, string>();
 	if (secret) secrets.set(SECRET_ID, secret);
@@ -39,6 +41,7 @@ function setup({
 			matchLabel: () => ({ text: 'match' }),
 			openImportSettings: () => {},
 			translate: (key: string) => key,
+			usesRemoteFs: () => usesRemoteFs,
 		} as never,
 		{ accountEmail: email, clientId } as never,
 		new TokenManager(storage as never, () => clientId, translate),
@@ -88,6 +91,13 @@ test('a device that is not connected sees the account page first, as Connect you
 	expect(rows(prompt).map((item) => item.name)).toContain('clientId');
 	const connected = setup({ clientId: 'client', secret: 'secret', token: '1//token' });
 	expect(call(connected.prompt.visible)).toBe(false);
+});
+
+test('the Google Drive settings hide while another service syncs alone', () => {
+	const { group, prompt } = setup({ usesRemoteFs: false });
+	expect(call(prompt.visible)).toBe(false);
+	expect(call(group.visible)).toBe(false);
+	expect(call(setup({}).group.visible)).toBe(true);
 });
 
 test('asks for the whole setup until an account is connected', () => {

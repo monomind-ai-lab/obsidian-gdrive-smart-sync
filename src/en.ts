@@ -109,10 +109,10 @@ const en: Translations = {
 	exportLogsFailed: 'Failed to export logs',
 	exportLogsToFile: 'Export logs to file',
 	exportSaved: (path) =>
-		`Settings saved to "${path}". It syncs like any note; the Google account part stays encrypted.`,
+		`Settings saved to "${path}". It syncs like any note; the sign-in part stays encrypted.`,
 	exportSettings: 'Export settings',
 	exportSettingsDescription:
-		'Copy every setting, and optionally the Google account sealed with a passphrase, to set up another device or keep a backup. Webhook URLs and plain-text headers are included as they are.',
+		'Copy every setting, and optionally the sign-ins sealed with a passphrase, to set up another device or keep a backup. Webhook URLs and plain-text headers are included as they are.',
 	exportShown: 'Select it, copy it, and paste it into Import settings on the other device.',
 	failed: 'Failed',
 	failedTasksDescription: (count) => `${pcOperations(count)} failed during sync:`,
@@ -140,10 +140,10 @@ const en: Translations = {
 	importSettings: 'Import settings',
 	importSettingsDescription: 'Paste an export from another device.',
 	importSummary: ({ changes, hasSecrets }) =>
-		`${changes === 0 ? 'No setting changes' : pc(changes, 'setting changes', 'settings change')}${hasSecrets ? ', plus the Google account (needs the passphrase)' : ''}.`,
-	includeAccount: 'Include the Google account',
+		`${changes === 0 ? 'No setting changes' : pc(changes, 'setting changes', 'settings change')}${hasSecrets ? ', plus the sign-ins (needs the passphrase)' : ''}.`,
+	includeAccount: 'Include the sign-ins',
 	includeAccountDescription:
-		'The client secret and sign-in, sealed with the passphrase below. Anyone with the export and the passphrase gets full access to that Drive.',
+		'The Google client secret and sign-in, and the GitHub token if there is one, sealed with the passphrase below. Anyone with the export and the passphrase gets that access.',
 	includeInSync: 'Include in sync',
 	includedInSync: 'Included in sync again:',
 	inclusionRules: 'Inclusion rules',
@@ -170,9 +170,9 @@ const en: Translations = {
 	massChangeMessage: ({ changes, percent }) =>
 		`This sync would change ${pc(changes, 'file', 'files')} that were already in sync (${percent}% of the vault). That usually means a wrong setting or a problem rather than edits. Stop to look first, or continue if you expected it.`,
 	massChangeTitle: 'Change many files?',
-	massDeleteMessage: ({ local, remote }) =>
-		`This sync would delete ${pc(local, 'file', 'files')} in the vault and ${pc(remote, 'file', 'files')} on Google Drive. That is more than usual, so nothing is deleted without your answer. Keep them to copy them back to the side they were removed from.`,
-	massDeleteTitle: 'Delete many files?',
+	massDeleteMessage: ({ local, remote, routine, service = 'Google Drive' }) =>
+		`This sync would delete ${pc(local, 'file', 'files')} in the vault and ${pc(remote, 'file', 'files')} on ${service}. ${routine ? 'Nothing' : 'That is more than usual, so nothing'} is deleted without your answer. Keep them to copy them back to the side they were removed from.`,
+	massDeleteTitle: 'Delete files?',
 	match: 'Match',
 	matchLabelDescription: 'This setting must be kept the same on all devices.',
 	maxFileSize: 'Max file size',
@@ -250,7 +250,7 @@ const en: Translations = {
 	repeatPassphrase: 'Repeat passphrase',
 	replaceAccount: 'Replace',
 	replaceAccountConfirm:
-		'This device is already connected. Importing replaces its Google account with the one in the export.',
+		'This device is already connected. Importing replaces its sign-ins with the ones in the export.',
 	replacesOneVersion: 'Replaces one version',
 	reportBug:
 		"Opens GitHub's form with your versions filled in. Nothing is sent until you submit it.",
@@ -259,9 +259,9 @@ const en: Translations = {
 		'That header is set by the plugin itself; overriding it would break every request.',
 	resetToDefaults: 'Reset to defaults',
 	resetToDefaultsConfirm:
-		'Every setting goes back to its default, including filter rules, strategies, automatic sync, controls and webhooks. The Google account, OAuth client, base directory and sync records are kept.',
+		'Every setting goes back to its default, including filter rules, strategies, automatic sync, controls and webhooks. The accounts, OAuth client, base directory, repository and sync records are kept.',
 	resetToDefaultsDescription:
-		'Everything except the Google account, OAuth client and base directory goes back to its default.',
+		'Everything except the accounts, OAuth client, base directory and repository goes back to its default.',
 	resolveConflict: 'Resolve conflict',
 	resumeAutomaticSync: 'Resume automatic sync',
 	retry: 'Retry',

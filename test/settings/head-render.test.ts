@@ -95,6 +95,7 @@ function baseCtx(overrides: Record<string, unknown> = {}) {
 		deciderRegistry: new Map(),
 		dispatch: (() => {}) as never,
 		getCheckConnection: (() => () => Promise.resolve({ success: true as const })) as never,
+		getSyncEngine: () => {},
 		isIdle: ref(true),
 		matchLabel: () => ({ text: 'm', tooltip: 'm' }),
 		memoryDB: openMemoryDB<Record<string, unknown>, { lastCheckedFs: string }>(
@@ -121,6 +122,7 @@ function baseCtx(overrides: Record<string, unknown> = {}) {
 		translate: ((key: string, arg?: unknown) =>
 			arg === undefined ? key : `${key}:${JSON.stringify(arg)}`) as never,
 		trigger: (event: string) => events[event]?.forEach((fn) => fn()),
+		usesRemoteFs: () => true,
 		...overrides,
 	};
 }
@@ -175,6 +177,24 @@ test('the backend says where this vault syncs, under the last sync', () => {
 	expect(setting.descLines).toStrictEqual([
 		{ cls: 'smart-sync-destination', text: 'me@test · My vault/' },
 	]);
+});
+
+test('a second engine is named next to the backend, or instead of it when it syncs alone', () => {
+	const engine = { destination: () => 'GitHub · me/notes' };
+	const remoteFsRegistry = new Map([['gdrive', { destination: () => 'My vault/' }]]);
+	const lines = (usesRemoteFs: boolean) => {
+		const { setting } = lastSyncSetting();
+		const ctx = baseCtx({
+			getSyncEngine: () => engine,
+			remoteFsRegistry,
+			settings: { lastSync: undefined, remoteFs: 'gdrive' },
+			usesRemoteFs: () => usesRemoteFs,
+		});
+		tree(ctx)[15]?.().render?.(setting as never);
+		return setting.descLines.map(({ text }) => text);
+	};
+	expect(lines(true)).toStrictEqual(['My vault/ + GitHub · me/notes']);
+	expect(lines(false)).toStrictEqual(['GitHub · me/notes']);
 });
 
 test('the start-sync button triggers a manual sync only while idle, and the history button works', () => {

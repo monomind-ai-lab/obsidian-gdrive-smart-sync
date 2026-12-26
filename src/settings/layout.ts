@@ -8,9 +8,11 @@ import { s } from './utils';
  * `{ [MORE]: { [page]: { ... } } }`.
  */
 /**
- * Main screen groups, in order: How it syncs (strategies, automatic sync, filters),
- * Deletions, the backend's own group (Google Drive at 551), then Advanced and Help.
+ * Main screen groups, in order: Where it syncs, How it syncs (strategies, automatic sync, filters),
+ * Deletions, the backend's own group (Google Drive at 551, GitHub at 560), then Advanced and Help.
  */
+/** What the vault syncs with, above everything about how. */
+export const WHERE = 50;
 export const HOW = 100;
 export const DELETIONS = 300;
 /** Strategy pages inside How it syncs; modules add rows under the conflict page. */
@@ -67,8 +69,9 @@ export function countAutomaticSyncs(settings: Settings) {
 export default function layoutSettings(ctx: {
 	translate: Translate<LayoutSettingTranslations>;
 	settings: Settings;
+	usesRemoteFs: () => boolean;
 }): CallableOrObjectTree {
-	const { translate, settings } = ctx;
+	const { translate, settings, usesRemoteFs } = ctx;
 	return {
 		[HOW]: s(
 			(self) => ({
@@ -103,6 +106,7 @@ export default function layoutSettings(ctx: {
 				heading: translate('deletions'),
 				items: items(self) as never,
 				type: 'group',
+				visible: usesRemoteFs,
 			}),
 			{},
 		),

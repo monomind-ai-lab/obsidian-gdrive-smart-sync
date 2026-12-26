@@ -61,6 +61,7 @@ export default function gdriveSetting(
 		settings: rootSettings,
 		openImportSettings,
 		openExportSettings,
+		usesRemoteFs,
 	}: {
 		translate: Translate<
 			GdriveTranslations & ConnectedRowsTranslations & { importSettings: string }
@@ -77,6 +78,7 @@ export default function gdriveSetting(
 		settings: Settings;
 		openImportSettings: () => void;
 		openExportSettings: () => void;
+		usesRemoteFs: () => boolean;
 	},
 	settings: GdriveSettings,
 	tokenManager: TokenManager,
@@ -399,7 +401,7 @@ export default function gdriveSetting(
 			...(accountPage as SettingTree)(accountPage as SettingTree),
 			desc: translate('connectPromptDescription'),
 			name: translate('connectPrompt'),
-			visible: () => !connected(),
+			visible: () => usesRemoteFs() && !connected(),
 		})),
 		[DELETIONS]: {
 			// Drive's own trash, beside Never delete on Drive.
@@ -423,6 +425,7 @@ export default function gdriveSetting(
 						heading: translate('gdrive'),
 						items: Object.values(self).map((node) => node(node) as SettingGroupItem),
 						type: 'group',
+						visible: usesRemoteFs,
 					}),
 					{ 1000: remoteScanSetting(translate, settings, saveSettings) },
 				),
@@ -433,6 +436,7 @@ export default function gdriveSetting(
 				heading: translate('gdrive'),
 				items: Object.values(self).map((node) => node(node) as SettingGroupItem),
 				type: 'group',
+				visible: usesRemoteFs,
 			}),
 			{
 				1000: accountPage,

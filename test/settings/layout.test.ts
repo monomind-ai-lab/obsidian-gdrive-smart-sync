@@ -32,7 +32,7 @@ const settings = {
 	syncOnLeave: true,
 };
 
-function buildTab() {
+function buildTab(engine?: { destination: () => string }) {
 	let tab: { getSettingDefinitions: () => Array<SettingDefinitionItem> } | undefined;
 	const setting: InstanceType<typeof Setting> = new Setting({
 		app: { workspace: { on: () => ({}) } },
@@ -53,6 +53,7 @@ function buildTab() {
 			],
 			['bidirectional', { order: 10, prettyName: () => 'bidirectional' }],
 		]),
+		getSyncEngine: () => engine,
 		isIdle: ref(true),
 		memoryDB: { getMeta: () => {}, getStore: () => new Map() },
 		on: () => () => {},
@@ -61,6 +62,7 @@ function buildTab() {
 		remoteFsRegistry: new Map([['gdrive', { prettyName: () => 'Google Drive' }]]),
 		settings,
 		translate: (key: string) => key,
+		usesRemoteFs: () => !engine,
 	} as never);
 	Object.assign(setting['ctx' as never], setting.root);
 	setting.start();
@@ -172,6 +174,20 @@ test('a risky strategy replaces the entry description with its warning', () => {
 	expect(entry()?.desc).not.toBe('syncStrategyDescription');
 	expect((entry()?.desc as { textContent?: string })?.textContent).toContain('deletes');
 	settings.decider = 'bidirectional';
+});
+
+test('strategies and deletions hide while another service syncs alone', () => {
+	type Row = Named & { visible?: () => boolean };
+	const hidden = (engine?: { destination: () => string }) => {
+		const top = buildTab(engine) as Array<Row>;
+		return [...top, ...top.flatMap((item) => (item.items ?? []) as Array<Row>)]
+			.filter((item) => item.visible?.() === false)
+			.map((item) => item.name ?? item.heading);
+	};
+	const alone = hidden({ destination: () => 'GitHub' });
+	for (const name of ['syncStrategy', 'conflictResolveStrategy', 'deletions'])
+		expect(alone).toContain(name);
+	expect(hidden()).not.toContain('syncStrategy');
 });
 
 test('countAutomaticSyncs counts each independent automatic trigger', () => {

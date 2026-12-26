@@ -17,6 +17,7 @@ import type { Snippet, Translate } from './i18n';
 import type { SyncStage } from './observability';
 import type { TaskCounts } from './progress-view';
 import type { FailedTaskInfo, TaskInfo } from './sync';
+import type { MassDeleteCounts } from './sync-engine';
 import { countTasks, describeProgress } from './progress-view';
 
 export type DeleteConfirmReturn = {
@@ -168,7 +169,7 @@ export default class ProgressModal extends Modal {
 		failedTasksDescription: Snippet<number>;
 		confirmDeleteDescription: Snippet<number>;
 		massDeleteTitle: string;
-		massDeleteMessage: Snippet<{ local: number; remote: number }>;
+		massDeleteMessage: Snippet<MassDeleteCounts>;
 		deleteThem: string;
 		keepThem: string;
 		massChangeTitle: string;

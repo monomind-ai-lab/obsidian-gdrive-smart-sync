@@ -8,6 +8,7 @@ import ObsidianMock from '$/support/obsidian-mock';
 import testKit from '$/support/test-kit';
 import { beforeEach, expect, mock, test } from 'bun:test';
 import type { SyncOptions, SyncTerminateReason } from '@/modules/sync';
+import type { SyncEngineEntry, SyncEngineRequest } from '@/modules/sync-engine';
 import type { BaseTask, RemoveLocal } from '@/sync';
 import type { RecordStat } from '@/types';
 
@@ -30,9 +31,11 @@ type Setup = {
 	/** Files and folders on both sides, with records, as after an earlier sync. */
 	synced?: Record<string, string>;
 	settings?: Record<string, unknown>;
+	/** A second sync target, such as GitHub. */
+	engine?: SyncEngineEntry;
 };
 
-function setup({ local = {}, remote = {}, synced = {}, settings = {} }: Setup = {}) {
+function setup({ local = {}, remote = {}, synced = {}, settings = {}, engine }: Setup = {}) {
 	const localFs = memoryFs('local', { ...synced, ...local });
 	const remoteFs = memoryFs('remote', { ...synced, ...remote });
 	const initial: Record<string, RecordStat> = {};
@@ -82,6 +85,7 @@ function setup({ local = {}, remote = {}, synced = {}, settings = {} }: Setup = 
 		dispatch,
 		getConflictResolver: () => keepLocalResolver,
 		getDecider: () => bidirectionalDecider,
+		getSyncEngine: () => engine,
 		initializeSync: () => ({
 			localFs: localFs.fs,
 			record: records.store,
@@ -626,4 +630,93 @@ test('the preview command runs only while idle', async () => {
 		setTimeout(resolve, 0);
 	});
 	expect(s.named('syncStarted')).toMatchObject([{ trigger: 'preview' }]);
+});
+
+function fakeEngine(
+	role: 'alone' | 'after',
+	run: SyncEngineEntry['run'] = () => Promise.resolve({ result: 'completed' }),
+) {
+	const requests: Array<SyncEngineRequest> = [];
+	const engine: SyncEngineEntry = {
+		clearRecords: () => {},
+		destination: () => 'GitHub',
+		role: () => role,
+		run: (request) => {
+			requests.push(request);
+			return run(request);
+		},
+	};
+	return { engine, requests };
+}
+
+test('an engine that syncs alone replaces the backend, inside the same sync', async () => {
+	const { engine, requests } = fakeEngine('alone');
+	const s = setup({ engine, local: { 'a.md': 'a' } });
+	expect(await s.run('manual', { needConfirmTasks: true })).toStrictEqual({
+		result: 'completed',
+	});
+	expect(s.remoteFs.files.size).toBe(0);
+	expect(requests.map(({ options }) => options)).toStrictEqual([{ needConfirmTasks: true }]);
+	expect(s.named('syncStarted')).toHaveLength(1);
+	expect(s.named('syncTerminated')).toStrictEqual([{ result: 'completed' }]);
+});
+
+test('an engine that follows runs once the backend has finished', async () => {
+	const seen: Array<boolean> = [];
+	const { engine } = fakeEngine('after', () => {
+		seen.push(s.remoteFs.files.has('a.md'));
+		return Promise.resolve({ result: 'noop' });
+	});
+	const s = setup({ engine, local: { 'a.md': 'a' } });
+	expect(await s.run()).toStrictEqual({ result: 'completed' });
+	expect(seen).toStrictEqual([true]);
+	expect(await s.run()).toStrictEqual({ result: 'noop' });
+	expect(seen).toHaveLength(2);
+});
+
+test('an engine that follows waits for a whole, finished sync', async () => {
+	const { engine, requests } = fakeEngine('after');
+	const s = setup({ engine, local: { 'a.md': 'a' } });
+	await s.run('manual', { preview: true });
+	await s.run('manual', { only: 'a.md' });
+	s.remoteFs.fs.list = () => Promise.reject(new Error('offline'));
+	s.remoteFs.fs.exists = () => Promise.resolve(true);
+	expect(await s.run()).toStrictEqual({ error: 'offline', result: 'failed' });
+	expect(requests).toHaveLength(0);
+});
+
+test('a failure of the engine that follows fails the sync, and a throw is reported', async () => {
+	const failed = { error: 'GitHub backup failed', result: 'failed' } as const;
+	const first = setup({ engine: fakeEngine('after', () => Promise.resolve(failed)).engine });
+	expect(await first.run()).toStrictEqual(failed);
+	const second = setup({
+		engine: fakeEngine('alone', () => Promise.reject(new Error('no token'))).engine,
+	});
+	expect(await second.run()).toStrictEqual({ error: 'no token', result: 'failed' });
+});
+
+test('an engine can ask the same questions as the backend', async () => {
+	const { engine } = fakeEngine('alone', async ({ confirmMassDeletion }) => ({
+		result: (await confirmMassDeletion({ local: 0, remote: 30, service: 'GitHub' }))
+			? 'completed'
+			: 'noop',
+	}));
+	const s = setup({ engine });
+	s.on('requestConfirmMassDelete', () => s.dispatch('massDeleteConfirmed', false));
+	expect(await s.run()).toStrictEqual({ result: 'noop' });
+	expect(s.named('requestConfirmMassDelete')).toStrictEqual([
+		{ local: 0, remote: 30, service: 'GitHub' },
+	]);
+});
+
+test('a first sync keeps both versions of a file that differs only in content', async () => {
+	const s = setup({ local: { 'a.md': 'mine', 'b.md': 'same' } });
+	s.remoteFs.put('a.md', 'your');
+	s.remoteFs.put('b.md', 'same');
+	const conflicts: Array<string> = [];
+	await s.run('manual', {
+		conflictResolver: ({ key }) => void conflicts.push(key),
+	});
+	expect(conflicts).toStrictEqual(['a.md']);
+	expect(s.records.has('b.md')).toBe(true);
 });

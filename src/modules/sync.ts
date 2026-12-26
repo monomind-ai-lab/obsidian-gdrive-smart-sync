@@ -3,14 +3,7 @@ import type { App, Command, EventRef } from 'obsidian';
 import { Notice } from 'obsidian';
 import type { Fs, ListReporter } from '@/fs';
 import type { Ref } from '@/shared/reactive';
-import type {
-	BaseTask,
-	ConflictResolver,
-	Decider,
-	TaskFactory,
-	TaskNames,
-	TaskOptionsMap,
-} from '@/sync';
+import type { BaseTask, ConflictResolver, Decider, TaskNames } from '@/sync';
 import type { KeptOnRemote } from '@/sync/keep-on-remote';
 import type { SkipState } from '@/sync/skip-list';
 import type {
@@ -33,19 +26,22 @@ import {
 	RemoveRecord,
 	convertMoves,
 	syncCancelledError,
-	taskMap,
 } from '@/sync';
 import { leaveOutCaseCollisions } from '@/sync/case-collisions';
 import { hideKeptOnRemote, keepOnRemote } from '@/sync/keep-on-remote';
 import { findMassChange, findMassDeletion, keepDeletedFiles } from '@/sync/mass-delete';
 import { narrowTo } from '@/sync/narrow';
 import { prepareReporter, sortTasks } from '@/sync/plan-helpers';
+import findSameSizeDifferences from '@/sync/same-size';
 import { countOutcome, withoutSkipped } from '@/sync/skip-list';
 import { prepareGlobMatch } from '@/utils/glob-match';
 import type { Dispatch, On } from './event-bus';
 import type { Snippet, Translate } from './i18n';
 import type { Infras } from './registrar';
+import type { MassDeleteCounts, SyncEngineEntry } from './sync-engine';
 import { registerPreviewSync } from './preview-sync';
+import { engineFollows } from './sync-engine';
+import { createTaskFactory, partition, toMap, toTaskInfo } from './sync-helpers';
 import { registerSyncThisFile } from './sync-this-file';
 
 export type SyncTerminateReason =
@@ -86,6 +82,7 @@ export default class Sync {
 			app: App;
 			registerEvent: (ref: EventRef) => void;
 			isIdle: Ref<boolean>;
+			getSyncEngine: () => SyncEngineEntry | undefined;
 		},
 	) {}
 
@@ -116,7 +113,7 @@ export default class Sync {
 		remoteWalkProgress: Progress;
 		syncTerminated: SyncTerminateReason;
 		requestConfirmDelete: Array<RemoveLocal>;
-		requestConfirmMassDelete: { local: number; remote: number };
+		requestConfirmMassDelete: MassDeleteCounts;
 		requestConfirmMassChange: { changes: number; percent: number };
 		requestConfirmTasks: Array<BaseTask>;
 		/** The plan of a preview, to show read-only; empty when everything is in sync. */
@@ -188,7 +185,7 @@ export default class Sync {
 	private readonly confirmTasks = (tasks: Array<BaseTask>) =>
 		this.ask('requestConfirmTasks', tasks, 'tasksConfirmed');
 
-	private readonly confirmMassDeletion = (counts: { local: number; remote: number }) =>
+	private readonly confirmMassDeletion = (counts: MassDeleteCounts) =>
 		this.ask('requestConfirmMassDelete', counts, 'massDeleteConfirmed');
 
 	private readonly confirmMassChange = (counts: { changes: number; percent: number }) =>
@@ -201,6 +198,43 @@ export default class Sync {
 		trigger: string,
 		options: SyncOptions = {},
 	): Promise<SyncTerminateReason> => {
+		const { ctx, confirmMassDeletion, confirmTasks } = this;
+		const isCancelled = ref(false);
+		const cleanup = ctx.on('syncCanceled', () => isCancelled(true));
+		let reason!: SyncTerminateReason;
+		try {
+			ctx.dispatch('syncStarted', { isCancelled, trigger });
+			if (isCancelled()) throw syncCancelledError;
+			const engine = ctx.getSyncEngine();
+			const runEngine = (entry: SyncEngineEntry) =>
+				entry.run({ confirmMassDeletion, confirmTasks, isCancelled, options });
+			if (engine?.role() === 'alone') reason = await runEngine(engine);
+			else {
+				reason = await this.syncRemoteFs(options, isCancelled);
+				if (engine && engineFollows(reason, options)) {
+					const followed = await runEngine(engine);
+					if (followed.result === 'failed' || followed.result === 'cancelled')
+						reason = followed;
+				}
+			}
+		} catch (error) {
+			// Stop at a question is the user's choice too, not a failure.
+			reason =
+				isCancelled() || error === syncCancelledError
+					? { result: 'cancelled' }
+					: { error: getMessage(error), result: 'failed' };
+		} finally {
+			cleanup();
+			ctx.dispatch('syncTerminated', reason);
+		}
+		return reason;
+	};
+
+	/** One sync between the vault and the storage backend. */
+	private readonly syncRemoteFs = async (
+		options: SyncOptions,
+		isCancelled: Ref<boolean>,
+	): Promise<SyncTerminateReason> => {
 		const {
 			settings,
 			ctx,
@@ -211,7 +245,7 @@ export default class Sync {
 			confirmTasks,
 			convertDeleteToUpload,
 		} = this;
-		const { on, dispatch, initializeSync, getConflictResolver, translate, getDecider } = ctx;
+		const { dispatch, initializeSync, getConflictResolver, translate, getDecider } = ctx;
 		const {
 			decider = getDecider(),
 			remoteLister = async ({ remoteFs, record, reporter }) => {
@@ -235,205 +269,189 @@ export default class Sync {
 		// A preview works on a copy of the kept-on-Drive marks, so it changes nothing.
 		const kept = preview ? { ...settings.keptOnRemote } : settings.keptOnRemote;
 
-		const isCancelled = ref(false);
 		let failedCount = 0;
 		let tasks: Array<BaseTask>;
-		let terminateReason!: SyncTerminateReason;
-		const cleanup = on('syncCanceled', () => isCancelled(true));
-		try {
-			dispatch('syncStarted', { isCancelled, trigger });
-			if (isCancelled()) throw syncCancelledError;
+		const infras = initializeSync();
+		const { record, localFs } = infras;
 
-			const infras = initializeSync();
-			const { record, localFs } = infras;
+		const match = prepareGlobMatch(inclusionRules, exclusionRules);
+		const { reporter: localReporter, pruner: localPruner } = prepareReporter(match);
+		const { reporter: remoteReporter, pruner: remotePruner } = prepareReporter(match);
+		dispatch('syncInitialized', { ...infras, match });
 
-			const match = prepareGlobMatch(inclusionRules, exclusionRules);
-			const { reporter: localReporter, pruner: localPruner } = prepareReporter(match);
-			const { reporter: remoteReporter, pruner: remotePruner } = prepareReporter(match);
-			dispatch('syncInitialized', { ...infras, match });
+		const [localList, remoteList] = await Promise.all([
+			localFs.list('/', localReporter),
+			remoteLister({
+				...infras,
+				reporter: (prog) => {
+					dispatch('remoteWalkProgress', prog);
+					return remoteReporter(prog);
+				},
+			}),
+		]);
+		if (isCancelled()) throw syncCancelledError;
+		const records = new Map(await record.entries());
+		const localStats = postProcess(localList, localPruner);
+		const remoteStats = postProcess(remoteList, remotePruner);
+		if (hideKeptOnRemote(kept, localStats, remoteStats) && !preview) void ctx.saveSettings();
+		if (options.only) narrowTo(options.only, { localStats, records, remoteStats });
+		for (const names of leaveOutCaseCollisions({ localStats, records, remoteStats }))
+			new Notice(translate('caseCollision', names.join(', ')), 15_000);
+		dispatch(
+			'logSync',
+			`Local ${localStats.size} item(s), remote ${remoteStats.size} item(s), record ${records.size} item(s).`,
+		);
 
-			const [localList, remoteList] = await Promise.all([
-				localFs.list('/', localReporter),
-				remoteLister({
-					...infras,
-					reporter: (prog) => {
-						dispatch('remoteWalkProgress', prog);
-						return remoteReporter(prog);
-					},
-				}),
-			]);
-			if (isCancelled()) throw syncCancelledError;
-			const records = new Map(await record.entries());
-			const localStats = postProcess(localList, localPruner);
-			const remoteStats = postProcess(remoteList, remotePruner);
-			if (hideKeptOnRemote(kept, localStats, remoteStats) && !preview)
+		const sameSizeDifferences = await findSameSizeDifferences({
+			isCancelled,
+			localFs,
+			localStats,
+			records,
+			remoteFs: infras.remoteFs,
+			remoteStats,
+		});
+		if (isCancelled()) throw syncCancelledError;
+		const taskFactory = createTaskFactory({
+			baseOptions: infras,
+			resolver: conflictResolver,
+			translate,
+		});
+		tasks = decider({
+			localStats,
+			logger: (log: string) => dispatch('logSync', log),
+			records,
+			remoteStats,
+			sameSizeDifferences,
+			taskFactory,
+		});
+		if (tasks.length === 0) {
+			if (preview) dispatch('requestPreview', []);
+			return { result: 'noop' };
+		}
+
+		if (settings.neverDeleteRemote) {
+			const before = Object.keys(kept).length;
+			tasks = keepOnRemote(tasks, kept, taskFactory);
+			const added = Object.keys(kept).length - before;
+			if (added && !preview) {
+				dispatch('logSync', `Kept ${added} file(s) on Drive instead of deleting them.`);
 				void ctx.saveSettings();
-			if (options.only) narrowTo(options.only, { localStats, records, remoteStats });
-			for (const names of leaveOutCaseCollisions({ localStats, records, remoteStats }))
-				new Notice(translate('caseCollision', names.join(', ')), 15_000);
+			}
+		}
+
+		if (detectMoves) {
+			const initialTasks = tasks.length;
+			tasks = convertMoves(tasks, translate, records);
+			const convertedTasks = initialTasks - tasks.length;
+			if (convertedTasks)
+				dispatch('logSync', `Discovered and converted ${convertedTasks} move task(s).`);
+		}
+
+		dispatch('logSync', `Planning finished with ${tasks.length} task(s).`);
+
+		const [nonDisplayableTasks, displayableTasks] = partition(
+			tasks,
+			(task) => task instanceof AddRecord || task instanceof RemoveRecord,
+		);
+		if (preview) {
+			// Stops before any question or task: the plan is all a preview shows.
+			dispatch('requestPreview', displayableTasks);
+			return { result: 'noop' };
+		}
+		const reviewed = needConfirmTasks && displayableTasks.length !== 0;
+		if (reviewed) {
+			const confirmResult = await confirmTasks(displayableTasks);
+			tasks = [...nonDisplayableTasks, ...confirmResult];
+		}
+
+		// A reviewed task list already showed every deletion.
+		let deletionsApproved = reviewed;
+		const massDeletion = findMassDeletion(
+			tasks,
+			Math.max(localStats.size, remoteStats.size, records.size),
+		);
+		if (!reviewed && massDeletion.exceeded) {
+			const { local, remote, threshold } = massDeletion;
 			dispatch(
 				'logSync',
-				`Local ${localStats.size} item(s), remote ${remoteStats.size} item(s), record ${records.size} item(s).`,
+				`${local.length} local and ${remote.length} remote deletion(s) exceed the limit of ${threshold}; asking.`,
 			);
-
-			if (isCancelled()) throw syncCancelledError;
-			const taskFactory = createTaskFactory({
-				baseOptions: infras,
-				resolver: conflictResolver,
-				translate,
+			deletionsApproved = await confirmMassDeletion({
+				local: local.length,
+				remote: remote.length,
 			});
-			tasks = decider({
-				localStats,
-				logger: (log: string) => dispatch('logSync', log),
-				records,
-				remoteStats,
-				taskFactory,
-			});
-			if (tasks.length === 0) {
-				if (preview) dispatch('requestPreview', []);
-				terminateReason = { result: 'noop' };
-				return terminateReason;
-			}
-
-			if (settings.neverDeleteRemote) {
-				const before = Object.keys(kept).length;
-				tasks = keepOnRemote(tasks, kept, taskFactory);
-				const added = Object.keys(kept).length - before;
-				if (added && !preview) {
-					dispatch('logSync', `Kept ${added} file(s) on Drive instead of deleting them.`);
-					void ctx.saveSettings();
-				}
-			}
-
-			if (detectMoves) {
-				const initialTasks = tasks.length;
-				tasks = convertMoves(tasks, translate, records);
-				const convertedTasks = initialTasks - tasks.length;
-				if (convertedTasks)
-					dispatch('logSync', `Discovered and converted ${convertedTasks} move task(s).`);
-			}
-
-			dispatch('logSync', `Planning finished with ${tasks.length} task(s).`);
-
-			const [nonDisplayableTasks, displayableTasks] = partition(
-				tasks,
-				(task) => task instanceof AddRecord || task instanceof RemoveRecord,
-			);
-			if (preview) {
-				// Stops before any question or task: the plan is all a preview shows.
-				dispatch('requestPreview', displayableTasks);
-				terminateReason = { result: 'noop' };
-				return terminateReason;
-			}
-			const reviewed = needConfirmTasks && displayableTasks.length !== 0;
-			if (reviewed) {
-				const confirmResult = await confirmTasks(displayableTasks);
-				tasks = [...nonDisplayableTasks, ...confirmResult];
-			}
-
-			// A reviewed task list already showed every deletion.
-			let deletionsApproved = reviewed;
-			const massDeletion = findMassDeletion(
-				tasks,
-				Math.max(localStats.size, remoteStats.size, records.size),
-			);
-			if (!reviewed && massDeletion.exceeded) {
-				const { local, remote, threshold } = massDeletion;
-				dispatch(
-					'logSync',
-					`${local.length} local and ${remote.length} remote deletion(s) exceed the limit of ${threshold}; asking.`,
-				);
-				deletionsApproved = await confirmMassDeletion({
-					local: local.length,
-					remote: remote.length,
-				});
-				if (!deletionsApproved) tasks = keepDeletedFiles(tasks, massDeletion, taskFactory);
-			}
-
-			// Many synced files changing at once usually means a bug or a wrong setting, not edits.
-			const massChange = findMassChange(
-				tasks,
-				new Set(records.keys()),
-				Math.max(localStats.size, remoteStats.size, records.size),
-			);
-			if (!reviewed && massChange.exceeded) {
-				const { changes, percent } = massChange;
-				dispatch(
-					'logSync',
-					`${changes} change(s) to synced files (${percent}%) exceed the limit; asking.`,
-				);
-				if (!(await confirmMassChange({ changes, percent }))) throw syncCancelledError;
-			}
-
-			const [removeLocalTasks, otherTasks] = partition(
-				tasks,
-				(task) => task instanceof RemoveLocal,
-			);
-			if (needConfirmDeletion && !deletionsApproved && removeLocalTasks.length !== 0) {
-				const { delete: deleted, reupload } = await confirmDeletion(removeLocalTasks);
-				tasks = [
-					...deleted,
-					...(await convertDeleteToUpload(reupload, localFs)),
-					...otherTasks,
-				];
-			}
-
-			sortTasks(tasks);
-
-			const skipState = settings.skipState;
-			const { run, skippedCount } = withoutSkipped(tasks, skipState.skipped);
-			if (skippedCount)
-				dispatch('logSync', `Skipping ${skippedCount} file(s) on the skip list.`);
-			tasks = run;
-			if (tasks.length === 0) {
-				terminateReason = { result: 'noop' };
-				return terminateReason;
-			}
-
-			if (isCancelled()) throw syncCancelledError;
-			dispatch('executionStarted', tasks);
-			await Promise.all(
-				tasks.map(async (task) => {
-					try {
-						await task.exec();
-						countOutcome(skipState, task.key, true);
-						dispatch('taskCompleted', toTaskInfo(task));
-					} catch (error) {
-						if (isCancelled()) return;
-						failedCount++;
-						const unusable = error instanceof UnusableNameError;
-						if (countOutcome(skipState, task.key, false, unusable)) {
-							dispatch('logSync', `Moved \`${task.key}\` to the skip list.`);
-							new Notice(translate('fileSkipped', task.key));
-						}
-						dispatch('taskFailed', {
-							...toTaskInfo(task),
-							error: getMessage(error),
-						});
-					}
-				}),
-			);
-			void ctx.saveSettings();
-
-			terminateReason = isCancelled()
-				? { result: 'cancelled' }
-				: failedCount
-					? {
-							error: `Execution of ${failedCount} sync task(s) failed.`,
-							result: 'failed',
-						}
-					: { result: 'completed' };
-		} catch (error) {
-			// Stop at a question is the user's choice too, not a failure.
-			terminateReason =
-				isCancelled() || error === syncCancelledError
-					? { result: 'cancelled' }
-					: ({ error: getMessage(error), result: 'failed' } as const);
-		} finally {
-			cleanup();
-			dispatch('syncTerminated', terminateReason);
+			if (!deletionsApproved) tasks = keepDeletedFiles(tasks, massDeletion, taskFactory);
 		}
-		return terminateReason;
+
+		// Many synced files changing at once usually means a bug or a wrong setting, not edits.
+		const massChange = findMassChange(
+			tasks,
+			new Set(records.keys()),
+			Math.max(localStats.size, remoteStats.size, records.size),
+		);
+		if (!reviewed && massChange.exceeded) {
+			const { changes, percent } = massChange;
+			dispatch(
+				'logSync',
+				`${changes} change(s) to synced files (${percent}%) exceed the limit; asking.`,
+			);
+			if (!(await confirmMassChange({ changes, percent }))) throw syncCancelledError;
+		}
+
+		const [removeLocalTasks, otherTasks] = partition(
+			tasks,
+			(task) => task instanceof RemoveLocal,
+		);
+		if (needConfirmDeletion && !deletionsApproved && removeLocalTasks.length !== 0) {
+			const { delete: deleted, reupload } = await confirmDeletion(removeLocalTasks);
+			tasks = [
+				...deleted,
+				...(await convertDeleteToUpload(reupload, localFs)),
+				...otherTasks,
+			];
+		}
+
+		sortTasks(tasks);
+
+		const skipState = settings.skipState;
+		const { run, skippedCount } = withoutSkipped(tasks, skipState.skipped);
+		if (skippedCount) dispatch('logSync', `Skipping ${skippedCount} file(s) on the skip list.`);
+		tasks = run;
+		if (tasks.length === 0) return { result: 'noop' };
+
+		if (isCancelled()) throw syncCancelledError;
+		dispatch('executionStarted', tasks);
+		await Promise.all(
+			tasks.map(async (task) => {
+				try {
+					await task.exec();
+					countOutcome(skipState, task.key, true);
+					dispatch('taskCompleted', toTaskInfo(task));
+				} catch (error) {
+					if (isCancelled()) return;
+					failedCount++;
+					const unusable = error instanceof UnusableNameError;
+					if (countOutcome(skipState, task.key, false, unusable)) {
+						dispatch('logSync', `Moved \`${task.key}\` to the skip list.`);
+						new Notice(translate('fileSkipped', task.key));
+					}
+					dispatch('taskFailed', {
+						...toTaskInfo(task),
+						error: getMessage(error),
+					});
+				}
+			}),
+		);
+		void ctx.saveSettings();
+
+		return isCancelled()
+			? { result: 'cancelled' }
+			: failedCount
+				? {
+						error: `Execution of ${failedCount} sync task(s) failed.`,
+						result: 'failed',
+					}
+				: { result: 'completed' };
 	};
 
 	private readonly convertDeleteToUpload = async (tasks: Array<RemoveLocal>, localFs: Fs) => {
@@ -457,44 +475,4 @@ export default class Sync {
 	};
 
 	root = { executeSync: this.executeSync };
-}
-
-function toMap(stats: Array<Stat>): StatsMap {
-	const res = new Map<string, Stat>();
-	for (const stat of stats) res.set(stat.key, stat);
-	return res;
-}
-
-function createTaskFactory({
-	baseOptions,
-	translate,
-	resolver,
-}: {
-	baseOptions: Infras;
-	translate: (name: TaskNames) => string;
-	resolver: ConflictResolver;
-}): TaskFactory {
-	return (<N extends TaskNames>(name: N, options: TaskOptionsMap[N]) => {
-		const task =
-			name === 'resolveConflict'
-				? new taskMap[name]({ ...options, ...baseOptions, resolver } as never)
-				: new taskMap[name]({ ...options, ...baseOptions } as never);
-		task.prettyName = translate(name);
-		return task;
-	}) as TaskFactory;
-}
-
-function partition<T, U extends T>(
-	items: ReadonlyArray<T>,
-	predicate: (item: T, index: number) => item is U,
-): [Array<U>, Array<Exclude<T, U>>] {
-	const truthy: Array<T> = [];
-	const falsy: Array<T> = [];
-	for (let i = 0; i < items.length; i++) (predicate(items[i], i) ? truthy : falsy).push(items[i]);
-	return [truthy as Array<U>, falsy as Array<Exclude<T, U>>];
-}
-
-function toTaskInfo({ key, name, prettyName, local, remote }: BaseTask): TaskInfo {
-	const isDir = local?.isDir ?? remote?.isDir ?? false;
-	return { isDir, key, name, prettyName };
 }

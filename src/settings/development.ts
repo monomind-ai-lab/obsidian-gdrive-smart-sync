@@ -43,6 +43,7 @@ export default function developmentSettings({
 	translate,
 	exportLogs,
 	deleteRecordStore,
+	clearSyncEngineRecords,
 	settings,
 	saveSettings,
 }: {
@@ -54,6 +55,7 @@ export default function developmentSettings({
 	stopScheduledSync: () => void;
 	translate: Translate<DevelopmentSettingTranslations>;
 	deleteRecordStore: (namespace?: string) => MaybePromise<void>;
+	clearSyncEngineRecords: () => Promise<void>;
 	exportLogs: () => Promise<void>;
 	settings: Settings;
 	saveSettings: () => Promise<void>;
@@ -83,6 +85,7 @@ export default function developmentSettings({
 												message: translate('clearRecordsConfirm'),
 												onConfirm: async () => {
 													await deleteRecordStore();
+													await clearSyncEngineRecords();
 													new Notice(translate('recordsCleared'));
 												},
 												title: translate('clearRecords'),

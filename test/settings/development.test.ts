@@ -54,6 +54,7 @@ function baseCtx(overrides: Record<string, unknown> = {}) {
 	const saved: Array<true> = [];
 	return {
 		app: { vault: { configDir: '.obsidian' } } as never,
+		clearSyncEngineRecords: () => Promise.resolve(),
 		deleteRecordStore: () => Promise.resolve(),
 		exportLogs: () => Promise.resolve(),
 		memoryDB: { getStore: () => ({ clear: () => {} }) },
@@ -111,7 +112,10 @@ function fakeButton() {
 
 test('clearing records opens a confirm modal, and confirming clears the store', async () => {
 	modals.length = 0;
-	const ctx = baseCtx();
+	const cleared: Array<true> = [];
+	const ctx = baseCtx({
+		clearSyncEngineRecords: () => Promise.resolve(cleared.push(true)),
+	});
 	const button = fakeButton();
 	developmentGroup(ctx)[1000]().render({
 		addButton: (cb: (b: typeof button) => void) => cb(button),
@@ -123,6 +127,7 @@ test('clearing records opens a confirm modal, and confirming clears the store', 
 
 	await modals[0]?.onConfirm();
 	expect(notices).toContain('recordsCleared');
+	expect(cleared).toHaveLength(1);
 });
 
 test('the retry button is disabled with nothing skipped, and clears the skip state', async () => {

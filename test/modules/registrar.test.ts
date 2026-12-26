@@ -320,3 +320,26 @@ test('the base request wraps requestUrl and converts a binary body', async () =>
 	// The Uint8Array body must have been converted to an ArrayBuffer for requestUrl.
 	expect((requests[0] as unknown as { body: unknown }).body).toBeInstanceOf(ArrayBuffer);
 });
+
+test('a sync engine that is switched on replaces or follows the backend', async () => {
+	const { root } = registrar();
+	const cleared: Array<string> = [];
+	let role: 'alone' | 'after' | 'off' = 'off';
+	expect(root.getSyncEngine()).toBeUndefined();
+	const engine = {
+		clearRecords: () => void cleared.push('git'),
+		destination: () => 'GitHub',
+		role: () => role,
+		run: () => Promise.resolve({ result: 'noop' } as const),
+	};
+	root.registerSyncEngine('git', engine);
+	expect(root.getSyncEngine()).toBeUndefined();
+	expect(root.usesRemoteFs()).toBe(true);
+	role = 'after';
+	expect(root.getSyncEngine()).toBe(engine);
+	expect(root.usesRemoteFs()).toBe(true);
+	role = 'alone';
+	expect(root.usesRemoteFs()).toBe(false);
+	await root.clearSyncEngineRecords();
+	expect(cleared).toStrictEqual(['git']);
+});
