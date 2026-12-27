@@ -139,6 +139,13 @@ export class FakeDrive {
 			.map((entry) => [this.path(entry), decode(entry.texts.at(-1) as Binary)]);
 	}
 
+	/** Paths of the folders that are not in the trash. */
+	folders(): Array<string> {
+		return [...this.files.values()]
+			.filter((entry) => !entry.texts.length && !this.isTrashed(entry))
+			.map((entry) => this.path(entry));
+	}
+
 	/** Leaves a file out of listings until `catchUp`. */
 	hide(name: string) {
 		for (const { id, name: own } of this.files.values())
@@ -147,9 +154,37 @@ export class FakeDrive {
 
 	/** What a person does in Drive itself. */
 	trash(name: string) {
-		const entry = [...this.files.values()].find((file) => file.name === name) as Entry;
+		const entry = [...this.files.values()].find(
+			(file) => file.name === name && !file.trashed,
+		) as Entry;
 		entry.trashed = true;
 		this.touch(entry, true);
+	}
+
+	/** Moves a file or folder to a place outside of the vault's folder. */
+	moveOut(name: string) {
+		const entry = [...this.files.values()].find((file) => file.name === name) as Entry;
+		entry.parents = [];
+		this.touch(entry, true);
+	}
+
+	/** Deletes a file or folder for good, with all that is in it. */
+	erase(name: string) {
+		const erase = (id: string) => {
+			for (const file of this.files.values()) if (file.parents.includes(id)) erase(file.id);
+			this.files.delete(id);
+			this.late.push(id);
+		};
+		for (const file of this.files.values()) if (file.name === name) erase(file.id);
+	}
+
+	/** A folder out of the trash brings back all in it, also what was deleted before it. */
+	private revive(folder: string) {
+		for (const entry of this.files.values())
+			if (entry.parents.includes(folder)) {
+				entry.trashed = false;
+				this.revive(entry.id);
+			}
 	}
 
 	texts() {
@@ -214,20 +249,29 @@ export class FakeDrive {
 		} else {
 			const change = JSON.parse(decode(body as Binary)) as {
 				labels?: { trashed: boolean };
-				properties?: Record<string, string>;
+				properties?: Array<{ key: string; value: string }> | Record<string, string>;
 				title?: string;
 				trashed?: boolean;
 			};
 			entry.name = change.title ?? entry.name;
+			const wasTrashed = entry.trashed;
 			entry.trashed = change.labels?.trashed ?? change.trashed ?? entry.trashed;
-			Object.assign(entry.properties, change.properties);
+			if (wasTrashed && !entry.trashed) this.revive(id);
+			Object.assign(
+				entry.properties,
+				Array.isArray(change.properties)
+					? Object.fromEntries(change.properties.map(({ key, value }) => [key, value]))
+					: change.properties,
+			);
 			entry.parents = searchParams.get('addParents')?.split(',') ?? entry.parents;
 		}
 		return this.touch(entry, isV2);
 	}
 
 	private query(query: string) {
-		const wanted = /name = '(?<name>.*)' and (?:mimeType (?<sign>!?=) )?/u.exec(query)?.groups;
+		const wanted = /name = '(?<name>[^']*)' and (?:mimeType (?<sign>!?=) )?/u.exec(
+			query,
+		)?.groups;
 		return answer({
 			files: [...this.files.values()]
 				.filter(

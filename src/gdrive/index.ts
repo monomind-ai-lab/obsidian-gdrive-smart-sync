@@ -29,6 +29,7 @@ import en from './i18n';
 import { QUOTA_CHECK_INTERVAL, fetchQuota, formatBytes, isNearlyFull } from './quota';
 import { secretIds } from './secret-scope';
 import gdriveSetting from './setting';
+import { forVault } from './stores';
 
 const QUOTA_CHECKED_KEY = 'gdrive-smart-sync-quota-checked';
 
@@ -51,6 +52,8 @@ export default class Gdrive {
 	private readonly cleanup: Array<() => void> = [];
 	private readonly tokenManager: TokenManager;
 	private readonly secretIds: SecretIds;
+	/** What survives a restart. Other vaults on this device do not see it. */
+	private readonly lastingDB: SnapshotDB;
 	/** The last storage quota Drive reported, for the Connection row. */
 	private quota?: Quota;
 
@@ -73,7 +76,9 @@ export default class Gdrive {
 		if (!this.moduleSettings.baseDirectory)
 			this.moduleSettings.baseDirectory = `${ctx.app.vault.getName()}/`;
 		ctx.registerTranslations(en);
-		this.secretIds = secretIds(secretScope(ctx.app));
+		const scope = secretScope(ctx.app);
+		this.secretIds = secretIds(scope);
+		this.lastingDB = forVault(ctx.indexedDB, scope);
 		this.tokenManager = new TokenManager(
 			ctx.app.secretStorage,
 			() => this.moduleSettings.clientId,
@@ -130,7 +135,6 @@ export default class Gdrive {
 			translate,
 			registerRemoteFs,
 			memoryDB,
-			indexedDB,
 			dispatch,
 			registerRemoteFsWrapper,
 			registerRemoteRequestMiddleware,
@@ -150,7 +154,7 @@ export default class Gdrive {
 						// Folders, until the files are known: a large vault takes a while.
 						onScan: (completed, total) =>
 							dispatch('remoteWalkProgress', { completed, total }),
-						persistentDB: indexedDB,
+						persistentDB: this.lastingDB,
 						rootKey: normalizeBaseDir(this.moduleSettings.baseDirectory),
 					}),
 				isConnected: () => Boolean(this.tokenManager.getRefreshToken()),
@@ -182,7 +186,7 @@ export default class Gdrive {
 			registerSetting({
 				apply: forgetVaultTagSetting({
 					app: this.ctx.app,
-					indexedDB,
+					indexedDB: this.lastingDB,
 					translate,
 					usesRemoteFs,
 				}),

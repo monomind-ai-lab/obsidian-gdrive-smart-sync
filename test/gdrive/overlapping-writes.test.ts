@@ -1,7 +1,7 @@
 // Two devices that sync the same note at the same moment. Whatever the order, no edit may be lost.
 
 import testKit from '$/support/test-kit';
-import { expect, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { driveDevice, FakeDrive } from './two-devices';
 
 const { deferred } = testKit;
@@ -269,7 +269,7 @@ const interruptAt = (
 };
 
 /** Both devices have a folder. A deletes it, while B edits one of its notes and adds others. */
-async function folderDeletion(options: DeviceOptions) {
+async function folderDeletion(options: DeviceOptions, isDeletedByA = true) {
 	const { a, b, drive, settle } = twoDevices(options);
 	a.vault.put('Plan/edited.md', 'old\n');
 	a.vault.put('Plan/other.md', 'other\n');
@@ -280,7 +280,7 @@ async function folderDeletion(options: DeviceOptions) {
 	b.vault.put('Plan/edited.md', 'edited by B\n');
 	b.vault.put('Plan/added.md', 'added by B\n');
 	b.vault.put('Plan/deep/added.md', 'added deeper by B\n');
-	a.vault.remove('Plan/');
+	if (isDeletedByA) a.vault.remove('Plan/');
 	const expectKept = async () => {
 		await settle();
 		const expected = {
@@ -432,6 +432,7 @@ for (const remoteScan of ['changes', 'full'] as const)
 				expect(drive.texts()).toStrictEqual(kept);
 				// When A is back, it gets them too.
 				a.restart();
+				drive.catchUp();
 				await a.sync();
 				await b.sync();
 				expect(a.texts()).toStrictEqual(kept);
@@ -476,19 +477,181 @@ test('a third device that already had the edit keeps it, though the other two ar
 	expect(drive.texts()).toStrictEqual(kept);
 });
 
+/** Lets the time pass in which a deletion elsewhere may not know of the last edits. */
+const later = () => setSystemTime(Date.now() + 11 * 60_000);
+afterEach(() => setSystemTime());
+
 test('a folder that a person deletes in Drive goes everywhere, also after a restored one', async () => {
 	for (const hasRestarted of [true, false]) {
 		const { a, b, drive, expectKept, settle } = await folderDeletion({});
 		beforeFolderGoes(a, () => b.sync());
 		await a.sync();
 		await expectKept();
+		later();
+		await settle();
 		drive.trash('Plan');
 		if (hasRestarted) for (const device of [a, b]) device.restart();
 		await settle();
 		expect(drive.list()).toStrictEqual([]);
 		expect(a.texts()).toStrictEqual({});
 		expect(b.texts()).toStrictEqual({});
+		setSystemTime();
 	}
+});
+
+/** Deletions that do not look whether something was edited: in Drive, or by earlier versions. */
+const blindDeletions: Record<string, (drive: FakeDrive) => void> = {
+	'by hand': (drive) => drive.trash('Plan'),
+	'file by file': (drive) => {
+		for (const name of ['other.md', 'old.md', 'deep', 'Plan']) drive.trash(name);
+	},
+	'for good': (drive) => drive.erase('Plan'),
+};
+
+for (const [how, act] of Object.entries(blindDeletions))
+	for (const remoteScan of ['changes', 'full'] as const)
+		test(`edits in a folder deleted ${how} are kept (${remoteScan})`, async () => {
+			const edits = {
+				'Plan/added.md': 'added by B\n',
+				'Plan/deep/added.md': 'added deeper by B\n',
+				'Plan/edited.md': 'edited by B\n',
+			};
+			for (const hasRestarted of [true, false])
+				for (const at of ['before', 'during', 'after', 'later']) {
+					const { a, b, drive, settle } = await folderDeletion({ remoteScan }, false);
+					// What was there before is not new to anybody.
+					later();
+					await a.sync();
+					if (at === 'before') act(drive);
+					if (at === 'during')
+						interruptAt(
+							b,
+							(kind) => kind === 'upload',
+							() => Promise.resolve(act(drive)),
+						);
+					await b.sync();
+					if (at === 'later') {
+						// Listed already, but by nobody else.
+						drive.catchUp();
+						await b.sync();
+					}
+					if (at === 'after' || at === 'later') act(drive);
+					drive.catchUp();
+					if (hasRestarted) b.restart();
+					// The other device may be closed.
+					expect((await b.sync()).result).not.toBe('failed');
+					expect(b.texts()).toMatchObject(edits);
+					drive.catchUp();
+					await b.sync();
+					expect(b.texts()).toStrictEqual(edits);
+					expect(drive.texts()).toStrictEqual(edits);
+					await settle();
+					expect(a.texts()).toStrictEqual(edits);
+					expect(b.texts()).toStrictEqual(edits);
+					expect(drive.list()).toHaveLength(3);
+					expect(drive.folders()).toStrictEqual(['Plan', 'Plan/deep']);
+					// Deleted again by who knows of them, they stay away.
+					a.vault.remove('Plan/');
+					await settle();
+					for (const device of [a, b]) device.restart();
+					await settle();
+					expect(drive.list()).toStrictEqual([]);
+					expect(b.texts()).toStrictEqual({});
+					setSystemTime();
+				}
+		});
+
+test('a note deleted by hand right after an edit is kept, but not one deleted by a device', async () => {
+	for (const isByHand of [true, false]) {
+		const { a, b, drive, settle } = twoDevices();
+		b.vault.put('Note.md', 'text\n');
+		await b.sync();
+		drive.catchUp();
+		await a.sync();
+		if (isByHand) drive.trash('Note.md');
+		else {
+			a.vault.remove('Note.md');
+			await a.sync();
+		}
+		b.restart();
+		await settle();
+		const expected: Record<string, string> = isByHand ? { 'Note.md': 'text\n' } : {};
+		expect(b.texts()).toStrictEqual(expected);
+		expect(a.texts()).toStrictEqual(expected);
+		expect(drive.texts()).toStrictEqual(expected);
+	}
+});
+
+test('an edit is kept when its folder is renamed here before the deletion', async () => {
+	const { a, b, drive, settle } = twoDevices();
+	b.vault.put('Plan/Note.md', 'text\n');
+	await b.sync();
+	b.vault.remove('Plan/');
+	b.vault.put('Trip/Note.md', 'text\n');
+	Object.assign(b.settings.renames, { 'Trip/Note.md': 'Plan/Note.md' });
+	drive.catchUp();
+	await b.sync();
+	expect(drive.texts()).toStrictEqual({ 'Trip/Note.md': 'text\n' });
+	drive.trash('Trip');
+	b.restart();
+	await settle();
+	expect(b.texts()).toStrictEqual({ 'Trip/Note.md': 'text\n' });
+	expect(a.texts()).toStrictEqual({ 'Trip/Note.md': 'text\n' });
+});
+
+test('an edit in a deleted folder is not replaced by a new note of that name', async () => {
+	const { a, b, drive } = await folderDeletion({});
+	await b.sync();
+	drive.catchUp();
+	drive.trash('Plan');
+	drive.catchUp();
+	await a.sync();
+	a.vault.put('Plan/edited.md', 'new by A\n');
+	await a.sync();
+	drive.catchUp();
+	await b.sync();
+	// Nothing in common: it waits for a choice.
+	expect(b.texts()['Plan/edited.md']).toBe('edited by B\n');
+	expect(drive.texts()['Plan/edited.md']).toBe('new by A\n');
+	expect(Object.keys(b.settings.waitingConflicts)).toStrictEqual(['Plan/edited.md']);
+});
+
+test('an earlier edit does not come back when another device had changed the note since', async () => {
+	const { a, b, drive } = await folderDeletion({}, false);
+	// A made the note, and has been closed since.
+	await b.sync();
+	drive.catchUp();
+	later();
+	await b.sync();
+	drive.trash('Plan');
+	drive.catchUp();
+	a.restart();
+	await a.sync();
+	expect(a.texts()).not.toHaveProperty(['Plan/edited.md']);
+	expect(Object.keys(a.settings.waitingConflicts)).toStrictEqual([]);
+});
+
+test('a preview keeps an edit in a deleted folder, and changes nothing', async () => {
+	const { b, drive } = await folderDeletion({});
+	await b.sync();
+	drive.catchUp();
+	drive.trash('Plan');
+	drive.catchUp();
+	await b.sync({ preview: true });
+	expect(drive.list()).toStrictEqual([]);
+	await b.sync();
+	expect(b.texts()['Plan/edited.md']).toBe('edited by B\n');
+	expect(drive.texts()['Plan/edited.md']).toBe('edited by B\n');
+});
+
+test('a folder moved out of the vault on Drive is gone here too', async () => {
+	const { b, drive } = await folderDeletion({});
+	await b.sync();
+	drive.catchUp();
+	drive.moveOut('Plan');
+	drive.catchUp();
+	await b.sync();
+	expect(b.texts()).toStrictEqual({});
 });
 
 test('a new note that a full scan does not list yet is not removed', async () => {

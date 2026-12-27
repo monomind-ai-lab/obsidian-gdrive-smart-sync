@@ -793,16 +793,22 @@ a message about the token until you enter a new one.
 - Other apps that write to the folder without such a check can still replace an
   edit. Drive's version history then has the earlier text.
 - Deleting a folder takes its files to the trash one by one, each only if it was
-  not edited elsewhere, and the folder last. A note that another device adds in
-  that same second may show up only later, so the folder is marked as deleted by
-  the plugin. A device that finds one of its files gone only because of such a
-  folder restores the folder, and keeps its own copy. This also works after a
-  restart, and when the device that deleted the folder never syncs again. If you
-  delete a folder in Drive itself, or with an earlier build, everything in it is
-  deleted on your devices too, and is in Drive's trash. With _Delete to trash_
-  off, files are deleted for good, and the empty folder still goes to the trash.
-- Drive empties its trash after 30 days. A note that was caught in a deleted
-  folder can't be restored on Drive if no device that has it syncs in that time.
+  not edited elsewhere, and the folder last. Everything the plugin deletes is
+  marked in a property of the file. A note that is in the trash only because
+  another device deleted its folder, without knowing of the note, is made again
+  from a vault that has it. This also works after a restart, and when the device
+  that deleted the folder never syncs again. Nothing is taken out of the trash,
+  as Drive then brings back everything else in that folder.
+- Deletions without that mark come from a person in Drive or from an earlier
+  build, and may not know of the latest edits. A note that this device edited in
+  the last 10 minutes, or in its last sync, is kept and sent again. All else in
+  such a deletion is deleted in the vault. So what a device uploaded in its last
+  sync comes back once if you delete it in Drive before that device syncs again.
+  Delete it again then.
+- A note that another device edited comes back when that device syncs. Until then
+  the edit is in that device's vault and in Drive's trash.
+- With _Delete to trash_ off, files are deleted for good, and the empty folder
+  still goes to the trash.
 - A new file has no earlier version to check. Two devices that create the same
   note at once make two files on Drive. The next sync of the device that made
   the later one merges the two texts, or asks. Two folders with the same name

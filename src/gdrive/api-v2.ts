@@ -20,6 +20,7 @@ export type DriveFileV2 = {
 	etag?: string;
 	labels?: { trashed?: boolean };
 	parents?: Array<{ id: string }>;
+	properties?: Array<{ key: string; value: string; visibility: string }>;
 };
 
 /** The same file, as version 3 describes it. */

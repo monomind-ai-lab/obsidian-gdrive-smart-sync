@@ -1,6 +1,6 @@
 import type { StoreAsync } from '@/shared/key-value-store';
 import type { DriveFile } from './api';
-import type { FileFolders } from './known-files';
+import type { FileFolders, Written } from './known-files';
 import type { TrashedFolder } from './safe-writes';
 import type { Json } from './tree';
 import { DRIVE_API, FILE_FIELDS, FOLDER_MIME, buildUrl } from './api';
@@ -20,7 +20,7 @@ export type Snapshot = {
 };
 
 type PersistentStores = {
-	gdriveKnown: FileFolders;
+	gdriveKnown: FileFolders | Written;
 	gdriveSnapshot: Snapshot;
 	gdriveTrashed: TrashedFolder;
 };

@@ -7,10 +7,11 @@ import { getStatus } from '@/shared/error';
 import { isFolder } from '@/shared/path';
 import type { DriveFile } from './api';
 import type { DriveFileV2 } from './api-v2';
+import type { Looked } from './known-files';
 import type OwnChanges from './own-changes';
 import { DRIVE_API, FILE_FIELDS, FOLDER_MIME, buildUrl, toFileStat } from './api';
 import { DRIVE_API_V2, DRIVE_UPLOAD_API_V2, FIELDS_V2, fromV2 } from './api-v2';
-import { DELETED_BY_SYNC } from './known-files';
+import { DELETED_BY_SYNC, isMarked } from './known-files';
 import { addContents } from './tree';
 
 /** What Drive is asked to say about a file that was just created or trashed. */
@@ -37,6 +38,14 @@ const describe = ({ md5Checksum = '', mimeType, name, parents }: DriveFile): See
 	parent: parents?.[0],
 });
 
+/** Takes a file to the trash and says that this plugin did; see `DELETED_BY_SYNC`. */
+const toTrash = ({ md5Checksum = '1' }: DriveFile): Partial<DriveFileV2> => ({
+	labels: { trashed: true },
+	properties: [{ key: DELETED_BY_SYNC, value: md5Checksum, visibility: 'PUBLIC' }],
+});
+/** Drive keeps what is in the trash this long. */
+const TRASH_KEPT_FOR = 30 * 24 * 60 * 60_000;
+
 /** Drive's listings have everything by then. */
 const LISTED_AFTER = 60_000;
 
@@ -61,7 +70,7 @@ export default class SafeWrites {
 			requestOrThrow: (url: string, params: RequestParam) => Promise<RequestResponse>;
 			seen: StoreSync<Seen>;
 			/** Tells the listings of later what was written. */
-			onWrote: (file: DriveFile) => Promise<void>;
+			onWrote: (key: string, file: DriveFile) => Promise<void>;
 			trashed: StoreAsync<TrashedFolder>;
 		},
 	) {
@@ -136,7 +145,7 @@ export default class SafeWrites {
 		await this.checkFolder(target.key, file);
 		this.saw(file);
 		this.ctx.own.wrote(file);
-		await this.ctx.onWrote(file);
+		await this.ctx.onWrote(target.key, file);
 		return file;
 	};
 
@@ -145,14 +154,12 @@ export default class SafeWrites {
 	 * Drive accepts that. A folder made since the last listing is known to nobody else. The file
 	 * will be sent again, so this one goes too, or it would come back next to the new one.
 	 */
-	private readonly checkFolder = async (
-		key: string,
-		{ id, parents = [], trashed }: DriveFile,
-	) => {
+	private readonly checkFolder = async (key: string, file: DriveFile) => {
+		const { id, parents = [], trashed } = file;
 		const [parent] = parents;
 		if (!trashed && (!parent || !this.seen.get(parent) || !(await this.isGone(parent)))) return;
 		try {
-			const stray = await this.patch(id, { labels: { trashed: true } });
+			const stray = await this.patch(id, toTrash(file));
 			this.ctx.own.removed(id, fromV2(stray));
 		} catch (error) {
 			if (getStatus(error) !== 404) throw error;
@@ -203,7 +210,7 @@ export default class SafeWrites {
 		await this.checkFolder(key, file);
 		if (file.id && file.md5Checksum) this.saw(file);
 		this.ctx.own.wrote(file);
-		await this.ctx.onWrote(file);
+		await this.ctx.onWrote(key, file);
 		return file;
 	};
 
@@ -232,8 +239,8 @@ export default class SafeWrites {
 	private readonly removeFile = async (id: string, key: string, useTrash: boolean) => {
 		const { own, requestOrThrow } = this.ctx;
 		try {
-			const trashed = await this.ifUnchanged({ id, key, withPlace: true }, ({ etag }) =>
-				this.patch(id, { labels: { trashed: true } }, { etag }),
+			const trashed = await this.ifUnchanged({ id, key, withPlace: true }, ({ etag, file }) =>
+				this.patch(id, toTrash(file), { etag }),
 			);
 			if (useTrash) return own.removed(id, fromV2(trashed));
 			await requestOrThrow(buildUrl(DRIVE_API, `/files/${id}`, {}), { method: 'DELETE' });
@@ -255,49 +262,47 @@ export default class SafeWrites {
 		return inside;
 	};
 
-	/** What is in a trashed folder, but was not in it when this device decided to delete it. */
+	/**
+	 * The files in a trashed folder that were not in it when this device decided to delete it, and
+	 * that nobody has dealt with, with their path in it.
+	 */
 	private readonly addedTo = async (id: string, known: ReadonlySet<string>) => {
-		const inside = new Map<string, DriveFile>();
+		const inside = new Map<string, Looked>();
 		const json = async (url: string) =>
 			(await this.ctx.requestOrThrow(url, { method: 'GET' })).json();
 		await addContents(json, inside, [id], { isTrashed: true });
-		return [...inside.values()].filter(
-			(file) => !file.explicitlyTrashed && !known.has(file.id),
-		);
+		const path = ({ name, parents }: Looked): string => {
+			const folder = inside.get(parents?.[0] ?? '');
+			return folder ? `${path(folder)}/${name}` : name;
+		};
+		return [...inside.values()]
+			.filter(
+				(file) =>
+					file.mimeType !== FOLDER_MIME &&
+					!file.explicitlyTrashed &&
+					!known.has(file.id) &&
+					!isMarked(file),
+			)
+			.map((file) => ({ file, path: path(file) }));
 	};
 
-	private readonly setFolderTrashed = async (id: string, isTrashed: boolean) => {
+	private readonly patchV3 = async (id: string, change: object) => {
 		const url = buildUrl(DRIVE_API, `/files/${id}`, { fields: WRITTEN_FIELDS });
-		// Nothing removes the mark but null.
-		// oxlint-disable-next-line unicorn/no-null : see above.
-		const properties = { [DELETED_BY_SYNC]: isTrashed ? '1' : null };
 		const response = await this.ctx.requestOrThrow(url, {
-			body: textToUint8Array(JSON.stringify({ properties, trashed: isTrashed })),
+			body: textToUint8Array(JSON.stringify(change)),
 			headers: { 'Content-Type': 'application/json; charset=UTF-8' },
 			method: 'PATCH',
 		});
 		return response.json<DriveFile>();
 	};
 
-	/** Takes a folder out of the trash again. */
-	readonly restoreFolder = async (id: string): Promise<DriveFile> => {
-		const folder = await this.setFolderTrashed(id, false);
-		this.ctx.own.wrote(folder);
-		await this.ctx.trashed.delete(id);
-		return folder;
-	};
-
-	/** Takes a folder out of the trash again, with the ones above it. */
-	private readonly restore = async (id: string, added: Array<DriveFile>) => {
-		const now = await this.get(id);
-		if (!now) return this.ctx.trashed.delete(id);
-		if (now.file.trashed) {
-			const [parent] = now.file.parents ?? [];
-			if (parent && (await this.ctx.trashed.get(parent))) await this.restore(parent, []);
-			await this.restoreFolder(id);
+	/** Says that a file in the trash was made again, or must not be. */
+	readonly mark = async ({ id, md5Checksum }: DriveFile) => {
+		try {
+			await this.patchV3(id, { properties: { [DELETED_BY_SYNC]: md5Checksum } });
+		} catch (error) {
+			if (getStatus(error) !== 404) throw error;
 		}
-		await this.ctx.trashed.delete(id);
-		for (const { explicitlyTrashed: _, ...file } of added) this.ctx.own.wrote(file);
 	};
 
 	/**
@@ -314,6 +319,10 @@ export default class SafeWrites {
 		);
 		for (const result of results) if (result.status === 'rejected') throw result.reason;
 		const folders = [...inside].filter(([, isDir]) => isDir).map(([folder]) => folder);
+		const keyOf = (folder: string): string => {
+			const { name, parent } = this.seen.get(folder) ?? { name: '' };
+			return folder === id || !parent ? key : `${keyOf(parent)}${name}/`;
+		};
 		/* oxlint-disable no-await-in-loop : a folder goes after the ones in it. */
 		for (const folder of folders.toReversed()) {
 			const now = await this.check(folder, key, true).catch((error: unknown) => {
@@ -321,35 +330,35 @@ export default class SafeWrites {
 				throw error;
 			});
 			if (!now) continue;
-			await trashed.set(folder, { at: Date.now(), key, known: [...known] });
-			own.removed(folder, await this.setFolderTrashed(folder, true));
-			const added = await this.addedTo(folder, known);
-			if (added.length) {
-				await this.restore(folder, added);
-				throw new RemoteChangedError(key);
-			}
+			await trashed.set(folder, {
+				at: Date.now(),
+				key: keyOf(folder),
+				known: [...known],
+			});
+			const change = { properties: { [DELETED_BY_SYNC]: '1' }, trashed: true };
+			own.removed(folder, await this.patchV3(folder, change));
+			// The next listing, which follows at once, makes it again.
+			if ((await this.addedTo(folder, known)).length) throw new RemoteChangedError(key);
 		}
 		/* oxlint-enable no-await-in-loop */
 	};
 
 	/**
-	 * Drive may list a note that was added to a folder only a while after the folder was deleted
-	 * here. So deleted folders are looked at again, and come back if there is one.
+	 * What was added to the folders this device deleted, without knowing. Drive may list a note
+	 * only a while after its folder was deleted, so they are looked at again.
 	 */
-	readonly recheckTrashed = async () => {
+	readonly leftBehind = async (): Promise<Array<{ file: DriveFile; key: string }>> => {
+		const found = new Map<string, { file: DriveFile; key: string }>();
 		for (const [id, { at, key, known }] of await this.ctx.trashed.entries()) {
-			// oxlint-disable-next-line no-await-in-loop : there are few, and one may restore another.
+			// oxlint-disable-next-line no-await-in-loop : there are few.
 			const added = await this.addedTo(id, new Set(known));
-			if (added.length) {
-				this.ctx.log(
-					`Something was added to \`${key}\` while it was deleted. Restoring it.`,
-				);
-				// oxlint-disable-next-line no-await-in-loop : see above.
-				await this.restore(id, added);
-			} else if (Date.now() - at > LISTED_AFTER)
+			for (const { file, path } of added) found.set(file.id, { file, key: `${key}${path}` });
+			const age = Date.now() - at;
+			if (age > (added.length ? TRASH_KEPT_FOR : LISTED_AFTER))
 				// oxlint-disable-next-line no-await-in-loop : see above.
 				await this.ctx.trashed.delete(id);
 		}
+		return [...found.values()];
 	};
 
 	/** Deletes a file or folder, unless it, or anything in it, was edited or added elsewhere. */

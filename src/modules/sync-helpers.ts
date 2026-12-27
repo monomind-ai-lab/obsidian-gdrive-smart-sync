@@ -168,7 +168,8 @@ export function settleMarks(
  * Two devices that create the same note at once leave two files on the remote, and every device
  * goes on with the older one. The device that made the other one still has its text. Without a
  * record both versions count as new, so they are merged or the user is asked. Of two equal files
- * one is simply dropped.
+ * one is simply dropped. The same goes for a file that was deleted by somebody who may not have
+ * known this device's last edit: the remote has none then, so the edit is sent again.
  */
 export async function claimTwins(
 	remoteStats: StatsMap,
@@ -193,8 +194,9 @@ export async function claimTwins(
 			else if (known && !known.isDir && known.remote === twin.uid) {
 				records.delete(key);
 				await discard(twin, () => record.delete(key));
-			}
+			} else if (stat.isGone) await discard(twin);
 		/* oxlint-enable no-await-in-loop */
+		if (stat.isGone) remoteStats.delete(key);
 	}
 }
 

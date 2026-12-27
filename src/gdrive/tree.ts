@@ -26,7 +26,7 @@ async function listChildren(
 	let pageToken: string | undefined;
 	do {
 		const query: Record<string, string> = {
-			fields: `nextPageToken,files(${FILE_FIELDS}${options.isTrashed ? ',explicitlyTrashed' : ''})`,
+			fields: `nextPageToken,files(${FILE_FIELDS}${options.isTrashed ? ',explicitlyTrashed,properties' : ''})`,
 			pageSize: String(PAGE_SIZE),
 			q: `${folders.length > 1 ? `(${parents})` : parents}${options.isTrashed ? '' : ' and trashed = false'}`,
 		};

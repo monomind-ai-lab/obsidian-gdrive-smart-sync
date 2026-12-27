@@ -14,6 +14,8 @@ export type FileStat = {
 	md5?: string;
 	/** Further files that the remote has under the same path. */
 	twins?: Array<Twin>;
+	/** There is no such file. It only carries what was there, as twins. */
+	isGone?: true;
 };
 /** A file with the same path as another, made when two devices create one at the same time. */
 export type Twin = {

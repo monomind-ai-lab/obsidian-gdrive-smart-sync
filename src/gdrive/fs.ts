@@ -6,8 +6,6 @@ import RemoteChangedError from '@/fs/remote-changed';
 import { textToUint8Array } from '@/shared/binary';
 import { getStatus } from '@/shared/error';
 import { basename, dirname, isFolder } from '@/shared/path';
-import createRangeReadStream from '@/shared/read-stream';
-import { chunkSize, concurrency } from '@/utils/pipe';
 import type { DriveFile, DriveFileList } from './api';
 import type { DriveFileV2 } from './api-v2';
 import type { RemoteScan, SnapshotDB } from './changes';
@@ -26,7 +24,9 @@ import {
 	toFileStat,
 } from './api';
 import { applyChanges, fullScanReason, getStartToken, snapshotStore } from './changes';
+import contents from './download';
 import KnownFiles from './known-files';
+import makeAgain from './make-again';
 import OwnChanges from './own-changes';
 import SafeWrites, { WRITTEN_FIELDS } from './safe-writes';
 import { lastingStores } from './stores';
@@ -101,7 +101,7 @@ export default class GdriveFs implements RootFs {
 		const lasting = lastingStores(memoryDB, persistentDB);
 		this.writes = new SafeWrites({
 			log: this.log,
-			onWrote: (file) => this.known.wrote(file),
+			onWrote: (key, file) => this.known.wrote(key, file),
 			own: this.ownChanges,
 			requestOrThrow: (url, params) => this.requestOrThrow(url, params),
 			seen: memoryDB.getStore('gdriveSeen'),
@@ -110,8 +110,8 @@ export default class GdriveFs implements RootFs {
 		this.known = new KnownFiles({
 			json: this.getJson,
 			log: this.log,
+			mark: this.writes.mark,
 			own: this.ownChanges,
-			restore: this.writes.restoreFolder,
 			store: lasting.known,
 		});
 		if (memoryDB.getMeta('gdriveIdsMarker') !== this.getUid()) {
@@ -185,7 +185,10 @@ export default class GdriveFs implements RootFs {
 				{ method: 'GET' },
 			);
 			const id = response.json<DriveFileList>().files?.[0]?.id;
-			if (!id) return undefined;
+			if (!id) {
+				this.dropCache(childKey);
+				return undefined;
+			}
 			this.ids.set(childKey, id);
 			parentId = id;
 			prefix = childKey;
@@ -268,32 +271,21 @@ export default class GdriveFs implements RootFs {
 		};
 	}
 
-	async read(key: string): Promise<Binary> {
+	private readonly open = (id: string) =>
+		contents((url, params) => this.requestOrThrow(url, params), id);
+
+	private openKey(key: string) {
 		const id = this.resolveId(key);
 		if (id === undefined) throw notFoundError(key);
-		const response = await this.requestOrThrow(
-			buildUrl(DRIVE_API, `/files/${id}`, { alt: 'media' }),
-			{ method: 'GET' },
-		);
-		return response.bytes();
+		return this.open(id);
+	}
+
+	async read(key: string): Promise<Binary> {
+		return this.openKey(key).read();
 	}
 
 	readStream(key: string, { size }: FileStat) {
-		const id = this.resolveId(key);
-		if (id === undefined) throw notFoundError(key);
-		const url = buildUrl(DRIVE_API, `/files/${id}`, { alt: 'media' });
-		return createRangeReadStream({
-			chunkSize,
-			concurrency,
-			requestRange: async (start, endInclusive) => {
-				const response = await this.requestOrThrow(url, {
-					headers: { Range: `bytes=${start}-${endInclusive}` },
-					method: 'GET',
-				});
-				return response.bytes();
-			},
-			size,
-		});
+		return this.openKey(key).stream(size);
 	}
 
 	write(key: string, value: Binary, stat: FileStat): Promise<string> {
@@ -332,6 +324,7 @@ export default class GdriveFs implements RootFs {
 			await this.writes.move({ id: each, key: oldKey }, target);
 		// It, or what is in it, may be written to under its new name next.
 		this.dropCache(oldKey, newKey);
+		await this.known.moved(oldKey, newKey);
 	}
 
 	/** Drive folders always need an existing parent id, so missing parents are created regardless of `recursive`. */
@@ -447,8 +440,19 @@ export default class GdriveFs implements RootFs {
 				? await this.resolveRoot(key)
 				: (this.resolveId(key) ?? (await this.resolveIdFresh(key)));
 		if (startId === undefined) throw notFoundError(key);
-		await this.writes.recheckTrashed();
-		const all = await this.known.complete(await this.listEverything(startId), startId);
+		const prefix = key === '/' ? '' : key;
+		for (const left of await this.writes.leftBehind())
+			// oxlint-disable-next-line no-await-in-loop : hardly ever any.
+			await makeAgain(this, left, {
+				known: this.known,
+				log: this.log,
+				mark: this.writes.mark,
+				open: this.open,
+			});
+		const all = await this.known.complete(await this.listEverything(startId), {
+			key: prefix,
+			rootId: startId,
+		});
 
 		this.ids.clear();
 		this.twins.clear();
@@ -467,11 +471,11 @@ export default class GdriveFs implements RootFs {
 		const results: Array<Stat> = [];
 		const total = all.length;
 		let completed = 0;
-		const walk = async (folderIds: Array<string>, prefix: string): Promise<void> => {
+		const walk = async (folderIds: Array<string>, path: string): Promise<void> => {
 			const children = folderIds.flatMap((id) => childrenByParent.get(id) ?? []);
 			for (const [entry, ...others] of groupByName(children)) {
 				const folder = entry.mimeType === FOLDER_MIME;
-				const childKey = `${prefix}${entry.name}${folder ? '/' : ''}`;
+				const childKey = `${path}${entry.name}${folder ? '/' : ''}`;
 				completed++;
 				const verdict = await reporter({ completed, current: childKey, total });
 				if (verdict === 'exclude') continue;
@@ -490,7 +494,7 @@ export default class GdriveFs implements RootFs {
 					});
 			}
 		};
-		await walk([startId], key === '/' ? '' : key);
-		return results;
+		await walk([startId], prefix);
+		return this.known.addLost(results);
 	}
 }

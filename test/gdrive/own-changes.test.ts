@@ -141,7 +141,7 @@ test('a change made elsewhere after an upload still comes in', async () => {
 	drive.change(drive.idOf('a.md'), { md5Checksum: 'from-the-phone' });
 	drive.catchUp();
 	expect(await drive.seen()).toStrictEqual({ 'a.md': 'from-the-phone' });
-	drive.change(drive.idOf('a.md'), { trashed: true });
+	drive.change(drive.idOf('a.md'), { explicitlyTrashed: true, trashed: true });
 	drive.catchUp();
 	expect(await drive.seen()).toStrictEqual({});
 });

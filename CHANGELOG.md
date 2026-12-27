@@ -28,8 +28,10 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
 - Two devices that sync the same note at the same moment no longer overwrite each other. Drive
   refuses the later change, and the edits are merged or wait for your choice.
 - The same note or folder created on two devices at once no longer hides or removes either text.
-- A note added or edited in a folder that another device deletes at that moment is kept, and the
-  folder comes back, also when Drive lists the note late and the other device is closed.
+- A note added or edited in a folder that another device deletes at that moment is kept, also when
+  Drive lists the note late and the other device is closed. The same goes for a folder that is
+  deleted in Drive itself right after the edit.
+- Two vaults on one computer no longer share what the plugin remembers about Drive.
 - A folder deleted on one device keeps, or gets back, the notes that another device edits or adds
   in it at the same moment.
 - Nothing syncs by itself before a Google account is connected.

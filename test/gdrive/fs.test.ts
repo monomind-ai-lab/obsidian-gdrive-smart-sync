@@ -198,7 +198,9 @@ test('deleting moves to the trash by default, or deletes for good', async () => 
 		expect(call?.method).toBe(useTrash ? 'PATCH' : 'DELETE');
 		if (useTrash) expect(call?.headers?.['If-Match']).toBe('etag-0');
 		const trash = harness.calls.find(({ method }) => method === 'PATCH');
-		expect(new TextDecoder().decode(trash?.body as Binary)).toBe('{"labels":{"trashed":true}}');
+		expect(new TextDecoder().decode(trash?.body as Binary)).toBe(
+			'{"labels":{"trashed":true},"properties":[{"key":"smartSyncDeleted","value":"file-1-uid","visibility":"PUBLIC"}]}',
+		);
 		// The id is forgotten, so a second delete sends nothing.
 		await fs.delete('a.md');
 		expect(harness.calls.at(-1)).toBe(call);
