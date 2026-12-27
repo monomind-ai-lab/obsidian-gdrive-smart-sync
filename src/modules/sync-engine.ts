@@ -101,5 +101,6 @@ export async function followWithEngine({
 	if (isManual && !options.push) return result;
 	follow();
 	const followed = await runEngine(rest);
-	return followed.result === 'failed' || followed.result === 'cancelled' ? followed : result;
+	// A push may have had something to do when the rest had not.
+	return followed.result === 'noop' ? result : followed;
 }

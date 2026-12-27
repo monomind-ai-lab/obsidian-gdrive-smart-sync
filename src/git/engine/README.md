@@ -21,6 +21,8 @@ What changed from upstream:
   commit holds what all devices had, so it is the common version for every one of them.
 - Added to `SyncHost`: `accepts` and `acceptsSignature`, so this plugin's own file rules decide
   what syncs, and counts in `progress`.
+- `receiveOnly` makes a pull change only the vault; merged files go with the next push. A push reports
+  how many files changed only in the repository (`incoming`).
 - Conflicts can be put off (`later`): the file stays as it is on both sides until the user chooses.
   `conflictWaits` lets the host say so before anything is downloaded.
 - `splitFrontmatter` and `mergeFrontmatter` are exported, for this plugin's own merge.

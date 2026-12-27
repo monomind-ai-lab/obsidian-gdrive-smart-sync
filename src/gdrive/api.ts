@@ -5,7 +5,7 @@ export const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 export const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 export const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
-export const FILE_FIELDS = 'id,name,mimeType,md5Checksum,modifiedTime,size,parents';
+export const FILE_FIELDS = 'id,name,mimeType,md5Checksum,modifiedTime,size,parents,version';
 
 export type DriveFile = {
 	id: string;
@@ -15,6 +15,8 @@ export type DriveFile = {
 	modifiedTime?: string;
 	size?: string;
 	parents?: Array<string>;
+	/** Goes up with every change to the file, whoever made it. */
+	version?: string;
 };
 
 export type DriveFileList = {

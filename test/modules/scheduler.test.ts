@@ -55,7 +55,11 @@ const flush = () =>
 		real.setTimeout(resolve, 0);
 	});
 
-function scheduler(settings: Record<string, unknown> = {}, waitsForUser = () => false) {
+function scheduler(
+	settings: Record<string, unknown> = {},
+	waitsForUser = () => false,
+	isConnected = () => true,
+) {
 	const logs: Array<string> = [];
 	const runs: Array<{ trigger: string; options?: unknown }> = [];
 	const isIdle = ref(true);
@@ -79,6 +83,7 @@ function scheduler(settings: Record<string, unknown> = {}, waitsForUser = () => 
 			isIdle(true);
 			return Promise.resolve({ result: 'completed' });
 		},
+		isConnected,
 		isIdle,
 		reduceTriggers: (triggers: Array<string>) => ({ trigger: triggers.join('+') }),
 		registerEvent: () => {},
@@ -363,6 +368,22 @@ test('an interval that passed while Obsidian was closed or asleep is caught up',
 	await flush();
 	expect(runs).toHaveLength(2);
 	instance.dispose();
+});
+
+test('nothing starts by itself before an account is connected', async () => {
+	let isConnected = false;
+	const { instance, runs } = scheduler(
+		{ syncTiming: 'interval' },
+		() => false,
+		() => isConnected,
+	);
+	expect(await instance.root.requestSync('interval')).toStrictEqual({ result: 'cancelled' });
+	expect(runs).toHaveLength(0);
+	// Pressing Sync still says what is missing.
+	await instance.root.requestSync('manual');
+	isConnected = true;
+	await instance.root.requestSync('interval');
+	expect(runs.map(({ trigger }) => trigger)).toStrictEqual(['manual', 'interval']);
 });
 
 test('an automatic sync waits until typing stops, a manual one does not', async () => {

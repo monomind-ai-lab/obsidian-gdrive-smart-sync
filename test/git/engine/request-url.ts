@@ -12,7 +12,7 @@ interface Request {
 	contentType?: string;
 }
 
-async function requestUrl(req: Request) {
+export async function requestUrl(req: Request) {
 	const headers: Record<string, string> = { ...req.headers };
 	if (req.contentType) headers["Content-Type"] = req.contentType;
 	const res = await fetch(req.url, { method: req.method ?? "GET", headers, body: req.body });

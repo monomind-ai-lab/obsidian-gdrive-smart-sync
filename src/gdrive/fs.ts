@@ -9,6 +9,7 @@ import createRangeReadStream from '@/shared/read-stream';
 import { chunkSize, concurrency } from '@/utils/pipe';
 import type { DriveFile, DriveFileList } from './api';
 import type { RemoteScan, SnapshotDB } from './changes';
+import type { OwnChange } from './own-changes';
 import type { ScanProgress } from './tree';
 import type { RequestOrThrow } from './vault-tag';
 import {
@@ -22,6 +23,7 @@ import {
 	toFileStat,
 } from './api';
 import { applyChanges, fullScanReason, getStartToken, snapshotStore } from './changes';
+import OwnChanges from './own-changes';
 import { addContents } from './tree';
 import { guessMimeType, resumableUpload, singleUpload } from './upload';
 import { findFolderByTag, getLocalVaultId, reconcileTag, tagCreatedFolder } from './vault-tag';
@@ -32,9 +34,11 @@ export type GdriveFsOptions = {
 	remoteScan?: RemoteScan;
 };
 
-export type GdriveDB = DatabaseSync<{ gdriveIds: string }, { gdriveIdsMarker?: string }>;
+export type GdriveDB = DatabaseSync<
+	{ gdriveIds: string; gdriveOwnChanges: OwnChange },
+	{ gdriveIdsMarker?: string }
+>;
 
-const WRITE_FIELDS = 'id,md5Checksum';
 const ROOT_ID = 'root';
 
 function notFoundError(key: string): Error {
@@ -54,6 +58,7 @@ function notFoundError(key: string): Error {
 export default class GdriveFs implements RootFs {
 	/** Path key (`'/'`, `folder/`, `folder/note.md`) to Drive file id. */
 	private readonly ids: StoreSync<string>;
+	private readonly ownChanges: OwnChanges;
 	private readonly snapshots: ReturnType<typeof snapshotStore>;
 	private readonly log: (line: string) => void;
 	private readonly onScan?: ScanProgress;
@@ -83,8 +88,11 @@ export default class GdriveFs implements RootFs {
 		this.rootKey = rootKey;
 		this.log = log ?? (() => {});
 		this.ids = memoryDB.getStore('gdriveIds');
+		const ownChanges = memoryDB.getStore('gdriveOwnChanges');
+		this.ownChanges = new OwnChanges(ownChanges);
 		if (memoryDB.getMeta('gdriveIdsMarker') !== this.getUid()) {
 			this.ids.clear();
+			ownChanges.clear();
 			memoryDB.setMeta('gdriveIdsMarker', this.getUid());
 		}
 	}
@@ -187,7 +195,7 @@ export default class GdriveFs implements RootFs {
 				metadata: { modifiedTime },
 				method: 'PATCH',
 				url: buildUrl(DRIVE_UPLOAD_API, `/files/${existing}`, {
-					fields: WRITE_FIELDS,
+					fields: FILE_FIELDS,
 					uploadType,
 				}),
 			};
@@ -200,7 +208,7 @@ export default class GdriveFs implements RootFs {
 				parents: [parentId],
 			},
 			method: 'POST',
-			url: buildUrl(DRIVE_UPLOAD_API, '/files', { fields: WRITE_FIELDS, uploadType }),
+			url: buildUrl(DRIVE_UPLOAD_API, '/files', { fields: FILE_FIELDS, uploadType }),
 		};
 	}
 
@@ -242,6 +250,7 @@ export default class GdriveFs implements RootFs {
 			value,
 		);
 		if (file.id) this.ids.set(key, file.id);
+		this.ownChanges.wrote(file);
 		return file.md5Checksum ?? `${stat.mtime}~${stat.size}`;
 	}
 
@@ -255,6 +264,7 @@ export default class GdriveFs implements RootFs {
 			value,
 		);
 		if (file.id) this.ids.set(key, file.id);
+		this.ownChanges.wrote(file);
 		return file.md5Checksum ?? `${stat.mtime}~${stat.size}`;
 	}
 
@@ -263,8 +273,8 @@ export default class GdriveFs implements RootFs {
 		if (id === undefined) return;
 		const trashed = this.options.useTrash;
 		try {
-			await this.requestOrThrow(
-				buildUrl(DRIVE_API, `/files/${id}`, trashed ? { fields: 'id' } : {}),
+			const response = await this.requestOrThrow(
+				buildUrl(DRIVE_API, `/files/${id}`, trashed ? { fields: 'id,version' } : {}),
 				trashed
 					? {
 							body: textToUint8Array(JSON.stringify({ trashed: true })),
@@ -273,8 +283,10 @@ export default class GdriveFs implements RootFs {
 						}
 					: { method: 'DELETE' },
 			);
+			this.ownChanges.removed(id, trashed ? response.json<DriveFile>() : undefined);
 		} catch (error) {
 			if (getStatus(error) !== 404) throw error;
+			this.ownChanges.removed(id);
 		}
 		this.dropCache(key);
 	}
@@ -285,16 +297,17 @@ export default class GdriveFs implements RootFs {
 		const oldParentId = this.resolveId(dirname(oldKey));
 		const newParentId = this.resolveId(dirname(newKey));
 		if (!newParentId) throw new Error(`Parent not created when moving to "${newKey}"!`);
-		const query: Record<string, string> = { fields: 'id' };
+		const query: Record<string, string> = { fields: FILE_FIELDS };
 		if (oldParentId !== newParentId) {
 			query.addParents = newParentId;
 			if (oldParentId !== undefined) query.removeParents = oldParentId;
 		}
-		await this.requestOrThrow(buildUrl(DRIVE_API, `/files/${id}`, query), {
+		const response = await this.requestOrThrow(buildUrl(DRIVE_API, `/files/${id}`, query), {
 			body: textToUint8Array(JSON.stringify({ name: basename(newKey) })),
 			headers: { 'Content-Type': 'application/json; charset=UTF-8' },
 			method: 'PATCH',
 		});
+		this.ownChanges.wrote(response.json<DriveFile>());
 		this.dropCache(oldKey);
 	}
 
@@ -308,7 +321,7 @@ export default class GdriveFs implements RootFs {
 		}
 		if (!parentId) throw new Error(`Parent is not created when creating "${key}"!`);
 		const response = await this.requestOrThrow(
-			buildUrl(DRIVE_API, '/files', { fields: 'id' }),
+			buildUrl(DRIVE_API, '/files', { fields: FILE_FIELDS }),
 			{
 				body: textToUint8Array(
 					JSON.stringify({
@@ -324,6 +337,7 @@ export default class GdriveFs implements RootFs {
 		const created = response.json<DriveFile>();
 		if (!created.id) throw new Error('Google Drive did not return an id for a created folder!');
 		this.ids.set(key, created.id);
+		this.ownChanges.wrote(created);
 		if (key === this.rootKey && this.persistentDB) {
 			const localId = await getLocalVaultId(this.persistentDB);
 			await this.persistentDB.setMeta(
@@ -366,15 +380,20 @@ export default class GdriveFs implements RootFs {
 	private async listEverything(rootId: string): Promise<Array<DriveFile>> {
 		if (this.options.remoteScan !== 'changes') {
 			this.log('Drive scan: full scan (setting).');
-			return this.listTree(rootId);
+			return this.ownChanges.correct(await this.listTree(rootId));
 		}
 		const { userId } = this.options;
 		const snapshot = await this.snapshots.load();
 		let reason = fullScanReason(snapshot, { rootId, userId });
 		if (snapshot && !reason)
 			try {
-				const { snapshot: next, changed } = await applyChanges(this.getJson, snapshot);
+				const { snapshot: next, changed } = await applyChanges(
+					this.getJson,
+					{ ...snapshot, files: this.ownChanges.addTo(snapshot.files) },
+					this.ownChanges.isGone,
+				);
 				await this.snapshots.save(next);
+				this.ownChanges.saved();
 				this.log(`Drive scan: changes only (${changed} change(s)).`);
 				return next.files;
 			} catch {
@@ -383,8 +402,9 @@ export default class GdriveFs implements RootFs {
 			}
 		this.log(`Drive scan: full scan (${reason}).`);
 		const token = await getStartToken(this.getJson);
-		const files = await this.listTree(rootId);
+		const files = this.ownChanges.correct(await this.listTree(rootId));
 		await this.snapshots.save({ files, rootId, scannedAt: Date.now(), token, userId });
+		this.ownChanges.saved();
 		return files;
 	}
 

@@ -154,4 +154,6 @@ export interface SyncOptions {
 	only?: Set<string>;
 	/** First sync only (no baseline): which side wins when a file differs. Default: keep both. */
 	firstSyncPrefer?: "local" | "remote";
+	/** Changes only the vault. What it should send (merged files, say) is left for the next push. */
+	receiveOnly?: boolean;
 }

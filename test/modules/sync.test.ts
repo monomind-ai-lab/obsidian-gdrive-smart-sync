@@ -821,6 +821,13 @@ test('a manual engine only runs for a push or a pull, and a pull does not push',
 	expect(requests.map(({ options }) => options).slice(1)).toStrictEqual([{ pull: true }]);
 });
 
+test('a push that sends something is a completed sync, though Drive had nothing to do', async () => {
+	const s = setup({
+		engine: fakeEngine('after', () => Promise.resolve({ result: 'completed' })).engine,
+	});
+	expect(await s.run('push', { push: true })).toStrictEqual({ result: 'completed' });
+});
+
 test('a failure of the engine that follows fails the sync, and a throw is reported', async () => {
 	const failed = { error: 'GitHub backup failed', result: 'failed' } as const;
 	const first = setup({ engine: fakeEngine('after', () => Promise.resolve(failed)).engine });

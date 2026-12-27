@@ -167,7 +167,7 @@ const en: GdriveTranslations = {
 		'Under Base directory, pick or create the folder for this vault, then start the first sync. On your other devices, use Set up from another device instead of these steps.',
 	stepPersonal: 'Create the client',
 	stepPersonalDescription:
-		'On the page that opens, keep Create a new project, choose Desktop app as the application type, accept the terms and press Continue. Then press Download JSON: Google shows the secret only this once.',
+		'On the page that opens, keep Create a new project and choose Desktop app as the application type. Leave Use this client for an AI-powered agent off, tick I agree to the Google API Services: User Data Policy and press Continue. Then press Download JSON: Google shows the secret only this once.',
 	stepSignInDescription:
 		'Choose the same account and allow access. The browser then ends on a page that does not load. That is expected: copy its whole address, paste it under Refresh token and press Connect.',
 	tapToConnect: 'Tap to connect',

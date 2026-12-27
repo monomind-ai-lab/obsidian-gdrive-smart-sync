@@ -19,6 +19,9 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
   An interval that passed while Obsidian was closed is caught up when you return.
 - Automatic syncs wait until you stop typing, and a note you edit while a sync runs
   is no longer replaced or deleted by it.
+- Syncs that follow each other within seconds no longer take this device's own uploads
+  for changes made elsewhere.
+- Nothing syncs by itself before a Google account is connected.
 - The settings explain every step in Google Cloud, with Google's shorter Personal
   mode first, and what to do when something goes wrong.
 - A public repository is refused unless you allow it.

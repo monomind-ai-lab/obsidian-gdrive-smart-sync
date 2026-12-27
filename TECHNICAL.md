@@ -40,8 +40,9 @@ Google has two ways. **Personal mode** is the short one, for one Google account:
 1. Sign in to Google Cloud with the account from step 1. Only the account that
    creates the client can use it.
 2. Open [Personal mode](https://console.cloud.google.com/auth/overview/personal).
-   Keep **Create a new project**, choose **Desktop app**, accept the terms and
-   press **Continue**. Press **Download JSON**: Google shows the client secret only
+   Keep **Create a new project** and choose **Desktop app**. Leave **Use this
+   client for an AI-powered agent** off, tick **I agree to the Google API
+   Services: User Data Policy** and press **Continue**. Press **Download JSON**: Google shows the client secret only
    this once.
 3. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com),
    check that the new project is selected at the top, and press **Enable**.
@@ -576,7 +577,7 @@ repository**.
 **Push** saves everything that changed in the vault as one commit. With Google
 Drive on, Drive syncs first, so the commit has what your other devices changed
 too. What changed in the repository and was not pulled yet stays as it is there;
-the notice says how many files that are.
+the notice says how many changes can be pulled.
 
 **Pull** works like this:
 
@@ -588,7 +589,8 @@ the notice says how many files that are.
    they clash, you [choose](#choosing-between-versions). Deleted files go to the trash you chose in
    Obsidian.
 4. With Google Drive on, Drive syncs again, so your other devices get it. The
-   result goes to the repository with your next push.
+   result, merged notes included, goes to the repository with your next push: a
+   pull never makes a commit.
 
 With GitHub alone, **Start sync** does both at once.
 

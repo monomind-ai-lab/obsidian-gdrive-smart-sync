@@ -153,6 +153,7 @@ export default class Gdrive {
 						persistentDB: indexedDB,
 						rootKey: normalizeBaseDir(this.moduleSettings.baseDirectory),
 					}),
+				isConnected: () => Boolean(this.tokenManager.getRefreshToken()),
 				prettyName: () => translate('gdrive'),
 			}),
 			registerRemoteFsWrapper({

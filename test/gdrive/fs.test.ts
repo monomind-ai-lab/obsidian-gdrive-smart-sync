@@ -1,6 +1,7 @@
 import testKit from '$/support/test-kit';
 import { beforeEach, expect, test } from 'bun:test';
 import type { GdriveDB } from '@/gdrive/fs';
+import type { OwnChange } from '@/gdrive/own-changes';
 import type { RequestParam, RequestResponse } from '@/modules/registrar';
 import type { Binary, MaybePromise } from '@/types';
 import { DRIVE_API, DRIVE_UPLOAD_API, FOLDER_MIME } from '@/gdrive/api';
@@ -8,9 +9,10 @@ import GdriveFs from '@/gdrive/fs';
 import { openMemoryDB } from '@/shared/key-value-store';
 
 const { bytes, file, request } = testKit;
-const db: GdriveDB = openMemoryDB<{ gdriveIds: string }, { gdriveIdsMarker?: string }>(
-	'gdrive-fs-test',
-);
+const db: GdriveDB = openMemoryDB<
+	{ gdriveIds: string; gdriveOwnChanges: OwnChange },
+	{ gdriveIdsMarker?: string }
+>('gdrive-fs-test');
 
 /** What a promise rejected with, or undefined when it resolved. */
 const failure = (promise: Promise<unknown>) =>
@@ -217,6 +219,7 @@ test('deleting a file Drive already lost is fine; other errors are not', async (
 	await fs.delete('notes/');
 	// Deleting the folder also forgot the files inside it.
 	expect((await failure(fs.read('notes/a.md')))?.status).toBe(404);
+	db.getStore('gdriveOwnChanges').clear();
 	await fs.list('/', () => 'advance');
 	status = 403;
 	expect((await failure(fs.delete('notes/a.md')))?.status).toBe(403);
