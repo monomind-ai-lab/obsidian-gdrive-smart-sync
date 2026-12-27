@@ -39,6 +39,7 @@ export type HostOptions = {
 	saveState: () => Promise<void>;
 	isStopped: () => boolean;
 	confirmDeletes: SyncHost['confirmDeletes'];
+	hadVersion: NonNullable<SyncHost['hadVersion']>;
 	progress: NonNullable<SyncHost['progress']>;
 };
 
@@ -72,6 +73,7 @@ export function createHost(options: HostOptions): SyncHost {
 		confirmDeletes: options.confirmDeletes,
 		deviceName,
 		gh: remote,
+		hadVersion: options.hadVersion,
 		isUnloaded: options.isStopped,
 		log: options.log,
 		progress: options.progress,

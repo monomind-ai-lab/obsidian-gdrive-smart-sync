@@ -122,6 +122,7 @@ export default class Git {
 					const { host, name, owner } = repository;
 					return `${HOST_NAMES[host]} · ${owner}/${name}`;
 				},
+				noteFile: sync.noteFile,
 				role: () =>
 					moduleSettings.mode === 'drive'
 						? 'off'

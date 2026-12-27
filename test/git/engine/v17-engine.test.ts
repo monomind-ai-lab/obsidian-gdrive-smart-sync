@@ -43,7 +43,7 @@ test("push only: changed here and in the repository: the repository's version is
 	assert.equal(b.fs.text(copy), "v1\nfrom the phone\n");
 });
 
-test("push only, backup mirror: the mirror's own edit is overwritten and never copied into the vault", async () => {
+test("push only, backup mirror: the mirror's own edit stays there and is never copied into the vault", async () => {
 	const { gh, a, b } = pushConflict(true);
 	a.fs.put("plan.md", "v1\n");
 	await a.sync("push");
@@ -56,7 +56,12 @@ test("push only, backup mirror: the mirror's own edit is overwritten and never c
 	assert.deepEqual(r.conflictCopies, []);
 	assert.deepEqual([...a.fs.files.keys()].sort(), before, "no file written into the vault");
 	assert.equal(a.fs.text("plan.md"), "v1\nfrom the laptop\n");
-	assert.equal(gh.headFiles().get("plan.md"), "v1\nfrom the laptop\n");
+	assert.equal(gh.headFiles().get("plan.md"), "v1\nedited in the mirror\n");
+	assert.deepEqual(r.skipNotes?.map(({ code, path }) => [code, path]), [["changedThere", "plan.md"]]);
+	// Once the edit is part of the file here, the backup goes on.
+	a.fs.put("plan.md", "v1\nedited in the mirror\nfrom the laptop\n");
+	await a.sync("push");
+	assert.equal(gh.headFiles().get("plan.md"), "v1\nedited in the mirror\nfrom the laptop\n");
 });
 
 test("decide, push mode: both changed gives an upload that keeps the remote version only when asked; a local deletion still never wins over a remote edit", () => {

@@ -215,7 +215,8 @@ export default function gitSetting(ctx: {
 		const time = formatDateTime(last.at);
 		return last.error
 			? t('gitConnectionFailed', { error: last.error, time })
-			: t('gitConnectionLast', { skipped: last.skipped, time });
+			: t('gitConnectionLast', { skipped: last.skipped, time }) +
+					(last.waiting ? t('gitConnectionWaiting', last.waiting) : '');
 	};
 	const connection = s(() => ({
 		desc: describeLast(),

@@ -12,7 +12,8 @@ What changed from upstream:
 - Removed: signing in with an account (tokens only), commit message templates, encryption, shared folders, subfolders of a repository, conflicts as pull requests, reset,
   restore, freeing up space, history browsing, translations, and the user interface.
 - An encrypted repository is refused instead of read (`marker.ts`).
-- A backup (`backupMirror`) puts back files that were deleted from the repository (`plan.ts`).
+- A backup (`backupMirror`) never replaces a change made in the repository that was not pulled yet
+  (`holdUnpulled` in `sync.ts`).
 - Added to `SyncHost`: `accepts` and `acceptsSignature`, so this plugin's own file rules decide
   what syncs, and counts in `progress`.
 

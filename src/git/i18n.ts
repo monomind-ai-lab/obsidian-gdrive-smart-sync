@@ -35,6 +35,7 @@ export type GitTranslations = {
 	gitConnection: string;
 	gitConnectionNever: string;
 	gitConnectionLast: Snippet<{ time: string; skipped: number }>;
+	gitConnectionWaiting: Snippet<number>;
 	gitConnectionFailed: Snippet<{ time: string; error: string }>;
 	testGitConnection: string;
 	gitConnected: Snippet<{ url: string; isPrivate: boolean }>;
@@ -89,6 +90,8 @@ const en: GitTranslations = {
 			? `Last synced at ${time}. Left out ${skipped === 1 ? '1 file' : `${skipped} files`}, such as files over 50 MB; see the sync log.`
 			: `Last synced at ${time}.`,
 	gitConnectionNever: 'Not synced on this device yet.',
+	gitConnectionWaiting: (count) =>
+		` ${count === 1 ? '1 note' : `${count} notes`} changed both here and in the repository, and will be backed up after you pull.`,
 	gitService: 'Service',
 	gitServiceDescription:
 		'Where the repository is. The address of a self-hosted server goes in Repository.',
@@ -107,14 +110,14 @@ const en: GitTranslations = {
 	pullBusy: 'A sync is running. Pull again when it is done.',
 	pullCommand: 'Pull changes from the repository',
 	pullDescription: (service) =>
-		`Brings notes added or edited on ${service} into the vault, after you review them. Files deleted there are not deleted here.`,
+		`Brings everything that changed on ${service} into the vault, deletions included, after you review it.`,
 	pullFailed: ({ reason, service }) => `Pull from ${service} failed: ${reason}`,
 	pullFrom: (service) => `Pull from ${service}`,
 	pullNeedsBidirectional: 'Set Sync strategy to Bidirectional before you pull.',
 	pullNothing: (service) => `Nothing new on ${service}.`,
 	pullStarted: (service) => `Syncing with Google Drive, then pulling from ${service}.`,
 	pulled: ({ count, service }) =>
-		`Pulled ${count === 1 ? '1 file' : `${count} files`} from ${service}.`,
+		`Pulled ${count === 1 ? '1 change' : `${count} changes`} from ${service}.`,
 	repository: 'Repository',
 	repositoryDescription:
 		'Its address, such as https://github.com/you/notes. Use a private repository for this vault only, the same one on every device.',

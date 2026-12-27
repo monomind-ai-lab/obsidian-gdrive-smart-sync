@@ -19,7 +19,7 @@ Run **Smart Sync for Google Drive** in whichever mode fits your setup—without 
 GitHub modes also work with GitLab, Bitbucket, and Gitea, Forgejo or Codeberg.
 
 > [!NOTE]
-> With both, the copy to GitHub is automatic, and the way back is yours to start: **Pull changes from the repository** brings in notes added or edited on GitHub, after you review them. Files deleted on GitHub are not deleted in your vault. If you mostly edit on GitHub, choose **GitHub Only**, which syncs both ways by itself.
+> With both, the copy to GitHub is automatic, and the way back is yours to start: **Pull changes from the repository** brings in everything that changed on GitHub, deletions included, after you review it. Until then, the copy leaves those changes alone. See [where the two can conflict](TECHNICAL.md#where-the-two-can-conflict). If you mostly edit on GitHub, choose **GitHub Only**, which syncs both ways by itself.
 
 ## Backend comparison: Google Drive vs. GitHub vs. both
 

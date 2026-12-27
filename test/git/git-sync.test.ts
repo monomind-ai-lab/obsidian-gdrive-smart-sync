@@ -309,6 +309,12 @@ test.each(services)('syncs two devices through %s', async (host, repository, tra
 
 // ---- backup after Google Drive ----
 
+/** What Google Drive does before a backup: every device gets the vault of one. */
+const share = (from: ReturnType<typeof device>, to: ReturnType<typeof device>) => {
+	to.vault.files.clear();
+	for (const [key, file] of from.vault.files) to.vault.files.set(key, { ...file });
+};
+
 test('a backup copies the vault, with its deletions, and never asks', () =>
 	online(async () => {
 		const laptop = device({ mode: 'both' });
@@ -337,7 +343,7 @@ test('a backup keeps files that were deleted here but are kept on Drive', () =>
 		expect(server.files()['Gone.md']).toBeUndefined();
 	}));
 
-test('a backup leaves an edit in the repository until the note changes here', () =>
+test('a backup never replaces an edit in the repository that was not pulled', () =>
 	online(async () => {
 		const laptop = device({ mode: 'both' });
 		laptop.vault.put('Note.md', 'note');
@@ -348,8 +354,108 @@ test('a backup leaves an edit in the repository until the note changes here', ()
 		expect(laptop.vault.text('Note.md')).toBe('note');
 		laptop.vault.put('Note.md', 'edited here');
 		await laptop.run();
-		expect(server.files()['Note.md']).toBe('edited here');
+		expect(server.files()['Note.md']).toBe('edited there');
 		expect(laptop.vault.text('Note.md')).toBe('edited here');
+		expect(laptop.saved.at(-1)).toMatchObject({ skipped: 0, waiting: 1 });
+		// The pull keeps both, and the backup goes on.
+		await laptop.run({ pull: true });
+		expect(Object.values(laptop.notes()).toSorted()).toEqual(['edited here', 'edited there']);
+		await laptop.run();
+		expect(server.files()).toMatchObject(laptop.notes());
+		expect(laptop.saved.at(-1)).toMatchObject({ waiting: 0 });
+	}));
+
+test('a backup leaves a deletion in the repository until it is pulled', () =>
+	online(async () => {
+		const laptop = device({ mode: 'both' });
+		laptop.vault.put('Gone.md', 'gone');
+		laptop.vault.put('Edited.md', 'one');
+		await laptop.run();
+		await server.push({ 'Edited.md': undefined, 'Gone.md': undefined });
+		laptop.vault.put('Edited.md', 'two');
+		await laptop.run();
+		await laptop.run();
+		expect(server.files()['Gone.md']).toBeUndefined();
+		// An edit is worth more than a deletion.
+		expect(server.files()['Edited.md']).toBe('two');
+		await laptop.run({ pull: true });
+		expect(laptop.questions).toEqual([[['removeLocal', 'Gone.md']]]);
+		expect(laptop.notes()).toEqual({ 'Edited.md': 'two' });
+	}));
+
+test('a note Drive brought in by itself is known, so an edit of it is backed up', () =>
+	online(async () => {
+		const [laptop, phone] = [device({ mode: 'both' }), device({ mode: 'both' })];
+		laptop.vault.put('Note.md', 'one');
+		await laptop.run();
+		share(laptop, phone);
+		await phone.run();
+		laptop.vault.put('Note.md', 'two');
+		await laptop.run();
+		// Opening the note on the phone downloads only that note, and no backup follows.
+		phone.vault.put('Note.md', 'two');
+		await phone.sync.noteFile('Note.md');
+		await phone.sync.noteFile('Missing.md');
+		phone.vault.put('Note.md', 'two, and more on the same line');
+		await phone.run();
+		expect(server.files()['Note.md']).toBe('two, and more on the same line');
+		expect(phone.saved.at(-1)).toMatchObject({ waiting: 0 });
+		// Nothing is noted, and nothing fails, before the setup is finished.
+		phone.tokens.current = '';
+		await phone.sync.noteFile('Note.md');
+	}));
+
+test('a note renamed on one side and edited on the other becomes one note', () =>
+	online(async () => {
+		const text = (last: string) => `${'a line that stays the same\n'.repeat(20)}${last}\n`;
+		const other = (last: string) => `${'another note entirely\n'.repeat(20)}${last}\n`;
+		const laptop = device({ mode: 'both' });
+		laptop.vault.put('Renamed here.md', text('one'));
+		laptop.vault.put('Renamed there.md', other('two'));
+		await laptop.run();
+		laptop.vault.files.delete('Renamed here.md');
+		laptop.vault.put('New here.md', text('one'));
+		laptop.vault.put('Renamed there.md', other('two, edited here'));
+		await server.push({
+			'New there.md': other('two'),
+			'Renamed here.md': text('one, edited there'),
+			'Renamed there.md': undefined,
+		});
+		await laptop.run();
+		expect(server.files()['New here.md']).toBeUndefined();
+		await laptop.run({ pull: true });
+		const expected = {
+			'New here.md': text('one, edited there'),
+			'New there.md': other('two, edited here'),
+		};
+		expect(laptop.notes()).toEqual(expected);
+		await laptop.run();
+		const { '.gitattributes': _, ...files } = server.files();
+		expect(files).toEqual(expected);
+	}));
+
+test('a pulled deletion holds while Drive keeps the file, until it is new again', () =>
+	online(async () => {
+		const [laptop, phone] = [device({ mode: 'both' }), device({ mode: 'both' })];
+		laptop.vault.put('Note.md', 'note');
+		await laptop.run();
+		share(laptop, phone);
+		await phone.run();
+		await server.push({ 'Note.md': undefined });
+		await laptop.run({ pull: true });
+		// "Never delete on Drive" is on: Drive and the phone still have the note.
+		laptop.rules.keptOnRemote = { 'Note.md': 1 };
+		await laptop.run();
+		await phone.run();
+		await laptop.run();
+		expect(server.files()['Note.md']).toBeUndefined();
+		expect(laptop.notes()).toEqual({});
+		expect(phone.notes()).toEqual({ 'Note.md': 'note' });
+		await phone.run({ pull: true });
+		expect(phone.notes()).toEqual({});
+		await server.push({ 'Note.md': 'written again' });
+		await laptop.run({ pull: true });
+		expect(laptop.notes()).toEqual({ 'Note.md': 'written again' });
 	}));
 
 test('a failed backup says so, and the next one catches up', () =>
@@ -378,45 +484,41 @@ test('whatever happens in the repository, a backup leaves the vault as it is', (
 			return Math.floor((seed / 2 ** 31) * limit);
 		};
 		const devices = [device({ mode: 'both' }), device({ mode: 'both' })];
+		const deletedThere = new Set<string>();
 		for (let round = 0; round < 60; round++) {
 			const here = devices[pick(2)];
 			const path = `Note ${pick(8)}.md`;
 			if (pick(3)) here.vault.put(path, `text ${pick(5)}\nround ${round}`);
 			else here.vault.files.delete(path);
-			// Google Drive brings the devices together before a backup runs.
-			for (const { vault } of devices) {
-				if (vault === here.vault) continue;
-				vault.files.clear();
-				for (const [key, file] of here.vault.files) vault.files.set(key, { ...file });
-			}
-			if (!pick(4))
+			if (!pick(4)) {
+				const gone = `Note ${pick(8)}.md`;
+				deletedThere.add(gone);
 				// oxlint-disable-next-line no-await-in-loop : the rounds follow each other.
-				await server.push({
-					[`Note ${pick(8)}.md`]: undefined,
-					[`Web ${round}.md`]: 'added on the website',
-				});
+				await server.push({ [gone]: undefined, [`Web ${round}.md`]: 'added there' });
+			}
 			const before = here.notes();
-			// oxlint-disable-next-line no-await-in-loop : the rounds follow each other.
-			const { result } = await here.run();
-			expect(['completed', 'noop']).toContain(result);
-			expect(here.notes()).toEqual(before);
-			expect(server.files()).toMatchObject(before);
+			// Google Drive brings the devices together before each one makes its backup.
+			for (const { run } of [here, ...devices.filter((other) => other !== here)]) {
+				for (const other of devices) if (other !== here) share(here, other);
+				// oxlint-disable-next-line no-await-in-loop : one backup after the other.
+				expect((await run()).result).not.toBe('failed');
+			}
+			for (const { notes } of devices) expect(notes()).toEqual(before);
+			// What was deleted there may be missing; everything else is backed up.
+			const files = server.files();
+			for (const [name, text] of Object.entries(before))
+				if (name in files) expect(files[name]).toBe(text);
+				else expect(deletedThere).toContain(name);
 		}
 	}));
 
 // ---- pulling while the repository is a backup ----
 
-/** What Google Drive does before and after a pull: every device gets the vault of one. */
-const share = (from: ReturnType<typeof device>, to: ReturnType<typeof device>) => {
-	to.vault.files.clear();
-	for (const [key, file] of from.vault.files) to.vault.files.set(key, { ...file });
-};
-
-test('a pull brings in notes added, edited and moved there, and deletes nothing', () =>
+test('a pull brings in every change made there, deletions included', () =>
 	online(async () => {
 		const [laptop, phone] = [device({ mode: 'both' }), device({ mode: 'both' })];
 		laptop.vault.put('Edited.md', 'one\ntwo\nthree\n');
-		laptop.vault.put('Deleted there.md', 'still needed');
+		laptop.vault.put('Deleted there.md', 'not needed either');
 		laptop.vault.put('Old.md', 'a note that gets another name');
 		laptop.vault.put('Deleted here.md', 'not needed');
 		await laptop.run();
@@ -434,7 +536,6 @@ test('a pull brings in notes added, edited and moved there, and deletes nothing'
 		expect(await laptop.run({ pull: true })).toEqual({ result: 'completed' });
 		const expected = {
 			'Added.md': 'added',
-			'Deleted there.md': 'still needed',
 			'Edited.md': 'one\ntwo\nTHREE\n',
 			'New.md': 'a note that gets another name',
 			'Unsent.md': 'only here',
@@ -446,9 +547,10 @@ test('a pull brings in notes added, edited and moved there, and deletes nothing'
 				['download', 'Added.md'],
 				['download', 'Edited.md'],
 				['moveLocal', 'New.md'],
+				['removeLocal', 'Deleted there.md'],
 			]),
 		]);
-		expect(laptop.questions[0]).toHaveLength(3);
+		expect(laptop.questions[0]).toHaveLength(4);
 		await laptop.run();
 		expect(server.files()).toMatchObject(expected);
 		expect(server.files()['Deleted here.md']).toBeUndefined();
@@ -560,36 +662,58 @@ test('pulls and backups from two devices lose no edit and bring back no deletion
 			return Math.floor((seed / 2 ** 31) * limit);
 		};
 		const devices = [device({ mode: 'both' }), device({ mode: 'both' })];
-		for (const { run } of devices)
-			// oxlint-disable-next-line no-await-in-loop : one device after the other.
-			await run();
-		for (let round = 0; round < 80; round++) {
+		/* oxlint-disable no-await-in-loop : the rounds follow each other. */
+		for (const { run } of devices) await run();
+		/** Edits and deletions made on the website that no device pulled yet. */
+		const waiting = { deleted: new Set<string>(), edits: new Map<string, string>() };
+		for (let round = 0; round < 150; round++) {
 			const here = devices[pick(2)];
 			const there = devices[1 - devices.indexOf(here)];
 			const path = `Note ${pick(6)}.md`;
-			const deleted = pick(4) === 0 && here.vault.files.has(path);
-			if (deleted) here.vault.files.delete(path);
+			const deletes = pick(4) === 0;
+			if (deletes) here.vault.files.delete(path);
 			else here.vault.put(path, `vault ${round}`);
+			// The last edit wins over a deletion there.
+			waiting.deleted.delete(path);
 			const web = `Note ${pick(6)}.md`;
-			const editsWeb = pick(3) === 0 && web !== path;
-			/* oxlint-disable no-await-in-loop : the rounds follow each other. */
-			if (editsWeb) await server.push({ [web]: `web ${round}` });
-			if (editsWeb || pick(3) === 0) {
-				const before = Object.values(here.notes());
+			if (web !== path && pick(2)) {
+				const isThere = web in server.files();
+				if (pick(2)) {
+					await server.push({ [web]: `web ${round}` });
+					waiting.edits.set(web, `web ${round}`);
+					waiting.deleted.delete(web);
+				} else if (isThere && !waiting.edits.has(web)) {
+					const same = server.files()[web] === here.notes()[web];
+					await server.push({ [web]: undefined });
+					if (same) waiting.deleted.add(web);
+				}
+			}
+			const texts = Object.values(here.notes());
+			if (pick(3) === 0) {
 				expect((await here.run({ pull: true })).result).not.toBe('failed');
 				const after = here.notes();
-				if (editsWeb) expect(Object.values(after)).toContain(`web ${round}`);
-				if (deleted) expect(after[path]).toBeUndefined();
-				// A note is replaced by the edit made there only when it was already in the backup.
-				if (!deleted) expect(Object.values(after)).toContain(`vault ${round}`);
-				expect(Object.keys(after).length).toBeGreaterThanOrEqual(before.length);
+				// Every edit made there arrives, and what was only edited here is still here.
+				for (const text of waiting.edits.values())
+					expect(Object.values(after)).toContain(text);
+				if (!deletes) expect(Object.values(after)).toContain(`vault ${round}`);
+				for (const gone of waiting.deleted) expect(after[gone]).toBeUndefined();
+				waiting.edits.clear();
+				waiting.deleted.clear();
+			} else {
+				await here.run();
+				expect(Object.values(here.notes())).toEqual(texts);
 			}
 			expect((await here.run()).result).not.toBe('failed');
 			share(here, there);
 			expect((await there.run()).result).not.toBe('failed');
-			/* oxlint-enable no-await-in-loop */
-			expect(server.files()).toMatchObject(here.notes());
+			// A backup never takes away an edit that is still waiting there.
+			for (const text of waiting.edits.values())
+				expect(Object.values(server.files())).toContain(text);
+			for (const gone of waiting.deleted) expect(server.files()[gone]).toBeUndefined();
+			if (!waiting.edits.size && !waiting.deleted.size)
+				expect(server.files()).toMatchObject(here.notes());
 		}
+		/* oxlint-enable no-await-in-loop */
 	}));
 
 test('a note the vault cannot write fails the pull, and the next pull gets it', () =>

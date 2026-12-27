@@ -35,7 +35,13 @@ import { HOST_NAMES, parseRepository, repositoryUrl } from './repository';
 export type GitDB = DatabaseAsync<Record<`git-${string}`, unknown>>;
 
 /** How the last sync with the Git host went, for the settings. */
-export type LastGitSync = { at: number; error?: string; skipped: number };
+export type LastGitSync = {
+	at: number;
+	error?: string;
+	skipped: number;
+	/** Files a backup held back, because they also changed in the repository. */
+	waiting?: number;
+};
 
 export type GitSyncContext = {
 	app: App;
@@ -68,10 +74,19 @@ type Session = {
  */
 const stateKey = ({ origin }: Repository) => `state ${origin}`;
 
+/** Versions the vault had since the last backup, by path: "noteFile" adds them. */
+const HAD_KEY = 'had';
+/** Paths whose deletion or move was pulled. One of them in the repository is a new file. */
+const goneKey = ({ origin }: Repository) => `gone ${origin}`;
+
 /** A problem already described for the user, which must not be taken for a network error. */
 class DescribedError extends Error {
 	override name = 'DescribedError';
 }
+
+/** The files a backup held back, apart from the rest it left out. */
+const countWaiting = ({ skipNotes = [] }: SyncReport) =>
+	skipNotes.filter(({ code }) => code === 'changedThere').length;
 
 const describe = (error: unknown, service: string) =>
 	error instanceof DescribedError ? error.message : localizeError(error, service);
@@ -109,6 +124,23 @@ export default class GitSync {
 	private readonly store = () => this.ctx.indexedDB.getStore(`git-${this.ctx.scope}`);
 
 	readonly clearRecords = () => this.store().clear();
+
+	/** Remembers the version of a file that Drive just synced on its own. */
+	readonly noteFile = async (path: string) => {
+		const { app, getToken } = this.ctx;
+		const repository = this.repository();
+		// Without a finished setup there is no backup this could matter to.
+		if (!repository || !getToken(repository)) return;
+		if (!(await app.vault.adapter.exists(path))) return;
+		const layers = [new LfsLayer(this.connect().remote, 0, undefined, this.lfs.patterns)];
+		const sha = await new Codec(layers).storedSha(
+			path,
+			await app.vault.adapter.readBinary(path),
+		);
+		const store = this.store();
+		const had = ((await store.get(HAD_KEY)) as Record<string, Array<string>> | undefined) ?? {};
+		await store.set(HAD_KEY, { ...had, [path]: [...(had[path] ?? []), sha] });
+	};
 
 	readonly run = async (request: SyncEngineRequest): Promise<SyncTerminateReason> => {
 		const { ctx } = this;
@@ -197,6 +229,7 @@ export default class GitSync {
 		const state =
 			((await store.get(stateKey(repository))) as SyncState | undefined) ?? emptyState();
 		const saveState = () => store.set(stateKey(repository), state);
+		const had = (await store.get(HAD_KEY)) as Record<string, Array<string>> | undefined;
 		const approved = new Set<string>();
 		const log = (line: string) => ctx.dispatch('logSync', line);
 		const engine = new SyncEngine(
@@ -206,9 +239,9 @@ export default class GitSync {
 				branch,
 				codec: new Codec([new LfsLayer(remote, 0, undefined, patterns)]),
 				confirmDeletes: async (local, removed) => {
-					// A pull deletes nothing, not even a file that disappears while it runs.
-					if (pulls) return 'skip';
 					const isNew = (path: string) => !approved.has(path);
+					// A pull deletes only what was reviewed, not a file that disappears while it runs.
+					if (pulls) return local.some(isNew) ? 'skip' : 'proceed';
 					if (![...local, ...removed].some(isNew)) return 'proceed';
 					const count = local.length + removed.length;
 					const many = count > massDeleteThreshold(Object.keys(state.base).length);
@@ -222,6 +255,7 @@ export default class GitSync {
 					});
 					return agreed ? 'proceed' : 'skip';
 				},
+				hadVersion: (path, sha) => had?.[path]?.includes(sha) ?? false,
 				isStopped: () => request.isCancelled() || ctx.isDisposed(),
 				log,
 				// The count is shown next to the label, so it is left out of the text.
@@ -275,7 +309,9 @@ export default class GitSync {
 			const [{ error, task }] = failures;
 			throw new DescribedError(`${task.key}: ${error}`);
 		}
-		saveLast({ at: Date.now(), skipped: skipped.length });
+		await this.store().set(HAD_KEY, {});
+		const waiting = countWaiting(report);
+		saveLast({ at: Date.now(), skipped: skipped.length - waiting, waiting });
 		return { result: report.upToDate ? 'noop' : 'completed' };
 	};
 
@@ -315,30 +351,42 @@ export default class GitSync {
 	};
 
 	/**
-	 * Brings additions and edits of the repository into the vault, each one reviewed. The rest
+	 * Brings the changes made in the repository into the vault, each one reviewed. The rest
 	 * of the plan is left to the backup that follows.
 	 */
 	private readonly pull = async (
-		{ engine }: Session,
+		{ approved, engine, state }: Session,
 		{ confirmTasks }: SyncEngineRequest,
 	): Promise<SyncTerminateReason> => {
 		const { rules, settings, translate } = this.ctx;
 		const service = HOST_NAMES[settings.host];
 		const { decisions } = await engine.preview('sync');
-		// Files deleted here but kept on Drive are still in the repository; they are not news.
+		const store = this.store();
+		const key = goneKey(this.connect().repository);
+		const gone = new Set((await store.get(key)) as Array<string> | undefined);
+		// Files deleted here but kept on Drive are still in the repository. Without a record of
+		// them they look new, but only one whose deletion was pulled before really is.
 		const { keptOnRemote } = rules();
+		const isKept = (path: string) =>
+			path in keptOnRemote && !(path in state.base) && !gone.has(path);
 		const incoming = toPlannedChanges(decisions, translate).filter(
-			(change) => isIncoming(change) && !(change.key in keptOnRemote),
+			(change) => isIncoming(change) && !isKept(change.key),
 		);
 		if (!incoming.length) {
 			new Notice(translate('pullNothing', service));
 			return { result: 'noop' };
 		}
 		const chosen = new Set(await confirmTasks(incoming));
-		const only = new Set(
-			incoming.filter((change) => chosen.has(change)).flatMap((change) => change.paths()),
-		);
+		const taken = incoming.filter((change) => chosen.has(change));
+		const only = new Set(taken.flatMap((change) => change.paths()));
 		if (!only.size) return { result: 'noop' };
+		for (const change of taken) {
+			if (change.name !== 'removeLocal' && change.name !== 'moveLocal') continue;
+			const path = change.options.oldKey ?? change.key;
+			gone.add(path);
+			approved.add(path);
+		}
+		await store.set(key, [...gone]);
 		const report = await engine.run('sync', { only });
 		const changes = reportedChanges(report, translate);
 		const reason = this.announce([changes], leftOut(report).length);

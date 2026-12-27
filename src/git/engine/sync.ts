@@ -64,10 +64,12 @@ export interface SyncHost {
 	/** This plugin's version, written into commit trailers. */
 	pluginVersion?: string;
 	/**
-	 * True for a backup mirror: in push mode its copy simply follows this device, and edits made in the
-	 * mirror repository are never brought into the vault as conflict copies.
+	 * True for a backup mirror: push mode never writes to the vault. What changed in the repository
+	 * waits there for a pull; see `holdUnpulled`.
 	 */
 	backupMirror?: boolean;
+	/** Whether the vault had this version of the file since the last push, so its version here is newer. */
+	hadVersion?(path: string, sha: string): boolean;
 	/** Lines of the vault's .gitignore (read by the host before each sync). */
 	gitignorePatterns?(): string[];
 	/** Path/content transforms (encryption, folder mapping, LFS). Defaults to none. */
@@ -356,7 +358,7 @@ export class SyncEngine {
 		this.loadCodec();
 		const ctx = await this.gather(false, {}, true, { mode });
 		for (const [from, to] of ctx.caseRenames) this.rekey(ctx, from, to);
-		const plan = decide(ctx.base, ctx.localShas, ctx.remoteShas, mode, ctx.scope, { pushKeepsRemote: !this.host.backupMirror });
+		const plan = decide(ctx.base, ctx.localShas, ctx.remoteShas, mode, ctx.scope, { pushKeepsRemote: true });
 		let decisions = await this.similarRenames(detectRenames(plan.decisions, ctx.base, ctx.localShas, ctx.remoteShas), ctx.base, ctx.localShas, ctx.remoteShas, { cache: ctx.cacheNext, remote: ctx.remote });
 		decisions = await this.keepMovedOutOfScope(decisions, ctx.base, ctx, () => {});
 		return { decisions, skipped: ctx.skipped, skipNotes: ctx.skipNotes, localShas: ctx.localShas, remoteShas: ctx.remoteShas, base: ctx.base };
@@ -1042,7 +1044,7 @@ export class SyncEngine {
 			}
 		}
 
-		const plan = decide(ctx.base, ctx.localShas, ctx.remoteShas, mode, ctx.scope, { pushKeepsRemote: !this.host.backupMirror });
+		const plan = decide(ctx.base, ctx.localShas, ctx.remoteShas, mode, ctx.scope, { pushKeepsRemote: true });
 		let decisions = await this.similarRenames(detectRenames(plan.decisions, ctx.base, ctx.localShas, ctx.remoteShas), ctx.base, ctx.localShas, ctx.remoteShas, { cache: cacheNext, remote });
 
 		// Paths skipped for size/case keep their old base so they are not seen as deleted later. The base
@@ -1058,6 +1060,19 @@ export class SyncEngine {
 			next[p] = ctx.base[p];
 			(state.keptMoved ??= {})[p] = ctx.base[p];
 		});
+		if (mode === "push" && host.backupMirror) {
+			const held = await this.holdUnpulled(decisions, ctx, { cache: cacheNext, remote });
+			for (const d of decisions) {
+				if (d.kind !== "upload" || !held.has(d.path)) continue;
+				addSkip(report, d.path, "changedThere", { host: this.gh.label });
+				keepBase(d.path);
+				if (d.renamedFrom) keepBase(d.renamedFrom);
+				behind = true;
+			}
+			decisions = decisions
+				.filter((d) => !(d.kind === "upload" && held.has(d.path)) && !(d.kind === "delete-remote" && d.renamedTo && held.has(d.renamedTo)))
+				.map((d) => (d.kind === "upload" ? { ...d, keepRemote: undefined } : d));
+		}
 		if ("win" in ctx && ctx.win) {
 			state.winSeen = ctx.win.seen.length ? ctx.win.seen : undefined;
 			state.winKept = Object.keys(ctx.win.kept).length ? ctx.win.kept : undefined;
@@ -1311,6 +1326,52 @@ export class SyncEngine {
 		await host.saveState();
 		host.markLocalChangesSynced?.(ctx.covered);
 		return report;
+	}
+
+	/**
+	 * Backup mirror: the uploads that would replace a change made in the repository that nobody pulled.
+	 * They wait for a pull, which merges both. A version that is already part of the file here, such as
+	 * another device's upload of what this vault had before, doesn't hold it back.
+	 */
+	private async holdUnpulled(
+		decisions: Decision[],
+		ctx: { base: Record<string, string>; localShas: Map<string, string>; remoteShas: Map<string, string>; scope: (p: string) => boolean },
+		sizes: { cache: SyncState["cache"]; remote: Map<string, RemoteEntry> },
+	): Promise<Set<string>> {
+		const { base, localShas, remoteShas } = ctx;
+		const held = new Set<string>();
+		for (const d of decisions) {
+			if (d.kind !== "upload" || !d.keepRemote || this.host.hadVersion?.(d.path, d.keepRemote)) continue;
+			if (!(await this.includes(d.path, base[d.path], d.keepRemote))) held.add(d.path);
+		}
+		// Renamed on one side and edited on the other: a pull can only tell while neither half is uploaded.
+		const bothChanged = Object.keys(base).some((p) => ctx.scope(p) && localShas.get(p) !== base[p] && remoteShas.get(p) !== base[p] && localShas.get(p) !== remoteShas.get(p));
+		if (bothChanged) {
+			const { decisions: both } = decide(base, localShas, remoteShas, "sync", ctx.scope);
+			for (const d of await this.similarRenames(detectRenames(both, base, localShas, remoteShas), base, localShas, remoteShas, sizes)) {
+				if (d.kind !== "rename-merge" && d.kind !== "adopt-remote-edit" && !(d.kind === "move-local" && d.upload)) continue;
+				held.add(d.path);
+				held.add(d.from);
+			}
+		}
+		return held;
+	}
+
+	/** Whether the text of `path` here already has everything the repository's version changed. */
+	private async includes(path: string, base: string | undefined, sha: string): Promise<boolean> {
+		const local = asText(path, await this.io.read(path));
+		if (local === null) return false;
+		const there = asText(path, await this.blob(path, sha));
+		if (there === null) return false;
+		// Every line there is also here, in the same order: only lines were added.
+		const lines = there.split("\n").filter((line) => line.trim());
+		let found = 0;
+		for (const line of local.split("\n")) if (line === lines[found]) found++;
+		if (lines.length && found === lines.length) return true;
+		const before = base ? asText(path, await this.blob(path, base)) : null;
+		if (before === null) return false;
+		const merged = merge3(before, local, there, { local: "", remote: "" });
+		return !!merged?.clean && merged.text === local;
 	}
 
 	/**

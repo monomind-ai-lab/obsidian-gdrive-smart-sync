@@ -218,6 +218,8 @@ export default class Sync {
 			if (engine?.role() === 'alone') reason = await runEngine(engine);
 			else {
 				reason = await this.syncRemoteFs(options, isCancelled);
+				if (options.only && engine?.role() === 'after' && reason.result === 'completed')
+					await engine.noteFile?.(options.only);
 				if (engine && engineFollows(reason, options))
 					reason = await followWithEngine({
 						follow: () => ctx.dispatch('engineFollowed'),

@@ -33,6 +33,11 @@ export type SyncEngineEntry = {
 	 * after the user reviewed them. It is the only time it may write to the vault.
 	 */
 	run: (request: SyncEngineRequest) => Promise<SyncTerminateReason>;
+	/**
+	 * An `after` engine hears of each file the backend synced on its own (`only`), which it does
+	 * not follow. It can then tell a version the vault had from one it never saw.
+	 */
+	noteFile?: (path: string) => Promise<void>;
 	/** Forgets what earlier syncs recorded; the next one compares everything. */
 	clearRecords: () => MaybePromise<void>;
 	/** Where the engine syncs to, shown under Last sync. */

@@ -521,23 +521,38 @@ With Google Drive and GitHub, the command **Pull changes from the repository**
 and the **Pull** button in the settings do this, in one sync:
 
 1. Drive syncs, so the vault is up to date before it is compared.
-2. You review what changed in the repository: new files, edits and moves.
-   Anything you turn off stays out and is offered again next time.
+2. You review what changed in the repository: new files, edits, moves and
+   deletions. Anything you turn off stays out and is offered again next time.
 3. What you kept comes into the vault. Edits on both sides are merged; what
-   cannot be merged is kept twice.
+   cannot be merged is kept twice. Deleted files go to the trash you chose in
+   Obsidian.
 4. Drive syncs again, so your other devices get it, and the repository gets
    its copy as usual.
 
-- **Deletions do not come in.** Delete notes in the vault. The next sync puts
-  a file deleted in the repository back.
-- **Pull before you edit the same note in the vault.** The automatic copy
-  takes the vault's version of a note that changed on both sides. The
-  repository's version is then only in its history.
-- A note you deleted here and edited in the repository is offered in the
-  review. Turn it off to leave it deleted.
-- The Sync strategy has to be **Bidirectional**: a mirror would undo the pull.
+The automatic copy never replaces a change in the repository that you did not
+pull yet. The Sync strategy has to be **Bidirectional**: a mirror would undo
+the pull.
 
 In GitHub mode every sync pulls and pushes, so there is no separate command.
+
+### Where the two can conflict
+
+With Google Drive and GitHub both on:
+
+| Situation                                                                                     | What happens                                                                                                                                                         | Handled    |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| A note is edited in the vault and in the repository                                           | The copy of that note waits, and **Connection** in the settings says so. A pull merges both edits, or keeps two notes.                                               | Yes        |
+| A note is edited in the vault and deleted in the repository                                   | The edit wins: the note goes back to the repository.                                                                                                                 | Yes        |
+| A note is deleted in the vault and edited in the repository                                   | The review offers the edited note. Turned off, it stays deleted in the vault.                                                                                        | You decide |
+| A note is renamed on one side and edited on the other                                         | The copy waits. A pull gives one note with the new name and the edit, unless the two versions differ too much to be recognised.                                      | Yes        |
+| A deletion or rename is pulled while _Never delete on Drive_ is on (the default)              | It is gone from this vault. Drive and your other devices keep the file, or its old name, until you pull there too. With the switch off, Drive deletes it everywhere. | Partly     |
+| A file deleted in the repository, on a device that has no record of it there                  | A new device, or one whose sync records were cleared, takes it for a new file and uploads it again. Pull on another device first.                                    | No         |
+| A file is written again in the repository under the name of one that is still kept on Drive   | After the pull you can get two notes: the new one and the one Drive kept.                                                                                            | Partly     |
+| The same note is edited on two devices, and Drive merges it, before the first backup finishes | The copy can wait for a pull although nobody edited the repository. The pull merges it, or keeps two notes.                                                          | Partly     |
+| Another device syncs while you pull                                                           | Drive settles it like any two edits, with your conflict strategy.                                                                                                    | Yes        |
+| Files over 50 MB, hidden files and filtered files                                             | They are on Drive only, so the repository is not a complete copy.                                                                                                    | By design  |
+| One device uses GitHub mode and another Google Drive and GitHub                               | The same change arrives twice, by two ways, which can give conflict copies. Use the same mode on every device.                                                       | No         |
+| Another tool, such as Obsidian Git or the Google Drive app, syncs the same vault folder       | Smart Sync cannot see it and may take its half-finished changes for edits. Turn the other tool off.                                                                  | No         |
 
 ### Set up a repository
 
@@ -584,10 +599,8 @@ a message about the token until you enter a new one.
   elsewhere go to the trash you chose in Obsidian.
 - As a backup, the copy follows the vault without asking again. A file you deleted
   while _Never delete on Drive_ is on stays in the repository as well.
-- As a backup, a file deleted in the repository is put back by the next sync that
-  runs. An edit made there stays until the note next changes in the vault, and a
-  file added there stays. Edits and new files reach the vault when you
-  [pull](#pull-with-both).
+- As a backup, what was edited, added or deleted in the repository stays as it is
+  until you [pull](#pull-with-both).
 - If a backup fails, Last sync says _GitHub backup failed_ with the reason. The
   Drive sync before it is not affected, and the next backup catches up.
 - A file deleted from the vault stays in the history of the repository. To remove

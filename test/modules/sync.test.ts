@@ -685,6 +685,17 @@ test('an engine that follows waits for a whole, finished sync', async () => {
 	expect(requests).toHaveLength(0);
 });
 
+test('an engine that follows hears of a file synced on its own', async () => {
+	const { engine, requests } = fakeEngine('after');
+	const noted: Array<string> = [];
+	engine.noteFile = (path) => Promise.resolve(void noted.push(path));
+	const s = setup({ engine, local: { 'a.md': 'a' } });
+	await s.run('file', { only: 'a.md' });
+	await s.run('file', { only: 'a.md' });
+	expect(noted).toStrictEqual(['a.md']);
+	expect(requests).toHaveLength(0);
+});
+
 test('a failure of the engine that follows fails the sync, and a throw is reported', async () => {
 	const failed = { error: 'GitHub backup failed', result: 'failed' } as const;
 	const first = setup({ engine: fakeEngine('after', () => Promise.resolve(failed)).engine });
@@ -736,6 +747,26 @@ test('a pull runs between two backend syncs, and the copy comes last', async () 
 	expect(await s.run('pull', { pull: true })).toStrictEqual({ result: 'completed' });
 	expect(steps).toStrictEqual(['pull true', 'copy true']);
 	expect(s.named('syncTerminated')).toHaveLength(1);
+});
+
+test('a pulled deletion follows "Never delete on Drive", and stays deleted here', async () => {
+	const pullDeletion = async (neverDeleteRemote: boolean) => {
+		const { engine } = fakeEngine('after', ({ options }) => {
+			if (options.pull) s.localFs.files.delete('gone.md');
+			return Promise.resolve({ result: options.pull ? 'completed' : 'noop' });
+		});
+		const s = setup({
+			engine,
+			settings: { neverDeleteRemote },
+			synced: { 'gone.md': 'old', 'kept.md': 'text' },
+		});
+		await s.run('pull', { pull: true });
+		await s.run();
+		expect(s.localFs.files.has('gone.md')).toBe(false);
+		return s.remoteFs.files.has('gone.md');
+	};
+	expect(await pullDeletion(true)).toBe(true);
+	expect(await pullDeletion(false)).toBe(false);
 });
 
 test('a pull that finds nothing goes on with the copy; one that stops does not', async () => {

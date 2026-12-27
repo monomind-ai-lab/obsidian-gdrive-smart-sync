@@ -46,6 +46,7 @@ export const en = {
 	"skip.caseRenameFailed": "renamed from {from} by letter case elsewhere; not renamed here yet: {error}",
 	"skip.editedDuringSync": "edited during sync, will sync next time",
 	"skip.pushCopyTooLarge": "changed in {host} too; back up only: that version is too large to copy here and stays in the repository's history",
+	"skip.changedThere": "changed in {host} too; pull to bring both together",
 	"skip.frontmatterPending": "waiting for Obsidian to read its properties (sync: false check)",
 	"err.foreignLink": "{host} returned a link to another server ({origin}); refusing to send the token there.",
 	"err.versionUnavailable": "{host}: this file version is not available",

@@ -9,12 +9,12 @@ import type { PlannedChange } from './plan-tasks';
 import type { GitSettings } from './setting';
 import { HOST_NAMES } from './repository';
 
-/**
- * What a pull may bring in: new files, edits and moves. Not deletions: a backup puts back what
- * is missing from the repository, so a deletion there would only sometimes be noticed.
- */
+/** What a pull brings in: every change made in the repository. The rest goes the other way. */
 export const isIncoming = ({ name }: PlannedChange) =>
-	name === 'download' || name === 'moveLocal' || name === 'resolveConflict';
+	name === 'download' ||
+	name === 'moveLocal' ||
+	name === 'removeLocal' ||
+	name === 'resolveConflict';
 
 export type PullContext = {
 	executeSync: (trigger: string, options?: SyncOptions) => Promise<SyncTerminateReason>;

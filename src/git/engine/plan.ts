@@ -57,10 +57,7 @@ export function decide(
 
 		if (l === b) {
 			// Only remote changed.
-			// A backup mirror puts back what was deleted from the repository, or it would have a hole. It
-			// leaves an edit there alone: that can be another device's newer version, still on its way here.
-			if (mode === "push" && l && !r && opts.pushKeepsRemote === false) decisions.push({ kind: "upload", path, sha: l });
-			else if (mode === "push") keep(path, b);
+			if (mode === "push") keep(path, b);
 			else if (r) decisions.push({ kind: "download", path, sha: r });
 			else decisions.push({ kind: "delete-local", path });
 			continue;
