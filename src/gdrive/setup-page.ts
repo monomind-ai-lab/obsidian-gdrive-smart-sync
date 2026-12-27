@@ -1,7 +1,8 @@
 import type { Fragment, Translate } from '@/modules/i18n';
+import type { CallableOrObjectTree } from '@/modules/setting';
 import { addLabel, s } from '@/settings/utils';
 import type { SetupStepKey } from './client-setup';
-import { SETUP_STEPS } from './client-setup';
+import { SETUP_PROBLEMS, SETUP_STEPS, SHARED_STEPS } from './client-setup';
 
 export type SetupPageTranslations = {
 	setupPage: string;
@@ -12,6 +13,10 @@ export type SetupPageTranslations = {
 	guideLabelDescription: string;
 	signInWithGoogle: string;
 	stepSignInDescription: string;
+	stepFolder: string;
+	stepFolderDescription: string;
+	sharedHeading: string;
+	problemsHeading: string;
 } & Record<SetupStepKey, string> &
 	Record<`${SetupStepKey}Description`, string>;
 
@@ -24,6 +29,35 @@ export default function setupPage(
 	visible: () => boolean,
 	signIn: () => void,
 ) {
+	/** One row for each step, with a button to its Console page if it has one. */
+	const steps = (list: ReadonlyArray<{ key: SetupStepKey; url?: string }>, isNumbered = true) =>
+		Object.fromEntries(
+			list.map(({ key, url }, index) => [
+				200 + index,
+				s(() => ({
+					desc: translate(`${key}Description`),
+					name: isNumbered ? `${index + 1}. ${translate(key)}` : translate(key),
+					render: (setting) => {
+						if (!url) return;
+						setting.addButton((button) =>
+							button
+								.setButtonText(translate('openConsole'))
+								.onClick(() => window.open(url)),
+						);
+					},
+					search: false,
+				})),
+			]),
+		);
+	const group = (rows: CallableOrObjectTree, heading?: 'sharedHeading' | 'problemsHeading') =>
+		s(
+			(self) => ({
+				heading: heading && translate(heading),
+				items: Object.values(self).map((node) => node(node)) as never,
+				type: 'group',
+			}),
+			rows,
+		);
 	return s(
 		(self) => ({
 			desc: translate('setupPageDescription'),
@@ -34,44 +68,36 @@ export default function setupPage(
 			visible,
 		}),
 		{
-			100: s(() => ({
-				desc: translate('setupSteps'),
-				name: 'dummy',
-				render: (setting) => setting.settingEl.addClass('smart-sync-setting-tip'),
-				search: false,
-			})),
-			// One row per Google Cloud step, each opening its Console page.
-			...Object.fromEntries(
-				SETUP_STEPS.map(({ key, url }, index) => [
-					200 + index,
-					s(() => ({
-						desc: translate(`${key}Description`),
-						name: `${index + 1}. ${translate(key)}`,
-						render: (setting) => {
-							setting.addButton((button) =>
-								button
-									.setButtonText(translate('openConsole'))
-									.onClick(() => window.open(url)),
-							);
-						},
-						search: false,
-					})),
-				]),
-			),
-			// The last step: the client is ready, so sign in with it.
-			[200 + SETUP_STEPS.length]: s(() => ({
-				desc: translate('stepSignInDescription'),
-				name: `${SETUP_STEPS.length + 1}. ${translate('signInWithGoogle')}`,
-				render: (setting) => {
-					setting.addButton((button) =>
-						button
-							.setButtonText(translate('signInWithGoogle'))
-							.setCta()
-							.onClick(signIn),
-					);
-				},
-				search: false,
-			})),
+			100: group({
+				100: s(() => ({
+					desc: translate('setupSteps'),
+					name: 'dummy',
+					render: (setting) => setting.settingEl.addClass('smart-sync-setting-tip'),
+					search: false,
+				})),
+				...steps(SETUP_STEPS),
+				// The client is ready, so sign in with it.
+				300: s(() => ({
+					desc: translate('stepSignInDescription'),
+					name: `${SETUP_STEPS.length + 1}. ${translate('signInWithGoogle')}`,
+					render: (setting) => {
+						setting.addButton((button) =>
+							button
+								.setButtonText(translate('signInWithGoogle'))
+								.setCta()
+								.onClick(signIn),
+						);
+					},
+					search: false,
+				})),
+				400: s(() => ({
+					desc: translate('stepFolderDescription'),
+					name: `${SETUP_STEPS.length + 2}. ${translate('stepFolder')}`,
+					search: false,
+				})),
+			}),
+			200: group(steps(SHARED_STEPS), 'sharedHeading'),
+			300: group(steps(SETUP_PROBLEMS, false), 'problemsHeading'),
 		},
 	);
 }

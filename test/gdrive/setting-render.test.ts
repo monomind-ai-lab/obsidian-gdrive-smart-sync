@@ -329,7 +329,7 @@ test('a Cloud Console step button opens the right URL', () => {
 	window.open = ((url: string | URL) => void opened.push(url)) as never;
 	try {
 		const setting = fakeSetting();
-		render(rowByName('1. stepProject'), setting);
+		render(rowByName('1. sharedProject'), setting);
 		setting.buttons[0]?.trigger();
 		expect(opened).toStrictEqual(['https://console.cloud.google.com/projectcreate']);
 	} finally {

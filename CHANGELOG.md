@@ -15,6 +15,12 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
   in the vault as one commit, Pull brings in what changed on GitHub, deletions
   included, after you review it. **Sync with GitHub automatically** does it with
   every sync instead.
+- **When to sync**: only when you press Sync, at an interval you choose, or custom.
+  An interval that passed while Obsidian was closed is caught up when you return.
+- Automatic syncs wait until you stop typing, and a note you edit while a sync runs
+  is no longer replaced or deleted by it.
+- The settings explain every step in Google Cloud, with Google's shorter Personal
+  mode first, and what to do when something goes wrong.
 - A public repository is refused unless you allow it.
 - First sync: files with the same size but different contents on the two sides
   are now treated as a conflict. Before, they were taken for the same file and

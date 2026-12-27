@@ -90,8 +90,9 @@ test('the main screen keeps daily settings and links to the sub-pages', () => {
 		'group',
 		'group',
 		'group',
+		'about',
 	]);
-	const [how, deletions, more, helpLink, help, about] = top.slice(-6);
+	const [how, deletions, more, helpLink, help, about, credit] = top.slice(-7);
 	expect(names(how.items)).toStrictEqual([
 		'syncStrategy',
 		'conflictResolveStrategy',
@@ -113,12 +114,14 @@ test('the main screen keeps daily settings and links to the sub-pages', () => {
 	]);
 	expect(names(help.items)).toStrictEqual(['helpAndSupport']);
 	expect(names(about.items)).toStrictEqual(['starOnGithub']);
+	// The credit is the last thing on the page.
+	expect(names(credit.items)).toStrictEqual(['builtOn', 'Smart Sync for Google Drive']);
 });
 
 test('each sub-page holds its settings', () => {
 	const tab = buildTab();
-	const [automatic, filters] = ((tab.at(-6) as Named).items ?? []).slice(2);
-	const [advanced] = (tab.at(-4) as Named).items ?? [];
+	const [automatic, filters] = ((tab.at(-7) as Named).items ?? []).slice(2);
+	const [advanced] = (tab.at(-5) as Named).items ?? [];
 	expect(names(automatic.items)).toStrictEqual([
 		'syncTiming',
 		'syncInterval',

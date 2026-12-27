@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { isClientId, parseClientJson, SETUP_STEPS } from '@/gdrive/client-setup';
+import { isClientId, parseClientJson, SETUP_STEPS, SHARED_STEPS } from '@/gdrive/client-setup';
 
 test('recognises a Google client ID', () => {
 	expect(isClientId('772940735131-ob46mido9gi6gtbnu9hv9ikefp5.apps.googleusercontent.com')).toBe(
@@ -34,5 +34,9 @@ test('reads the downloaded client_secret.json for a Desktop client', () => {
 });
 
 test('every setup step opens a Google Cloud Console page', () => {
-	for (const { url } of SETUP_STEPS) expect(new URL(url).host).toBe('console.cloud.google.com');
+	const urls = [...SETUP_STEPS, ...SHARED_STEPS].flatMap((step) =>
+		'url' in step ? step.url : [],
+	);
+	expect(urls).toHaveLength(7);
+	for (const url of urls) expect(new URL(url).host).toBe('console.cloud.google.com');
 });

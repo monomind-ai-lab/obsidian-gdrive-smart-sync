@@ -123,14 +123,22 @@ test('asks for the whole setup until an account is connected', () => {
 		'setUpFromDevice',
 	]);
 	const setupPage = rows(page).find((item) => item.name === 'setupPage') as SettingDefinitionPage;
-	expect((setupPage.items as Array<SettingDefinition>).map((item) => item.name)).toStrictEqual([
+	const [steps, shared, problems] = (
+		setupPage.items as Array<{ heading?: string; items: Array<SettingDefinition> }>
+	).map(({ heading, items }) => ({ heading, names: items.map((item) => item.name) }));
+	expect(steps.names).toStrictEqual([
 		'dummy',
-		'1. stepProject',
-		'2. stepDriveApi',
-		'3. stepConsent',
-		'4. stepClient',
+		'1. stepAccount',
+		'2. stepPersonal',
+		'3. stepDriveApi',
+		'4. stepEnter',
 		'5. signInWithGoogle',
+		'6. stepFolder',
 	]);
+	expect(shared.heading).toBe('sharedHeading');
+	expect(shared.names.at(-1)).toBe('6. sharedContinue');
+	expect(problems.heading).toBe('problemsHeading');
+	expect(problems.names).toContain('problemOtherAccount');
 	// The setup page is marked as a guide.
 	expect(
 		(setupPage as { labels?: Array<{ text: string }> }).labels?.map((label) => label.text),

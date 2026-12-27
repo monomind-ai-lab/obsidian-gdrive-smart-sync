@@ -1,15 +1,41 @@
-/** Google Cloud Console pages for the one-time client setup, in order. */
+const CONSOLE = 'https://console.cloud.google.com';
+const DRIVE_API = `${CONSOLE}/apis/library/drive.googleapis.com`;
+
+/**
+ * The way to a client for one person, in order: Google's Personal mode makes the project and
+ * the client on one page, without a consent screen to publish or a warning when signing in.
+ * A step with an address gets a button to that page.
+ */
 export const SETUP_STEPS = [
-	{ key: 'stepProject', url: 'https://console.cloud.google.com/projectcreate' },
-	{
-		key: 'stepDriveApi',
-		url: 'https://console.cloud.google.com/apis/library/drive.googleapis.com',
-	},
-	{ key: 'stepConsent', url: 'https://console.cloud.google.com/auth/branding' },
-	{ key: 'stepClient', url: 'https://console.cloud.google.com/auth/clients/create' },
+	{ key: 'stepAccount' },
+	{ key: 'stepPersonal', url: `${CONSOLE}/auth/overview/personal` },
+	{ key: 'stepDriveApi', url: DRIVE_API },
+	{ key: 'stepEnter' },
 ] as const;
 
-export type SetupStepKey = (typeof SETUP_STEPS)[number]['key'];
+/** The longer way, for a client that more than one Google account signs in with. */
+export const SHARED_STEPS = [
+	{ key: 'sharedProject', url: `${CONSOLE}/projectcreate` },
+	{ key: 'sharedDriveApi', url: DRIVE_API },
+	{ key: 'sharedConsent', url: `${CONSOLE}/auth/overview` },
+	{ key: 'sharedPublish', url: `${CONSOLE}/auth/audience` },
+	{ key: 'sharedClient', url: `${CONSOLE}/auth/clients/create` },
+	{ key: 'sharedContinue' },
+] as const;
+
+/** What goes wrong most, by what the user sees. */
+export const SETUP_PROBLEMS = [
+	{ key: 'problemOtherAccount' },
+	{ key: 'problemApiOff' },
+	{ key: 'problemSevenDays' },
+	{ key: 'problemLostSecret' },
+] as const;
+
+export type SetupStepKey = (
+	| typeof SETUP_STEPS
+	| typeof SHARED_STEPS
+	| typeof SETUP_PROBLEMS
+)[number]['key'];
 
 const CLIENT_ID = /^\d+-[\da-z]+\.apps\.googleusercontent\.com$/u;
 

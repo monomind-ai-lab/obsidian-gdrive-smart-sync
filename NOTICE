@@ -3,6 +3,11 @@
 Smart Sync for Google Drive, Copyright (c) 2026 Monomind AI Lab, is released
 under the GNU General Public License version 3; see [LICENSE](LICENSE).
 
+Under section 7(b) of that license, copies and modified versions must keep the
+credit to Monomind that the plugin shows under About, at the end of its
+settings: "Copyright © 2026 Monomind". This term covers the parts written by
+Monomind AI Lab. It adds nothing to the terms of the two projects below.
+
 It is a fork that combines two MIT licensed projects. Their code stays under
 the copyright of its authors, and the MIT License requires that these notices
 travel with it:

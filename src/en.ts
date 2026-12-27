@@ -8,6 +8,7 @@ const pItem = (count: number) => p(count, 'item', 'items');
 const pcOperations = (count: number) => pc(count, 'operation', 'operations');
 
 const en: Translations = {
+	about: 'About',
 	addExclusionRule: 'Add exclusion rule',
 	addHeader: 'Add header',
 	addInclusionRule: 'Add inclusion rule',
@@ -24,6 +25,9 @@ const en: Translations = {
 	bidirectional: 'Bidirectional',
 	bidirectionalDescription: 'Changes on either side are copied to the other. Use this normally.',
 	bugTitle: 'Report a bug',
+	builtOn: 'Built on',
+	builtOnDescription:
+		'Drive Bridge, Copyright © 2026 Murat Mayadağ, and Vault Sync for Git, Copyright © 2026 Fadi, both under the MIT License.',
 	cancel: 'Cancel',
 	cancelled: 'Cancelled',
 	caseCollision: (names) =>
@@ -79,6 +83,8 @@ const en: Translations = {
 	controls: 'Controls',
 	createLocalDir: 'Create local folder',
 	createRemoteDir: 'Create remote folder',
+	creditDescription:
+		'Copyright © 2026 Monomind. Free software under the GNU General Public License, version 3, with no warranty. You may share and change it under that license. Copies and modified versions must keep this credit to Monomind.',
 	customHeaders: 'Custom headers',
 	customHeadersDescription:
 		'Extra HTTP headers on every Drive request, in plain text or the OS keychain. Drive needs none.',

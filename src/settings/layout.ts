@@ -26,6 +26,8 @@ export const HELP = 8000;
 export const HELP_LINK = 7900;
 export const HELP_LINK_CLASS = 'smart-sync-help-link';
 export const ABOUT = 9000;
+/** Who made the plugin, at the very end. */
+export const CREDIT = 9500;
 export const PAGE = {
 	advanced: 3000,
 	automaticSync: 1000,

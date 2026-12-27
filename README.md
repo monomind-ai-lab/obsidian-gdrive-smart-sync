@@ -35,6 +35,7 @@ GitHub modes also work with GitLab, Bitbucket, and Gitea, Forgejo or Codeberg.
 
 - **Sees every file.** It syncs the whole Drive folder with full Drive access, so anything that lands there—from an AI assistant, a script, a teammate or a backup job—comes into your vault on the next sync. Most Drive plugins only see files they created themselves.
 - **Nothing silently lost.** When a note was edited in two places, Smart merge combines both edits. Where they clash, only that file waits: you see both versions side by side and keep one, or both. No conflict files appear by themselves. A sync that would delete more than 50 files, or 5% of the vault, stops and asks. Vault deletions are confirmed in automatic syncs, and deleted files go to the trash on both sides.
+- **Syncs when you want.** Press Sync yourself, or let it sync at an interval you choose. Automatic syncs wait until you stop typing, and never replace a note you are editing.
 - **No markers in your notes.** No frontmatter, tags or sync markers are ever added to your files.
 - **Recovers on its own.** An interrupted sync picks up where it stopped; a failing file is skipped and named instead of blocking the rest; the last 30 syncs are listed in plain words.
 - **Private by design.** Your own Google Cloud OAuth client and your own GitHub token, kept in your device's secure storage; requests go only to the services you connect, plus a webhook URL if you set one. A public repository is refused unless you allow it. No telemetry, no analytics, no code downloaded at runtime.
@@ -46,7 +47,7 @@ GitHub modes also work with GitLab, Bitbucket, and Gitea, Forgejo or Codeberg.
 
 Build it (`bun install`, then `bun run build`) and copy `main.js`, `manifest.json` and `styles.css` from `dist/` into `.obsidian/plugins/gdrive-smart-sync/` in your vault, then enable **Smart Sync for Google Drive** in Community plugins. Once released, [BRAT](https://github.com/TfTHacker/obsidian42-brat) can install it too.
 
-Setup is a guided list of the four one-time Google Cloud steps, with a **Sign in with Google** button on desktop and phones—no terminal needed. For GitHub, paste the address of a private repository and a [fine-grained token](TECHNICAL.md#github-and-other-git-hosts). Settings export and import between devices, encrypted with your passphrase.
+The settings walk you through Google Cloud step by step, with a button for each of Google's pages and a **Sign in with Google** button on desktop and phones—no terminal needed. For GitHub, paste the address of a private repository and a [fine-grained token](TECHNICAL.md#github-and-other-git-hosts). Settings export and import between devices, encrypted with your passphrase.
 
 ## License and attribution
 

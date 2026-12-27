@@ -32,26 +32,43 @@ a leaked token would expose everything in that account's Drive.
 
 ### 2. Create an OAuth client in Google Cloud
 
-Sign in to [Google Cloud Console](https://console.cloud.google.com) with that
-account. The Google account page in Smart Sync lists the same four steps,
-each with a button to its Console page.
+**Set up a Google client** on the Google account page of the settings has every
+step below, with buttons to Google's pages.
+
+Google has two ways. **Personal mode** is the short one, for one Google account:
+
+1. Sign in to Google Cloud with the account from step 1. Only the account that
+   creates the client can use it.
+2. Open [Personal mode](https://console.cloud.google.com/auth/overview/personal).
+   Keep **Create a new project**, choose **Desktop app**, accept the terms and
+   press **Continue**. Press **Download JSON**: Google shows the client secret only
+   this once.
+3. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com),
+   check that the new project is selected at the top, and press **Enable**.
+4. Paste everything in the downloaded file into **OAuth client ID** in Smart Sync.
+   That fills in the ID and the secret.
+
+A client made this way needs no verification, shows no warning when you sign in,
+and its sign-in does not end after 7 days
+([Google's page on it](https://support.google.com/cloud/answer/15544987)). It
+cannot be changed to the other kind later.
+
+**The other way** is for several Google accounts, or when Personal mode is not
+offered:
 
 1. **Create a project**: project picker → **New project**. Any name works.
-2. **Enable the Drive API**: **APIs & Services → Library**, search for
-   **Google Drive API**, open it and press **Enable**.
-3. **Configure the consent screen**: **Google Auth Platform → Branding**. Fill
-   in an app name (for example _Smart Sync_) and your email as support and
-   developer contact. Save.
-4. **Set the audience**: **Google Auth Platform → Audience**. Choose
-   **External**, then press **Publish app** so the status reads
-   **In production**. In _Testing_ status refresh tokens expire after 7 days
-   and sync stops.
-5. **Create the client**: **Google Auth Platform → Clients → Create client**.
-   Application type **Desktop app**, any name. Copy the **client ID** and
-   **client secret**, or download the client's JSON: pasting the whole JSON
-   into the client ID field fills in both.
+2. **Enable the Drive API** for it, as above.
+3. **Configure the consent screen**: **Google Auth Platform → Get started**. Enter
+   an app name (for example _Vault sync_) and your email, choose **External**,
+   enter your email as the contact, agree to the policy and press **Create**.
+4. **Publish**: under **Audience**, press **Publish app** so the status reads
+   **In production**. In _Testing_, sign-ins end after 7 days and sync stops. You do
+   not need to submit the app for verification.
+5. **Create the client**: **Clients → Create client**, type **Desktop app**, any
+   name. Press **Download JSON** and paste it as in step 4 above.
 
-You do not need to submit the app for verification. It is only used by you.
+When you sign in with a client of this kind, Google warns that it has not verified
+the app.
 
 ### 3. Get a refresh token (optional)
 
@@ -60,7 +77,8 @@ on desktop and on phones. The methods below end with the same kind of token
 and are useful if you want one token for every device, or for rclone on a
 backup server.
 
-In every method Google warns that the app is not verified. Press
+Unless the client was made in Personal mode, Google warns that the app is not
+verified. Press
 **Advanced → Go to \<app name\> (unsafe)**: it is your own client, so the
 warning is expected.
 
@@ -153,7 +171,7 @@ below. Otherwise:
    A token from step 3 (the `eyJ…` string, the JSON, or only its
    `refresh_token` value) can be pasted there instead; with the client ID,
    secret and a token at hand, those three fields and **Connect** are all it
-   takes. The four Google Cloud steps are on the **Set up a Google client**
+   takes. The Google Cloud steps are on the **Set up a Google client**
    page, linked from the same page.
 4. **Base directory**: the Drive folder for this vault. It defaults to the
    vault name and is created on the first sync. Every device syncing the same
@@ -413,18 +431,18 @@ The main screen is grouped by purpose:
   account page.
 - **Where it syncs**: Google Drive, GitHub, or both. In GitHub mode the settings
   that only concern Drive are hidden.
-- **How it syncs**: Sync strategy, Conflict resolve strategy, Automatic sync
-  (the entry shows how many are on) and Filter rules (the rule count).
+- **How it syncs**: Sync strategy, Conflict resolve strategy, When to sync
+  (the entry shows your choice) and Filter rules (the rule count).
 - **Deletions**: Never delete on Drive and Delete to trash.
 - **Google Drive**: Google account and Base directory.
 - **GitHub** (or the service you picked): see
   [GitHub and other Git hosts](#github-and-other-git-hosts).
 - **Advanced**, then the Help and support card (its title opens the help
-  page) and [Support](#support).
+  page), [Support](#support) and, at the end, **About** with the credits.
 
 | Entry            | Holds                                                                                                                                              |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Automatic sync   | [Features](#features)                                                                                                                              |
+| When to sync     | [Features](#features)                                                                                                                              |
 | Filter rules     | [Filter rules](#filter-rules)                                                                                                                      |
 | Advanced         | [Controls](#controls), Google Drive (Drive scan), [Miscellaneous](#miscellaneous), Smart merge, [Webhooks](#webhooks), [Development](#development) |
 | Help and support | The setup guide, a bug report, a feature request and the problem report                                                                            |
@@ -454,14 +472,23 @@ The main screen is grouped by purpose:
 
 ### Features
 
-| Setting                      | Default    | Recommended               | What it does                                                                                                                                                                                                                     |
-| ---------------------------- | ---------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Realtime sync                | off, 5 s   | desktop: on · mobile: off | Syncs shortly after you edit a file.                                                                                                                                                                                             |
-| Realtime sync fast mode      | on         | on                        | Realtime syncs reuse the last remote listing instead of scanning Drive, so they only push your own changes. Remote changes arrive with the next startup, scheduled or manual sync.                                               |
-| Sync when leaving Obsidian   | on         | on                        | Syncs as soon as Obsidian goes to the background or loses focus, but only if files changed since the last sync. On mobile this is what pushes a note you just wrote before you switch apps.                                      |
-| Sync a note when you open it | on         | on                        | Opening a note syncs just that note first, so a newer version from Drive arrives before you edit. At most every 30 s, and every 2 minutes per note; not while paused, offline or syncing. Fastest with Drive scan: Changes only. |
-| Startup sync                 | on, 5 s    | on                        | Syncs once after Obsidian starts.                                                                                                                                                                                                |
-| Scheduled sync               | on, 15 min | on, 5–15 min              | Periodic full sync; this is what picks up files other apps add to Drive.                                                                                                                                                         |
+| Setting                      | Default        | Recommended               | What it does                                                                                                                                                                                                                     |
+| ---------------------------- | -------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| When to sync                 | At an interval | your choice               | **Only when I press Sync**: nothing starts by itself. **At an interval**: a sync starts at the interval and at no other time. **Custom**: the switches below, each on its own. GitHub follows its own [setting](#push-and-pull). |
+| Interval                     | 15 min         | 5–30 min                  | With _At an interval_. A plain number means minutes, and the shortest is 1 min. It also counts while Obsidian is closed or in the background: when it has passed, a sync starts as you come back.                                |
+| Realtime sync                | off, 5 s       | desktop: on · mobile: off | Syncs shortly after you edit a file.                                                                                                                                                                                             |
+| Realtime sync fast mode      | on             | on                        | Realtime syncs reuse the last remote listing instead of scanning Drive, so they only push your own changes. Remote changes arrive with the next startup, scheduled or manual sync.                                               |
+| Sync when leaving Obsidian   | on             | on                        | Syncs as soon as Obsidian goes to the background or loses focus, but only if files changed since the last sync. On mobile this is what pushes a note you just wrote before you switch apps.                                      |
+| Sync a note when you open it | on             | on                        | Opening a note syncs just that note first, so a newer version from Drive arrives before you edit. At most every 30 s, and every 2 minutes per note; not while paused, offline or syncing. Fastest with Drive scan: Changes only. |
+| Startup sync                 | on, 5 s        | on                        | Syncs once after Obsidian starts.                                                                                                                                                                                                |
+| Scheduled sync               | on, 15 min     | on, 5–15 min              | Periodic full sync; this is what picks up files other apps add to Drive.                                                                                                                                                         |
+
+The rows from _Realtime sync_ down belong to _Custom_.
+
+Automatic syncs do not get in the way while you write: they wait until you have not
+typed for 15 seconds. A note that you change after a sync looked at it is never
+replaced or deleted by that sync. The next one takes your newer version, and merges
+it if it changed on Drive as well.
 
 ### Controls
 
@@ -566,7 +593,7 @@ the notice says how many files that are.
 With GitHub alone, **Start sync** does both at once.
 
 **Sync with GitHub automatically** is off. On, each sync with Google Drive also
-pushes, and with GitHub alone the times under [Automatic sync](#features) apply.
+pushes, and with GitHub alone [When to sync](#features) decides.
 Pulling next to Google Drive always stays yours to start.
 
 With Google Drive on, what a pull deletes or renames goes from Drive as well, even while _Never delete
@@ -726,7 +753,7 @@ a message about the token until you enter a new one.
   header, or the file menu) syncs only that file and the folders above it,
   with the usual strategies. Other files and their records are left as they
   are.
-- **Pausing:** _Pause automatic sync_ (top of the Automatic sync page, or
+- **Pausing:** _Pause automatic sync_ (on the _When to sync_ page, or
   the command palette) skips every automatic sync on this device until
   resumed; manual syncs still run. The status bar reads _Auto sync paused_,
   and adds _no sync for a while_ when scheduled syncs have not completed for

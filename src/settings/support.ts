@@ -7,7 +7,7 @@ import { VERSION } from '@/modules/event-bus';
 import { releaseNotesUrl } from '@/modules/whats-new';
 import type { HelpItem } from './help-list';
 import { asHelpRow, HelpListModal } from './help-list';
-import { ABOUT, HELP, HELP_LINK, HELP_LINK_CLASS, PAGE } from './layout';
+import { ABOUT, CREDIT, HELP, HELP_LINK, HELP_LINK_CLASS, PAGE } from './layout';
 import { buildReport } from './problem-report';
 import { s } from './utils';
 
@@ -17,6 +17,9 @@ const REPO_URL = 'https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync'
 // Little stars that fly out of the star link; global.css places each one.
 const BURST_STARS = 6;
 const SPARKLE = 'M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6z';
+
+/** The plugin's own name, which stays the same in every language. */
+const PLUGIN_NAME = 'Smart Sync for Google Drive';
 
 export type SupportSettingTranslations = {
 	helpAndSupport: string;
@@ -35,6 +38,10 @@ export type SupportSettingTranslations = {
 	featureTitle: string;
 	problemReportHint: string;
 	selectAll: string;
+	about: string;
+	builtOn: string;
+	builtOnDescription: string;
+	creditDescription: string;
 };
 
 function platformName() {
@@ -140,6 +147,26 @@ export default function supportSettings({
 				]),
 			),
 		},
+		[CREDIT]: s(
+			(self) => ({
+				heading: translate('about'),
+				items: Object.values(self).map((node) => node(node)) as never,
+				type: 'group',
+			}),
+			{
+				1000: s(() => ({
+					desc: translate('builtOnDescription'),
+					name: translate('builtOn'),
+					search: false,
+				})),
+				// NOTICE asks every copy to keep this row.
+				2000: s(() => ({
+					desc: translate('creditDescription'),
+					name: PLUGIN_NAME,
+					search: false,
+				})),
+			},
+		),
 		[HELP]: s(
 			(self) => ({
 				items: Object.values(self).map((node) => node(node)) as never,
