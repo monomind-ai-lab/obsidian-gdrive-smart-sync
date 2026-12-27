@@ -309,6 +309,8 @@ export default class GdriveFs implements RootFs {
 		});
 		this.ownChanges.wrote(response.json<DriveFile>());
 		this.dropCache(oldKey);
+		// It may be written to under its new name next.
+		this.ids.set(newKey, id);
 	}
 
 	/** Drive folders always need an existing parent id, so missing parents are created regardless of `recursive`. */

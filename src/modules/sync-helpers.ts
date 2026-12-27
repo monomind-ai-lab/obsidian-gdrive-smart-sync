@@ -10,6 +10,7 @@ import type {
 } from '@/sync';
 import type { ConflictDesk } from '@/sync/conflict-desk';
 import type { SkipState } from '@/sync/skip-list';
+import type { KnownRenames } from '@/sync/utils/known-renames';
 import type { IsRename } from '@/sync/utils/verified-renames';
 import type { RecordStatsMap, Stat, StatsMap, TogglableValue } from '@/types';
 import { EditedMeanwhileError } from '@/fs/vault/edit-guard';
@@ -18,6 +19,7 @@ import { getMessage } from '@/shared/error';
 import { convertMoves, CreateRemoteDir, taskMap, Upload } from '@/sync';
 import { countOutcome } from '@/sync/skip-list';
 import followRenames from '@/sync/utils/follow-renames';
+import followKnownRenames from '@/sync/utils/known-renames';
 import type { Dispatch } from './event-bus';
 import type { Infras } from './registrar';
 import type { RemoteLister, TaskInfo } from './sync';
@@ -136,20 +138,23 @@ export function findMoves(
 		log,
 		records,
 		remoteStats,
+		renames,
+		taskFactory,
 	}: {
 		isRename: IsRename;
 		localStats: StatsMap;
 		log: (line: string) => void;
 		records: RecordStatsMap;
 		remoteStats: StatsMap;
+		renames: KnownRenames;
+		taskFactory: TaskFactory;
 	},
 ) {
 	const stats = { isRename, localStats, records, remoteStats };
-	const moved = convertMoves(
-		followRenames(tasks, translate, stats),
-		translate,
-		records,
-		isRename,
+	const moved = followKnownRenames(
+		convertMoves(followRenames(tasks, translate, stats), translate, records, isRename),
+		renames,
+		{ ...stats, taskFactory, translate },
 	);
 	const converted = tasks.length - moved.length;
 	if (converted) log(`Discovered and converted ${converted} move task(s).`);

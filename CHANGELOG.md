@@ -22,6 +22,8 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
 - Syncs that follow each other within seconds no longer take this device's own uploads
   for changes made elsewhere.
 - After you confirm a review, the progress window no longer keeps asking with an empty list.
+- A note renamed and also edited before the next sync stays one note.
+- A sync that fails before it starts says why in the progress window.
 - Nothing syncs by itself before a Google account is connected.
 - The settings explain every step in Google Cloud, with Google's shorter Personal
   mode first, and what to do when something goes wrong.

@@ -701,7 +701,8 @@ a message about the token until you enter a new one.
   under Deletions), nothing you delete in the vault is deleted on Drive; only
   what you [pull](#push-and-pull) from a repository is. A file or folder you
   rename or move is renamed on Drive too, once its contents match the synced
-  version. One you rename and also edit before the next sync goes up as a new
+  version. A note you rename in Obsidian and also edit before the next sync is
+  renamed there as well, then updated. Renamed and edited outside Obsidian, it goes up as a new
   note, and the old one stays on Drive. A deleted file stays on Drive and is marked as kept on this device, so later syncs neither
   delete it nor download it again. The mark goes when the file changes on
   Drive (the new version downloads), comes back in the vault, or is removed

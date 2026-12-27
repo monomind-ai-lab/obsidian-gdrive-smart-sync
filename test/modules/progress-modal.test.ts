@@ -182,7 +182,7 @@ test('stop cancels the sync and waits for it to end; hide just closes', async ()
 	expect(events('syncCanceled')).toHaveLength(1);
 	expect(stopped).toBe(false);
 	const before = listeners.get('syncTerminated')?.size ?? 0;
-	emit('syncTerminated');
+	emit('syncTerminated', { result: 'completed' });
 	await stopping;
 	expect(stopped).toBe(true);
 	// The one-off wait unsubscribes itself.
@@ -196,10 +196,10 @@ test('stop cancels the sync and waits for it to end; hide just closes', async ()
 test('a finished sync without failures offers done', async () => {
 	const { emit, modal, spy } = setup();
 	// Closed: nothing to show.
-	emit('syncTerminated');
+	emit('syncTerminated', { result: 'completed' });
 	expect(modal.contentEl.childElementCount).toBe(0);
 	emit('syncStarted', { trigger: 'manual' });
-	emit('syncTerminated');
+	emit('syncTerminated', { result: 'completed' });
 	expect(visibleButtons(modal.contentEl)).toStrictEqual(['done']);
 	await lastButton('done').click();
 	expect(spy.closed).toBe(true);
@@ -216,7 +216,7 @@ test('failed tasks open the modal and are listed once', () => {
 	};
 	emit('taskFailed', failure);
 	emit('taskFailed', { ...failure, key: 'b.md' });
-	emit('syncTerminated');
+	emit('syncTerminated', { result: 'completed' });
 	expect(text('progress-description')).toBe('failedTasksDescription 2');
 	expect(shown('progress-description')).toBe(true);
 	expect(shown('progress-details')).toBe(true);
@@ -228,7 +228,7 @@ test('failed tasks open the modal and are listed once', () => {
 	modal.close();
 	emit('syncStarted', { trigger: 'manual' });
 	emit('taskFailed', { ...failure, key: 'c.md' });
-	emit('syncTerminated');
+	emit('syncTerminated', { result: 'completed' });
 	const again = [...modal.contentEl.querySelectorAll('.smart-sync-failed-task-path')];
 	expect(again.map((el) => el.textContent)).toStrictEqual(['c.md']);
 	expect(text('progress-description')).toBe('failedTasksDescription 1');
@@ -380,4 +380,12 @@ test('a preview opens its own window with the plan, or says everything is in syn
 	resetSpies();
 	emit('requestPreview', []);
 	expect(settings.at(-1)?.settingEl.parentElement?.textContent).toContain('previewNothing');
+});
+
+test('a sync that fails before its first file says why', () => {
+	const { emit, shown, text } = setup();
+	emit('syncStarted', { trigger: 'manual' });
+	emit('syncTerminated', { error: 'Connect a Google account', result: 'failed' });
+	expect(shown('progress-description')).toBe(true);
+	expect(text('progress-description')).toContain('Connect a Google account');
 });

@@ -7,6 +7,7 @@ import type { BaseTask, ConflictResolver, Decider, TaskNames } from '@/sync';
 import type { ConflictQuestion, WaitingConflicts } from '@/sync/conflict-desk';
 import type { KeptOnRemote, PassedOnDeletions } from '@/sync/keep-on-remote';
 import type { SkipState } from '@/sync/skip-list';
+import type { KnownRenames } from '@/sync/utils/known-renames';
 import type { GlobMatchRule, MaybePromise, Progress, Stat, TogglableValue } from '@/types';
 import type { GlobMatchResult } from '@/utils/glob-match';
 import { getMessage } from '@/shared/error';
@@ -26,6 +27,7 @@ import { narrowTo } from '@/sync/narrow';
 import { prepareReporter, sortTasks } from '@/sync/plan-helpers';
 import findSameSizeDifferences from '@/sync/same-size';
 import { withoutSkipped } from '@/sync/skip-list';
+import { settleRenames } from '@/sync/utils/known-renames';
 import findVerifiedRenames from '@/sync/utils/verified-renames';
 import { prepareGlobMatch } from '@/utils/glob-match';
 import type { Dispatch, On } from './event-bus';
@@ -152,6 +154,7 @@ export default class Sync {
 		neverDeleteRemote: boolean;
 		keptOnRemote: KeptOnRemote;
 		passedOnDeletions: PassedOnDeletions;
+		renames: KnownRenames;
 		skipState: SkipState;
 		exclusionRules: Array<GlobMatchRule>;
 		inclusionRules: Array<GlobMatchRule>;
@@ -320,11 +323,13 @@ export default class Sync {
 		const records = new Map(await record.entries());
 		const localStats = withinSize(localPruner(localList), settings);
 		const remoteStats = withinSize(remotePruner(remoteList), settings);
-		const { passedOnDeletions } = settings;
+		const { passedOnDeletions, renames } = settings;
 		const settled = !preview && settlePassedOn(passedOnDeletions, localStats, remoteStats);
-		if ((hideKeptOnRemote(kept, localStats, remoteStats, records) && !preview) || settled)
-			void ctx.saveSettings();
-		if (options.only) narrowTo(options.only, { localStats, records, remoteStats });
+		const renamesSettled = !preview && settleRenames(renames, records);
+		const hidden = hideKeptOnRemote(kept, localStats, remoteStats, records) && !preview;
+		if (hidden || settled || renamesSettled) void ctx.saveSettings();
+		if (options.only)
+			narrowTo(options.only, { localStats, records, remoteStats }, renames[options.only]);
 		for (const names of leaveOutCaseCollisions({ localStats, records, remoteStats }))
 			new Notice(translate('caseCollision', names.join(', ')), 15_000);
 		dispatch(
@@ -372,6 +377,8 @@ export default class Sync {
 				log: (line) => dispatch('logSync', line),
 				records,
 				remoteStats,
+				renames,
+				taskFactory,
 			});
 
 		if (settings.neverDeleteRemote) {
