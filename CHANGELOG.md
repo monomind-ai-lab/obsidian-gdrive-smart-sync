@@ -28,3 +28,6 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
   Drive. A setting turns that off.
 - A note renamed on one device and edited on another stays one note.
 - Removed: the donation link and the _Merge markers_ settings.
+- A sync reads only the vault's folder on Google Drive. Before, the first sync, and
+  one each day, listed every file in the account, which took minutes on a large
+  Drive while the progress stayed at 0/1.

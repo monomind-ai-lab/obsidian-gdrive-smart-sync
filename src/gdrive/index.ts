@@ -147,6 +147,9 @@ export default class Gdrive {
 				instantiate: (request) =>
 					new GdriveFs(request, this.moduleSettings, memoryDB, {
 						log: (line) => dispatch('logSync', line),
+						// Folders, until the files are known: a large vault takes a while.
+						onScan: (completed, total) =>
+							dispatch('remoteWalkProgress', { completed, total }),
 						persistentDB: indexedDB,
 						rootKey: normalizeBaseDir(this.moduleSettings.baseDirectory),
 					}),

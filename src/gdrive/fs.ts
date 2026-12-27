@@ -9,6 +9,7 @@ import createRangeReadStream from '@/shared/read-stream';
 import { chunkSize, concurrency } from '@/utils/pipe';
 import type { DriveFile, DriveFileList } from './api';
 import type { RemoteScan, SnapshotDB } from './changes';
+import type { ScanProgress } from './tree';
 import type { RequestOrThrow } from './vault-tag';
 import {
 	DRIVE_API,
@@ -21,6 +22,7 @@ import {
 	toFileStat,
 } from './api';
 import { applyChanges, fullScanReason, getStartToken, snapshotStore } from './changes';
+import { addContents } from './tree';
 import { guessMimeType, resumableUpload, singleUpload } from './upload';
 import { findFolderByTag, getLocalVaultId, reconcileTag, tagCreatedFolder } from './vault-tag';
 
@@ -32,7 +34,6 @@ export type GdriveFsOptions = {
 
 export type GdriveDB = DatabaseSync<{ gdriveIds: string }, { gdriveIdsMarker?: string }>;
 
-const PAGE_SIZE = 1000;
 const WRITE_FIELDS = 'id,md5Checksum';
 const ROOT_ID = 'root';
 
@@ -55,6 +56,7 @@ export default class GdriveFs implements RootFs {
 	private readonly ids: StoreSync<string>;
 	private readonly snapshots: ReturnType<typeof snapshotStore>;
 	private readonly log: (line: string) => void;
+	private readonly onScan?: ScanProgress;
 	private readonly persistentDB?: SnapshotDB;
 	/** The vault's base folder key; only this key gets the vault-id tag (#78). */
 	private readonly rootKey?: string;
@@ -66,11 +68,18 @@ export default class GdriveFs implements RootFs {
 		{
 			persistentDB,
 			log,
+			onScan,
 			rootKey,
-		}: { persistentDB?: SnapshotDB; log?: (line: string) => void; rootKey?: string } = {},
+		}: {
+			persistentDB?: SnapshotDB;
+			log?: (line: string) => void;
+			onScan?: ScanProgress;
+			rootKey?: string;
+		} = {},
 	) {
 		this.snapshots = snapshotStore(persistentDB);
 		this.persistentDB = persistentDB;
+		this.onScan = onScan;
 		this.rootKey = rootKey;
 		this.log = log ?? (() => {});
 		this.ids = memoryDB.getStore('gdriveIds');
@@ -353,15 +362,15 @@ export default class GdriveFs implements RootFs {
 	private readonly getJson = async (url: string) =>
 		(await this.requestOrThrow(url, { method: 'GET' })).json();
 
-	/** Every visible Drive file, from the changes since the last scan when that is allowed. */
-	private async listEverything(): Promise<Array<DriveFile>> {
+	/** Everything in the folder, from the changes since the last scan when that is allowed. */
+	private async listEverything(rootId: string): Promise<Array<DriveFile>> {
 		if (this.options.remoteScan !== 'changes') {
 			this.log('Drive scan: full scan (setting).');
-			return this.listAllFiles();
+			return this.listTree(rootId);
 		}
 		const { userId } = this.options;
 		const snapshot = await this.snapshots.load();
-		let reason = fullScanReason(snapshot, userId);
+		let reason = fullScanReason(snapshot, { rootId, userId });
 		if (snapshot && !reason)
 			try {
 				const { snapshot: next, changed } = await applyChanges(this.getJson, snapshot);
@@ -374,33 +383,20 @@ export default class GdriveFs implements RootFs {
 			}
 		this.log(`Drive scan: full scan (${reason}).`);
 		const token = await getStartToken(this.getJson);
-		const files = await this.listAllFiles();
-		await this.snapshots.save({ files, scannedAt: Date.now(), token, userId });
+		const files = await this.listTree(rootId);
+		await this.snapshots.save({ files, rootId, scannedAt: Date.now(), token, userId });
 		return files;
 	}
 
-	private async listAllFiles(): Promise<Array<DriveFile>> {
-		const all: Array<DriveFile> = [];
-		let pageToken: string | undefined;
-		do {
-			const query: Record<string, string> = {
-				fields: `nextPageToken,files(${FILE_FIELDS})`,
-				pageSize: String(PAGE_SIZE),
-				q: 'trashed = false',
-			};
-			if (pageToken) query.pageToken = pageToken;
-			const parsed = (await this.getJson(
-				buildUrl(DRIVE_API, '/files', query),
-			)) as DriveFileList;
-			all.push(...(parsed.files ?? []));
-			pageToken = parsed.nextPageToken;
-		} while (pageToken);
-		return all;
+	private async listTree(rootId: string): Promise<Array<DriveFile>> {
+		const files = new Map<string, DriveFile>();
+		await addContents(this.getJson, files, [rootId], this.onScan);
+		return [...files.values()];
 	}
 
 	/**
-	 * Fetches every visible file in one paginated query, then walks the tree
-	 * under the requested key so the reporter can steer traversal.
+	 * Fetches everything in the folder first, then walks its tree so the reporter
+	 * can steer traversal.
 	 */
 	async list(key: string, reporter: ListReporter): Promise<Array<Stat>> {
 		const startId =
@@ -408,7 +404,7 @@ export default class GdriveFs implements RootFs {
 				? await this.resolveRoot(key)
 				: (this.resolveId(key) ?? (await this.resolveIdFresh(key)));
 		if (startId === undefined) throw notFoundError(key);
-		const all = await this.listEverything();
+		const all = await this.listEverything(startId);
 
 		this.ids.clear();
 		this.ids.set(key, startId);

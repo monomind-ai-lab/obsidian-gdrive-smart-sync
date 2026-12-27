@@ -32,6 +32,7 @@ const folder = (id: string, parent = 'root'): DriveFile => ({
 });
 const snapshot = (files: Array<DriveFile>): Snapshot => ({
 	files,
+	rootId: 'root',
 	scannedAt: 1000,
 	token: 't1',
 	userId: 'user-1',
@@ -132,12 +133,53 @@ test('the start token comes from Drive or the scan fails', async () => {
 
 test('a snapshot is used for a day, for the same account only', () => {
 	const taken = snapshot([]);
-	expect(fullScanReason(taken, 'user-1', 1000 + FULL_SCAN_INTERVAL - 1)).toBeUndefined();
-	expect(fullScanReason(taken, 'user-1', 1000 + FULL_SCAN_INTERVAL)).toBe('daily check');
-	expect(fullScanReason(taken, 'user-2', 2000)).toBe('another account');
-	expect(fullScanReason(undefined, 'user-1', 2000)).toBe('first sync');
+	const here = { rootId: 'root', userId: 'user-1' };
+	expect(fullScanReason(taken, here, 1000 + FULL_SCAN_INTERVAL - 1)).toBeUndefined();
+	expect(fullScanReason(taken, here, 1000 + FULL_SCAN_INTERVAL)).toBe('daily check');
+	expect(fullScanReason(taken, { ...here, userId: 'user-2' }, 2000)).toBe('another account');
+	expect(fullScanReason(taken, { ...here, rootId: 'other' }, 2000)).toBe('another folder');
+	expect(fullScanReason(undefined, here, 2000)).toBe('first sync');
 	// A clock set back is not trusted either.
-	expect(fullScanReason(taken, 'user-1', 500)).toBe('daily check');
+	expect(fullScanReason(taken, here, 500)).toBe('daily check');
+});
+
+test('changes elsewhere on Drive are ignored; what moves out of the vault folder goes', async () => {
+	const { json, urls } = drive({
+		'/changes?t1': {
+			changes: [
+				{ file: note('stranger', 'photos'), fileId: 'stranger' },
+				{ file: folder('photos', 'top'), fileId: 'photos' },
+				{ file: { ...note('shared'), parents: undefined }, fileId: 'shared' },
+				{ fileId: 'never-seen', removed: true },
+				{ file: note('leaves', 'photos'), fileId: 'leaves' },
+				{ file: note('stays', 'inside'), fileId: 'stays' },
+			],
+			newStartPageToken: 't2',
+		},
+	});
+	const { changed, snapshot: next } = await applyChanges(
+		json,
+		snapshot([folder('inside'), note('leaves', 'inside')]),
+	);
+	expect(changed).toBe(2);
+	expect(next.files.map(({ id }) => id).toSorted()).toStrictEqual(['inside', 'stays']);
+	expect(urls).toHaveLength(1);
+});
+
+test('a note moved into a new folder is kept, whichever change comes first', async () => {
+	const moved = { file: note('moved', 'new'), fileId: 'moved' };
+	const made = { file: folder('new'), fileId: 'new' };
+	for (const changes of [
+		[moved, made],
+		[made, moved],
+	]) {
+		const { json } = drive({
+			'/changes?t1': { changes, newStartPageToken: 't2' },
+			"/files?'new' in parents and trashed = false": { files: [note('moved', 'new')] },
+		});
+		const { snapshot: next } = await applyChanges(json, snapshot([note('moved')]));
+		expect(next.files.map(({ id }) => id).toSorted()).toStrictEqual(['moved', 'new']);
+	}
 });
 
 test('a multi-page changes list is followed to its end token', async () => {

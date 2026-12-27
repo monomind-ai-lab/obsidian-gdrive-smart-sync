@@ -680,16 +680,17 @@ a message about the token until you enter a new one.
   adopts the tag it finds; a folder already tagged for a different vault, or
   found only in the trash, fails the sync with a clear message rather than
   being taken over or recreated.
-- **Drive scan:** _Full scan_ lists every visible Drive file each sync.
+- **Drive scan:** _Full scan_ lists the whole vault folder each sync, up to
+  50 folders per request; the rest of your Drive is never listed.
   _Changes only_ keeps that list on the device (IndexedDB, with a Drive
   changes token) and asks Drive only what changed since. A folder new to the
   list, such as one restored from the trash, is listed with its contents. It
   falls back to a full scan on the first sync, once a day, for another
-  account, and whenever Drive rejects the token or a changes page fails.
+  account or folder, and whenever Drive rejects the token or a changes page fails.
   Clearing records drops the list too. The sync log names the scan each
   time: `Drive scan: changes only (3 change(s)).` or `Drive scan: full scan
 (first sync).`, with the reason (first sync, daily check, another account,
-  changes could not be read, setting).
+  another folder, changes could not be read, setting).
 - **Files that keep failing:** a file whose sync fails three times in a row
   goes on this device's skip list, with a notice naming it. Later syncs leave
   it out, and Last sync adds _1 file skipped_. **Retry** under Advanced →

@@ -1,12 +1,16 @@
 import type { StoreAsync } from '@/shared/key-value-store';
-import type { DriveFile, DriveFileList } from './api';
+import type { DriveFile } from './api';
+import type { Json } from './tree';
 import { DRIVE_API, FILE_FIELDS, FOLDER_MIME, buildUrl } from './api';
+import { addContents } from './tree';
 
 export type RemoteScan = 'full' | 'changes';
 
-/** Every visible Drive file as of `token`, so the next scan only asks what changed since. */
+/** Everything in the vault's folder as of `token`, so the next scan only asks what changed since. */
 export type Snapshot = {
 	userId: string;
+	/** The folder that was listed. Missing in snapshots from before only that folder was. */
+	rootId?: string;
 	token: string;
 	scannedAt: number;
 	files: Array<DriveFile>;
@@ -32,8 +36,6 @@ type ChangeList = {
 	newStartPageToken?: string;
 };
 
-type Json = (url: string) => Promise<unknown>;
-
 const PAGE_SIZE = 1000;
 /** Changes only still lists everything once a day, to catch whatever the changes missed. */
 export const FULL_SCAN_INTERVAL = 24 * 60 * 60 * 1000;
@@ -55,6 +57,11 @@ export async function applyChanges(
 ): Promise<{ snapshot: Snapshot; changed: number }> {
 	let changed = 0;
 	const files = new Map(snapshot.files.map((file) => [file.id, file]));
+	// Changes come from the whole Drive. What moves out of the vault's folder leaves the list.
+	const isInside = ({ parents }: DriveFile) => {
+		const parent = parents?.[0];
+		return parent !== undefined && (parent === snapshot.rootId || files.has(parent));
+	};
 	// A folder new to the snapshot, restored from the trash say, may bring files with no change of their own.
 	const arrivedFolders: Array<string> = [];
 	let pageToken = snapshot.token;
@@ -71,14 +78,14 @@ export async function applyChanges(
 			// Shared drive changes carry no file of ours.
 			if (changeType && changeType !== 'file') continue;
 			const id = file?.id ?? fileId;
-			if (!id) continue;
+			const inside = file && !removed && !file.trashed && isInside(file);
+			if (!id || (!inside && !files.has(id))) continue;
 			changed++;
-			if (removed || !file || file.trashed) files.delete(id);
-			else {
+			if (inside) {
 				const { trashed: _, ...kept } = file;
 				if (kept.mimeType === FOLDER_MIME && !files.has(id)) arrivedFolders.push(id);
 				files.set(id, kept);
-			}
+			} else files.delete(id);
 		}
 		if (!page.newStartPageToken) {
 			if (!page.nextPageToken)
@@ -93,31 +100,15 @@ export async function applyChanges(
 	};
 }
 
-async function addContents(json: Json, files: Map<string, DriveFile>, folders: Array<string>) {
-	const queue = [...folders];
-	for (let folder = queue.shift(); folder; folder = queue.shift()) {
-		let pageToken: string | undefined;
-		do {
-			const query: Record<string, string> = {
-				fields: `nextPageToken,files(${FILE_FIELDS})`,
-				pageSize: String(PAGE_SIZE),
-				q: `'${folder}' in parents and trashed = false`,
-			};
-			if (pageToken) query.pageToken = pageToken;
-			const page = (await json(buildUrl(DRIVE_API, '/files', query))) as DriveFileList;
-			for (const file of page.files ?? []) {
-				if (file.mimeType === FOLDER_MIME && !files.has(file.id)) queue.push(file.id);
-				files.set(file.id, file);
-			}
-			pageToken = page.nextPageToken;
-		} while (pageToken);
-	}
-}
-
 /** Why the snapshot cannot be used and a full scan runs, or undefined when it can. */
-export function fullScanReason(snapshot: Snapshot | undefined, userId: string, now = Date.now()) {
+export function fullScanReason(
+	snapshot: Snapshot | undefined,
+	{ userId, rootId }: { userId: string; rootId: string },
+	now = Date.now(),
+) {
 	if (!snapshot) return 'first sync';
 	if (snapshot.userId !== userId) return 'another account';
+	if (snapshot.rootId !== rootId) return 'another folder';
 	// A clock set back is not trusted either.
 	if (now - snapshot.scannedAt >= FULL_SCAN_INTERVAL || now < snapshot.scannedAt)
 		return 'daily check';
