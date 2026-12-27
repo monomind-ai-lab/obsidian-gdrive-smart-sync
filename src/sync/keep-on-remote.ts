@@ -1,6 +1,7 @@
 import type { RecordStatsMap, StatsMap } from '@/types';
 import { isSub } from '@/shared/path';
 import type { BaseTask, TaskFactory } from './index';
+import MoveRemote from './tasks/move-remote';
 import RemoveRemote from './tasks/remove-remote';
 
 /**
@@ -39,8 +40,8 @@ export function settlePassedOn(
 }
 
 /**
- * The planned Drive deletions that go ahead: those passed on, and the folders they leave
- * empty. `onRemote` has every item on Drive, also what the filters leave out, so that a
+ * The planned Drive deletions that go ahead: those passed on, and the folders that they and
+ * the planned moves leave empty. `onRemote` has every item on Drive, also what the filters leave out, so that a
  * folder never takes anything else with it; without a full list, folders stay.
  */
 export function findPassedOn(
@@ -50,11 +51,14 @@ export function findPassedOn(
 ): Set<BaseTask> {
 	const removals = tasks.filter((task) => task instanceof RemoveRemote);
 	const files = removals.filter(({ key, remote }) => !remote.isDir && key in passedOn);
-	const going = new Set(files.map(({ key }) => key));
+	const moved = tasks.flatMap((task) =>
+		task instanceof MoveRemote ? [task.options.oldKey] : [],
+	);
+	const going = new Set([...files.map(({ key }) => key), ...moved]);
 	const allowed = new Set<BaseTask>(files);
 	if (!onRemote) return allowed;
 	const folders = removals
-		.filter(({ key, remote }) => remote.isDir && files.some((file) => isSub(key, file.key)))
+		.filter(({ key, remote }) => remote.isDir && [...going].some((path) => isSub(key, path)))
 		.toSorted((a, b) => b.key.length - a.key.length);
 	for (const folder of folders) {
 		if (![...onRemote].every((key) => !isSub(folder.key, key) || going.has(key))) continue;

@@ -361,6 +361,15 @@ export default class Sync {
 			return { result: 'noop' };
 		}
 
+		// Before deletions are held back: a rename is a deletion and a new file, and loses nothing.
+		if (detectMoves)
+			tasks = findMoves(tasks, translate, {
+				localStats,
+				log: (line) => dispatch('logSync', line),
+				records,
+				remoteStats,
+			});
+
 		if (settings.neverDeleteRemote) {
 			const before = Object.keys(kept).length;
 			const allowed = findPassedOn(
@@ -376,14 +385,6 @@ export default class Sync {
 				void ctx.saveSettings();
 			}
 		}
-
-		if (detectMoves)
-			tasks = findMoves(tasks, translate, {
-				localStats,
-				log: (line) => dispatch('logSync', line),
-				records,
-				remoteStats,
-			});
 
 		dispatch('logSync', `Planning finished with ${tasks.length} task(s).`);
 

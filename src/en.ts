@@ -222,7 +222,7 @@ const en: Translations = {
 	moveRemote: 'Move remote',
 	neverDeleteRemote: 'Never delete on Drive',
 	neverDeleteRemoteDescription:
-		'Files deleted in the vault stay on Google Drive and are not downloaded again.',
+		'Files deleted in the vault stay on Google Drive and are not downloaded again. Renamed files are renamed there too.',
 	noHeaderConfigured: 'No header configured.',
 	noRuleConfigured: 'No rule configured.',
 	none: 'None',

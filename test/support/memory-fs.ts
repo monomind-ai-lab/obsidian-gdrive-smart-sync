@@ -142,8 +142,13 @@ export function memoryFs(name: string, initial: Record<string, string> = {}): Me
 
 export function memoryRecords(initial: Record<string, RecordStat> = {}) {
 	const values = new Map<string, RecordStat>(Object.entries(initial));
-	const store = {
-		batch: () => Promise.resolve([]),
+	const store: RecordStore = {
+		batch: (operations) => {
+			for (const operation of operations)
+				if (operation.type === 'delete') values.delete(operation.key);
+				else if (operation.type === 'set') values.set(operation.key, operation.value);
+			return Promise.resolve([]);
+		},
 		clear: () => Promise.resolve(values.clear()),
 		delete: (key: string) => Promise.resolve(void values.delete(key)),
 		entries: () => Promise.resolve([...values.entries()]),
@@ -151,6 +156,6 @@ export function memoryRecords(initial: Record<string, RecordStat> = {}) {
 		keys: () => Promise.resolve([...values.keys()]),
 		set: (key: string, value: RecordStat) => Promise.resolve(void values.set(key, value)),
 		values: () => Promise.resolve([...values.values()]),
-	} satisfies RecordStore;
+	};
 	return { store, values };
 }

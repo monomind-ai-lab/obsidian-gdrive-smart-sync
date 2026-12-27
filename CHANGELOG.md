@@ -33,3 +33,6 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
   Drive while the progress stayed at 0/1.
 - A newly connected device no longer asks about notes that only changed on GitHub,
   and no longer brings back notes that were deleted or renamed there.
+- A note renamed or moved in the vault is renamed on Google Drive too while
+  _Never delete on Drive_ is on. Before, the old name stayed there and on your
+  other devices, next to the new one.

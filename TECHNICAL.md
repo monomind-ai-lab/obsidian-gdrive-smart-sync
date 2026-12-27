@@ -656,7 +656,8 @@ a message about the token until you enter a new one.
   (`confirmDeleteInAutoSync`).
 - **Never delete on Drive:** on by default. With this switch on (main screen,
   under Deletions), nothing you delete in the vault is deleted on Drive; only
-  what you [pull](#pull-with-both) from a repository is. The file stays on Drive and is marked as kept on this device, so later syncs neither
+  what you [pull](#pull-with-both) from a repository is. A file or folder you
+  rename or move is renamed on Drive too, as nothing is lost. A deleted file stays on Drive and is marked as kept on this device, so later syncs neither
   delete it nor download it again. The mark goes when the file changes on
   Drive (the new version downloads), comes back in the vault, or is removed
   from Drive. Turning the switch off keeps existing marks; Reset to defaults

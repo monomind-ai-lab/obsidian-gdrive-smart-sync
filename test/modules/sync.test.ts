@@ -243,6 +243,45 @@ test('a moved file is moved on the other side instead of copied again', async ()
 	]);
 });
 
+test('a rename reaches Drive while deleted files stay there', async () => {
+	const s = setup({
+		settings: { neverDeleteRemote: true },
+		synced: {
+			'a/': '',
+			'a/in/': '',
+			'a/in/old.md': 'text',
+			'b/': '',
+			'b/gone.md': 'deleted',
+			'b/out.md': 'moved out',
+		},
+	});
+	s.localFs.folders.add('c/');
+	s.localFs.rename('a/in/old.md', 'c/new.md');
+	s.localFs.rename('b/out.md', 'out.md');
+	for (const key of ['b/gone.md', 'a/in/', 'a/', 'b/']) s.localFs.remove(key);
+	expect(await s.run()).toStrictEqual({ result: 'completed' });
+	expect([...s.remoteFs.files.keys()].toSorted()).toStrictEqual([
+		'b/gone.md',
+		'c/new.md',
+		'out.md',
+	]);
+	// Only the folder that still has something in it stays.
+	expect([...s.remoteFs.folders].toSorted()).toStrictEqual(['b/', 'c/']);
+	expect(Object.keys(s.settings.keptOnRemote).toSorted()).toStrictEqual(['b/', 'b/gone.md']);
+	expect(await s.run()).toStrictEqual({ result: 'noop' });
+	expect([...s.localFs.files.keys()].toSorted()).toStrictEqual(['c/new.md', 'out.md']);
+});
+
+test('a note renamed here and edited on Drive stays one note while deleted files stay', async () => {
+	const s = setup({ settings: { neverDeleteRemote: true }, synced: { 'old.md': 'text' } });
+	s.localFs.rename('old.md', 'new.md');
+	s.remoteFs.put('old.md', 'text, edited elsewhere');
+	expect(await s.run()).toStrictEqual({ result: 'completed' });
+	expect([...s.remoteFs.files.keys()]).toStrictEqual(['new.md']);
+	expect([...s.localFs.files.keys()]).toStrictEqual(['new.md']);
+	expect(s.localFs.text('new.md')).toBe('text, edited elsewhere');
+});
+
 test('reviewing the tasks runs only the approved ones', async () => {
 	const s = setup({ local: { 'a.md': 'A' }, remote: { 'b.md': 'B' } });
 	s.on('requestConfirmTasks', (tasks: Array<BaseTask>) =>
