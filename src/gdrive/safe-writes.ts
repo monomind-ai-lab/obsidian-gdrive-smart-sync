@@ -130,11 +130,6 @@ export default class SafeWrites {
 		send: (now: Current) => Promise<DriveFileV2>,
 	): Promise<DriveFile> => {
 		const file = fromV2(await this.ifUnchanged(target, send));
-		// Its folder went to the trash in the same moment, which leaves the file's etag alone.
-		if (file.trashed) {
-			this.ctx.own.removed(target.id, file);
-			throw new RemoteChangedError(target.key, true);
-		}
 		await this.checkFolder(target.key, file);
 		this.saw(file);
 		this.ctx.own.wrote(file);
@@ -143,12 +138,22 @@ export default class SafeWrites {
 
 	/**
 	 * Throws when the folder a file was just put in, or changed in, went to the trash meanwhile.
-	 * Drive accepts that. A folder made since the last listing is known to nobody else.
+	 * Drive accepts that. A folder made since the last listing is known to nobody else. The file
+	 * will be sent again, so this one goes too, or it would come back next to the new one.
 	 */
-	private readonly checkFolder = async (key: string, { id, parents = [] }: DriveFile) => {
+	private readonly checkFolder = async (
+		key: string,
+		{ id, parents = [], trashed }: DriveFile,
+	) => {
 		const [parent] = parents;
-		if (!parent || !this.seen.get(parent) || !(await this.isGone(parent))) return;
-		this.ctx.own.removed(id);
+		if (!trashed && (!parent || !this.seen.get(parent) || !(await this.isGone(parent)))) return;
+		try {
+			const stray = await this.patch(id, { labels: { trashed: true } });
+			this.ctx.own.removed(id, fromV2(stray));
+		} catch (error) {
+			if (getStatus(error) !== 404) throw error;
+			this.ctx.own.removed(id);
+		}
 		throw new RemoteChangedError(key, true);
 	};
 
@@ -191,7 +196,6 @@ export default class SafeWrites {
 
 	/** What was put in a new place, unless that place went to the trash meanwhile. */
 	readonly created = async (key: string, file: DriveFile): Promise<DriveFile> => {
-		if (file.trashed) throw new RemoteChangedError(key, true);
 		await this.checkFolder(key, file);
 		if (file.id && file.md5Checksum) this.saw(file);
 		this.ctx.own.wrote(file);
@@ -328,7 +332,7 @@ export default class SafeWrites {
 	readonly describeTwins = (key: string, others: Array<DriveFile>): Array<Twin> =>
 		others.map((other) => ({
 			discard: async (onClaimed) => {
-				await onClaimed();
+				await onClaimed?.();
 				this.ctx.log(`Two files on Drive are named \`${key}\`. Making them one.`);
 				await this.removeFile(other.id, key, true);
 			},

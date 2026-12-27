@@ -60,10 +60,13 @@ export default function smartMergeBaseTextWrapper(
 			if (!stat.isDir && stat.twins)
 				stat.twins = stat.twins.map(({ discard, uid }) => ({
 					discard: (onClaimed) =>
-						discard(async () => {
-							await getStore()?.delete(stat.key);
-							await onClaimed();
-						}),
+						discard(
+							onClaimed &&
+								(async () => {
+									await getStore()?.delete(stat.key);
+									await onClaimed();
+								}),
+						),
 					uid,
 				}));
 		return stats;

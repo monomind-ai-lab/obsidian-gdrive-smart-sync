@@ -220,6 +220,20 @@ test('both create a note with the same name: the texts are merged or wait for a 
 	expect(b.texts()).toStrictEqual(a.texts());
 });
 
+test('of two equal notes one goes, and a later edit is no question', async () => {
+	const { a, b, drive, settle } = twoDevices();
+	a.vault.put('Same.md', 'the same\n');
+	b.vault.put('Same.md', 'the same\n');
+	interrupt(b, 'create', () => a.sync());
+	await b.sync();
+	expect(drive.list()).toHaveLength(2);
+	a.vault.put('Same.md', 'edited by A\n');
+	await settle();
+	expect(drive.list()).toStrictEqual([['Same.md', 'edited by A\n']]);
+	expect(b.texts()).toStrictEqual({ 'Same.md': 'edited by A\n' });
+	expect(b.settings.waitingConflicts).toStrictEqual({});
+});
+
 test('both create the same folder: it is one folder, and nothing in it is removed', async () => {
 	const { a, b, drive, settle } = twoDevices();
 	const everything = { 'Plan/a.md': 'from A\n', 'Plan/b.md': 'from B\n' };
@@ -276,7 +290,9 @@ async function folderDeletion(options: DeviceOptions) {
 		};
 		expect(b.texts()).toStrictEqual(expected);
 		expect(a.texts()).toStrictEqual(expected);
-		expect(drive.texts()).toStrictEqual(expected);
+		expect(Object.fromEntries(drive.list())).toStrictEqual(expected);
+		// Nor twice.
+		expect(drive.list()).toHaveLength(3);
 	};
 	return { a, b, drive, expectKept, settle };
 }

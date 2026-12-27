@@ -3,15 +3,12 @@ import { TFile } from 'obsidian';
 import type { KnownRenames } from '@/sync/utils/known-renames';
 import { addRename } from '@/sync/utils/known-renames';
 
-/** A renamed folder reports every file in it: the first is saved at once, the others together. */
-const SAVE_DELAY = 1000;
-
 /**
  * Remembers what the user renames until the next sync. Without it, a note renamed and also
  * edited looks like a new note next to a deleted one.
  */
 export default class Renames {
-	private saveTimer?: number;
+	private isSaving = false;
 	private isUnsaved = false;
 
 	constructor(
@@ -32,7 +29,7 @@ export default class Renames {
 				app.vault.on('rename', (file: TAbstractFile, oldPath: string) => {
 					if (!(file instanceof TFile) || !usesRemoteFs()) return;
 					addRename(this.settings.renames, oldPath, file.path);
-					this.save();
+					void this.save();
 				}),
 			);
 			registerEvent(
@@ -40,30 +37,28 @@ export default class Renames {
 					// What is written under that name later is another file.
 					if (!(path in this.settings.renames)) return;
 					delete this.settings.renames[path];
-					this.save();
+					void this.save();
 				}),
 			);
 		});
 	};
 
-	readonly dispose = () => {
-		if (this.saveTimer === undefined) return;
-		window.clearTimeout(this.saveTimer);
-		this.saveTimer = undefined;
-		if (this.isUnsaved) void this.ctx.saveSettings();
-	};
-
-	// Obsidian may close right after a rename, so waiting to save would lose it.
-	private readonly save = () => {
-		if (this.saveTimer !== undefined) {
-			this.isUnsaved = true;
-			return;
+	/**
+	 * Obsidian may close right after a rename, so this never waits. A renamed folder reports every
+	 * file in it; those that come in during a save go together in the next.
+	 */
+	private readonly save = async () => {
+		this.isUnsaved = true;
+		if (this.isSaving) return;
+		this.isSaving = true;
+		try {
+			while (this.isUnsaved) {
+				this.isUnsaved = false;
+				// oxlint-disable-next-line no-await-in-loop : one save after the other.
+				await this.ctx.saveSettings();
+			}
+		} finally {
+			this.isSaving = false;
 		}
-		this.isUnsaved = false;
-		void this.ctx.saveSettings();
-		this.saveTimer = window.setTimeout(() => {
-			this.saveTimer = undefined;
-			if (this.isUnsaved) this.save();
-		}, SAVE_DELAY);
 	};
 }

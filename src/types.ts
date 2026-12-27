@@ -18,8 +18,8 @@ export type FileStat = {
 /** A file with the same path as another, made when two devices create one at the same time. */
 export type Twin = {
 	uid: string;
-	/** Deletes it, after `onClaimed`. */
-	discard: (onClaimed: () => Promise<void>) => Promise<void>;
+	/** Deletes it. When it was this device's version of the file, `onClaimed` runs first. */
+	discard: (onClaimed?: () => Promise<void>) => Promise<void>;
 };
 export type FolderStat = {
 	isDir: true;

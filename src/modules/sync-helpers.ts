@@ -13,7 +13,7 @@ import type { KeptOnRemote, PassedOnDeletions } from '@/sync/keep-on-remote';
 import type { SkipState } from '@/sync/skip-list';
 import type { KnownRenames } from '@/sync/utils/known-renames';
 import type { IsRename } from '@/sync/utils/verified-renames';
-import type { RecordStatsMap, Stat, StatsMap, TogglableValue } from '@/types';
+import type { RecordStatsMap, Stat, StatsMap, TogglableValue, Twin } from '@/types';
 import RemoteChangedError from '@/fs/remote-changed';
 import { EditedMeanwhileError } from '@/fs/vault/edit-guard';
 import { UnusableNameError } from '@/fs/vault/request';
@@ -167,28 +167,34 @@ export function settleMarks(
 /**
  * Two devices that create the same note at once leave two files on the remote, and every device
  * goes on with the older one. The device that made the other one still has its text. Without a
- * record both versions count as new, so they are merged or the user is asked.
+ * record both versions count as new, so they are merged or the user is asked. Of two equal files
+ * one is simply dropped.
  */
 export async function claimTwins(
 	remoteStats: StatsMap,
 	records: RecordStatsMap,
 	{ record, preview }: { record: Infras['record']; preview: boolean },
 ) {
-	for (const [key, stat] of remoteStats) {
-		if (stat.isDir || !stat.twins) continue;
-		const known = records.get(key);
-		if (!known || known.isDir || known.remote === stat.uid) continue;
-		const twin = stat.twins.find(({ uid }) => uid === known.remote);
-		if (!twin) continue;
-		records.delete(key);
-		if (preview) continue;
+	const discard = async (twin: Twin, onClaimed?: () => Promise<void>) => {
+		if (preview) return;
 		try {
-			// oxlint-disable-next-line no-await-in-loop : hardly ever more than one.
-			await twin.discard(() => record.delete(key));
+			await twin.discard(onClaimed);
 		} catch (error) {
 			// Edited elsewhere in the meantime. That device has it, and claims it in its turn.
 			if (!(error instanceof RemoteChangedError)) throw error;
 		}
+	};
+	for (const [key, stat] of remoteStats) {
+		if (stat.isDir || !stat.twins) continue;
+		const known = records.get(key);
+		/* oxlint-disable no-await-in-loop : hardly ever more than one. */
+		for (const twin of stat.twins)
+			if (twin.uid === stat.uid) await discard(twin);
+			else if (known && !known.isDir && known.remote === twin.uid) {
+				records.delete(key);
+				await discard(twin, () => record.delete(key));
+			}
+		/* oxlint-enable no-await-in-loop */
 	}
 }
 

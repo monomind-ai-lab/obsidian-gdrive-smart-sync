@@ -7,6 +7,7 @@ import { conflictVersion } from '@/sync/conflict-desk';
 import keepLocalResolver from '@/sync/conflict-resolve/keep-local';
 import keepRemoteResolver from '@/sync/conflict-resolve/keep-remote';
 import renameAndKeepBothResolver from '@/sync/conflict-resolve/rename-and-keep-both';
+import { sameContent } from '@/sync/same-size';
 import { readWithSize } from '@/utils/pipe';
 import type { SmartMergeDatabase } from './index';
 import combine from './combine';
@@ -76,7 +77,15 @@ export default function smartMergeResolver(
 			readWhole(localFs, key, local),
 			readWhole(remoteFs, key, remote),
 		]);
-		if (here && there && uint8ArrayEquals(here, there)) {
+		const isSame =
+			here && there
+				? uint8ArrayEquals(here, there)
+				: local.size === remote.size &&
+					(await sameContent(
+						{ fs: localFs, stat: local },
+						{ fs: remoteFs, stat: remote },
+					));
+		if (isSame) {
 			await record.set(key, { isDir: false, local: local.uid, remote: remote.uid });
 			return;
 		}

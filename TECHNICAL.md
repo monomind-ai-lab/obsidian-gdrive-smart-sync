@@ -802,6 +802,8 @@ a message about the token until you enter a new one.
   note at once make two files on Drive. The next sync of the device that made
   the later one merges the two texts, or asks. Two folders with the same name
   are treated as one.
+- If one device renames and edits a note, or both rename it, before they have
+  synced, you can end up with two notes, each with one of the edits.
 - Drive revisions and trash are not a history. Keep a separate backup.
 
 ## Development
