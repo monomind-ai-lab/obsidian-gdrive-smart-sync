@@ -1,0 +1,292 @@
+import type { App, RequestUrlParam } from 'obsidian';
+import { requestUrl } from 'obsidian';
+import type { BatchOptimizer, Fs, RootFs, VaultRequest } from '@/fs';
+import type { StoreAsync } from '@/shared/key-value-store';
+import type { ConflictResolver, Decider } from '@/sync';
+import type { MaybePromise, RecordStat, Binary } from '@/types';
+import { createVaultRequest, VaultFs } from '@/fs';
+import { toArrayBuffer, toUint8Array } from '@/shared/binary';
+import hash from '@/shared/crypto';
+import secretScope from '@/shared/secret-scope';
+import type { RecordStore } from './storage';
+import type { SyncOptions } from './sync';
+import type { SyncEngineEntry } from './sync-engine';
+
+type RejectableWrapper<T> = (value: T) => T | undefined;
+type OrderedWrapperEntry<T> = { priority: number; apply: RejectableWrapper<T> };
+export type RemoteRequestMiddlewareEntry = OrderedWrapperEntry<Request>;
+export type LocalRequestMiddlewareEntry = OrderedWrapperEntry<VaultRequest>;
+export type FsWrapperEntry = OrderedWrapperEntry<Fs>;
+
+export type CheckConnectionResult = { success: true } | { success: false; reason: string };
+export type RemoteFsEntry = {
+	instantiate: (request: Request) => RootFs;
+	prettyName: () => string;
+	checkConnection: (request: Request) => MaybePromise<CheckConnectionResult>;
+	/** Where this vault syncs, such as the account and folder; shown under Last sync. */
+	destination?: () => string | undefined;
+	/** False while there is no account yet: nothing syncs by itself until then. */
+	isConnected?: () => boolean;
+};
+/** Shown on the strategy pages. A lower `order` comes first. */
+type StrategyInfo = {
+	prettyName: () => string;
+	description?: () => string;
+	order?: number;
+	/** Shown on the main-screen entry while this risky strategy is selected. */
+	warning?: () => string;
+};
+export type DeciderEntry = StrategyInfo & {
+	decider: Decider;
+	flow?: 'both' | 'toRemote' | 'toLocal';
+	/** Meant for one repair sync, not everyday use. */
+	repair?: boolean;
+};
+export type ConflictResolverEntry = StrategyInfo & {
+	resolver: ConflictResolver;
+	example?: () => string;
+	/** Replaces one of the two versions. */
+	lossy?: boolean;
+};
+
+type GeneralFn = (...args: ReadonlyArray<never>) => unknown;
+type RejectableApply<F extends GeneralFn> = (...input: Parameters<F>) => ReturnType<F> | undefined;
+type OrderedApplyEntry<F extends GeneralFn> = { apply: RejectableApply<F>; priority: number };
+
+export type OptimizerEntry = OrderedApplyEntry<BatchOptimizer>;
+
+export type TriggerEntry = { priority: number; options?: () => SyncOptions };
+
+export type Infras = { localFs: Fs; remoteFs: Fs; record: RecordStore };
+
+export type RequestParam = Omit<RequestUrlParam, 'body' | 'url'> & {
+	body?: string | Binary;
+	ignoreCancellation?: boolean;
+};
+export type RequestResponse = {
+	text: () => string;
+	bytes: () => Binary;
+	// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
+	json: <T extends object = object>() => T;
+	headers: Record<string, string>;
+	status: number;
+};
+export type Request = (url: string, params?: RequestParam) => Promise<RequestResponse>;
+const request: Request = async (url: string, params?: RequestParam) => {
+	const body = params?.body;
+	if (body instanceof Uint8Array) (params as RequestUrlParam).body = toArrayBuffer(body);
+	const response = await requestUrl(
+		params ? (Object.assign(params, { url }) as RequestUrlParam) : url,
+	);
+	return {
+		bytes: () => toUint8Array(response.arrayBuffer),
+		headers: response.headers,
+		// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
+		json: <T extends object = object>() => response.json as T,
+		status: response.status,
+		text: () => response.text,
+	};
+};
+
+export default class Registrar {
+	private readonly localFsWrapperRegistry = new Set<FsWrapperEntry>();
+	private readonly remoteFsWrapperRegistry = new Set<FsWrapperEntry>();
+	private readonly localOptimizerRegistry = new Set<OptimizerEntry>();
+	private readonly remoteOptimizerRegistry = new Set<OptimizerEntry>();
+	private readonly remoteRequestMiddlewareRegistry = new Set<RemoteRequestMiddlewareEntry>();
+	private readonly localRequestMiddlewareRegistry = new Set<LocalRequestMiddlewareEntry>();
+	private readonly remoteFsRegistry = new Map<string, RemoteFsEntry>();
+	private readonly deciderRegistry = new Map<string, DeciderEntry>();
+	private readonly triggerRegistry = new Map<string, TriggerEntry>();
+	private readonly conflictResolverRegistry = new Map<string, ConflictResolverEntry>();
+	private readonly syncEngineRegistry = new Map<string, SyncEngineEntry>();
+
+	declare readonly settings: { remoteFs: string; decider: string; conflictResolver: string };
+
+	constructor(
+		private readonly ctx: {
+			app: App;
+			getRecordStore: (namespace?: string) => StoreAsync<RecordStat>;
+		},
+	) {}
+
+	private readonly getVaultRequest = () =>
+		wrapInOrder(createVaultRequest(this.ctx.app), this.localRequestMiddlewareRegistry);
+
+	private readonly createLocalFs = () => {
+		const { vault } = this.ctx.app;
+		return wrapInOrder(
+			new VaultFs(this.getVaultRequest(), vault.getName()),
+			this.localFsWrapperRegistry,
+		);
+	};
+
+	private readonly createRemoteFs = (remoteFs = this.settings.remoteFs) => {
+		const entry = this.remoteFsRegistry.get(remoteFs);
+		if (!entry) {
+			if (!remoteFs) throw new Error('Please set a backend!');
+			throw new Error(`Backend "${remoteFs}" is not installed!`);
+		}
+		return wrapInOrder(entry.instantiate(this.getRequest()), this.remoteFsWrapperRegistry);
+	};
+
+	private readonly getRequest = () => wrapInOrder(request, this.remoteRequestMiddlewareRegistry);
+
+	private readonly getCheckConnection = (remoteFs = this.settings.remoteFs) => {
+		const entry = this.remoteFsRegistry.get(remoteFs);
+		if (!entry) {
+			if (!remoteFs) throw new Error('Please install a backend!');
+			throw new Error(`Backend "${remoteFs}" is not installed!`);
+		}
+		return () => entry.checkConnection(this.getRequest());
+	};
+
+	private readonly getDecider = () => {
+		const decider = this.deciderRegistry.get(this.settings.decider);
+		if (!decider) throw new Error(`Decider "${this.settings.decider}" not installed!`);
+		return decider.decider;
+	};
+
+	private readonly optimizeLocal: BatchOptimizer = (input) =>
+		applyFirst(this.localOptimizerRegistry, input);
+	private readonly optimizeRemote: BatchOptimizer = (input) =>
+		applyFirst(this.remoteOptimizerRegistry, input);
+	private readonly reduceTriggers = (
+		triggers: Array<string>,
+	): { trigger: string; options?: SyncOptions } => {
+		let highest: (TriggerEntry & { trigger: string }) | undefined;
+		for (const trigger of triggers) {
+			const entry = this.triggerRegistry.get(trigger);
+			if (!entry) continue;
+			const { priority, options } = entry;
+			if (!highest || entry.priority > highest.priority)
+				highest = { options, priority, trigger };
+		}
+		return { options: highest?.options?.(), trigger: highest?.trigger ?? 'unknown' };
+	};
+
+	private readonly getConflictResolver = () => {
+		const id = this.settings.conflictResolver;
+		const resolver = this.conflictResolverRegistry.get(id);
+		if (!resolver) throw new Error(`Conflict resolution strategy "${id}" not installed!`);
+		return resolver.resolver;
+	};
+
+	/** The registered engine that is switched on, if any. */
+	private readonly getSyncEngine = () =>
+		[...this.syncEngineRegistry.values()].find((engine) => engine.role() !== 'off');
+
+	/** False while an engine syncs the vault on its own, so the storage backend is not used. */
+	private readonly usesRemoteFs = () => this.getSyncEngine()?.role() !== 'alone';
+
+	/** True while nothing syncs by itself, because the only engine waits for the user. */
+	private readonly waitsForUser = () => {
+		const engine = this.getSyncEngine();
+		return engine?.role() === 'alone' && Boolean(engine.isManual?.());
+	};
+
+	/** False while the storage backend is in use but no account was connected to it. */
+	private readonly isConnected = () =>
+		!this.usesRemoteFs() ||
+		(this.remoteFsRegistry.get(this.settings.remoteFs)?.isConnected?.() ?? true);
+
+	private readonly clearSyncEngineRecords = async () => {
+		for (const engine of this.syncEngineRegistry.values()) await engine.clearRecords();
+	};
+
+	private readonly getNamespace = (localFs?: Fs, remoteFs?: Fs) => {
+		localFs ??= this.createLocalFs();
+		remoteFs ??= this.createRemoteFs();
+		// Vaults on one device share the database, and may have the same name.
+		const vault = secretScope(this.ctx.app);
+		return hash(`${localFs.getUid()}~~${remoteFs.getUid()}~~${vault}`);
+	};
+
+	private readonly initializeSync = (): Infras => {
+		const localFs = this.createLocalFs();
+		const remoteFs = this.createRemoteFs();
+		const namespace = this.getNamespace(localFs, remoteFs);
+		const record = this.ctx.getRecordStore(namespace);
+		return { localFs, record, remoteFs };
+	};
+
+	root = {
+		clearSyncEngineRecords: this.clearSyncEngineRecords,
+		conflictResolverRegistry: this.conflictResolverRegistry,
+		createLocalFs: this.createLocalFs,
+		createRemoteFs: this.createRemoteFs,
+		deciderRegistry: this.deciderRegistry,
+		getCheckConnection: this.getCheckConnection,
+		getConflictResolver: this.getConflictResolver,
+		getDecider: this.getDecider,
+		getNamespace: this.getNamespace,
+		getRequest: this.getRequest,
+		getSyncEngine: this.getSyncEngine,
+		getVaultRequest: this.getVaultRequest,
+		initializeSync: this.initializeSync,
+		isConnected: this.isConnected,
+		optimizeLocal: this.optimizeLocal,
+		optimizeRemote: this.optimizeRemote,
+		reduceTriggers: this.reduceTriggers,
+		registerConflictResolver: mapRegister(this.conflictResolverRegistry),
+		registerDecider: mapRegister(this.deciderRegistry),
+		registerLocalFsWrapper: setRegister(this.localFsWrapperRegistry),
+		registerLocalOptimizer: setRegister(this.localOptimizerRegistry),
+		registerLocalRequestMiddleware: setRegister(this.localRequestMiddlewareRegistry),
+		registerRemoteFs: mapRegister(this.remoteFsRegistry),
+		registerRemoteFsWrapper: setRegister(this.remoteFsWrapperRegistry),
+		registerRemoteOptimizer: setRegister(this.remoteOptimizerRegistry),
+		registerRemoteRequestMiddleware: setRegister(this.remoteRequestMiddlewareRegistry),
+		registerSyncEngine: mapRegister(this.syncEngineRegistry),
+		registerTrigger: mapRegister(this.triggerRegistry),
+		remoteFsRegistry: this.remoteFsRegistry,
+		usesRemoteFs: this.usesRemoteFs,
+		waitsForUser: this.waitsForUser,
+	};
+}
+
+function wrapInOrder<T>(initial: T, set: Set<OrderedWrapperEntry<T>>) {
+	const middlewares: Record<number, Array<RejectableWrapper<T>>> = {};
+	for (const { apply, priority } of set) {
+		middlewares[priority] ??= [];
+		middlewares[priority].push(apply);
+	}
+	let result = initial;
+	for (const orders of Object.values(middlewares))
+		for (const middleware of orders) {
+			const wrapped = middleware(result);
+			if (wrapped) {
+				result = wrapped;
+				break;
+			}
+		}
+	return result;
+}
+
+function applyFirst<F extends GeneralFn>(set: Set<OrderedApplyEntry<F>>, ...input: Parameters<F>) {
+	const middlewares: Record<number, Array<RejectableApply<F>>> = {};
+	for (const { apply, priority } of set) {
+		middlewares[priority] ??= [];
+		middlewares[priority].push(apply);
+	}
+	for (const orders of Object.values(middlewares))
+		for (const apply of orders) {
+			const result = apply(...input);
+			if (result) return result;
+		}
+	throw new Error('No qualified apply found!');
+}
+
+export function setRegister<T>(registry: Set<T>) {
+	return (entry: T) => {
+		registry.add(entry);
+		return () => registry.delete(entry);
+	};
+}
+
+function mapRegister<T>(registry: Map<string, T>) {
+	return (key: string, entry: T) => {
+		registry.set(key, entry);
+		return () => registry.delete(key);
+	};
+}

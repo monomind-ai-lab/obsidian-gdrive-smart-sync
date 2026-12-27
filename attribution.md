@@ -1,8 +1,8 @@
 # License and attribution
 
-**Smart Sync for Google Drive** is maintained by [Monomind AI Lab](https://github.com/monomind-ai-lab) and released under GPL-3.0. See [LICENSE](LICENSE) for the full license text.
+**Smart Sync for Google Drive** is maintained by [Monomind AI Lab](https://github.com/monomind-ai-lab) and released under GPL-3.0. See [LICENSE](LICENSE) for the full license text. [NOTICE](NOTICE) has an additional term about keeping the author credit.
 
-The Google Drive sync engine derives from [`mmayadag/drive-bridge`](https://github.com/mmayadag/drive-bridge), and the GitHub sync engine builds on [`x-o-r-r-o/vault-sync-git`](https://github.com/x-o-r-r-o/vault-sync-git). Both upstream projects were released under the MIT license; their copyright notices are preserved below, and their full repository histories contain the code's development. All modifications since the split are by Monomind AI Lab and are covered by GPL-3.0.
+The Google Drive sync engine derives from [`mmayadag/drive-bridge`](https://github.com/mmayadag/drive-bridge), and the GitHub sync engine (also for GitLab, Gitea and Bitbucket) builds on [`x-o-r-r-o/vault-sync-git`](https://github.com/x-o-r-r-o/vault-sync-git). Both upstream projects were released under the MIT license; their copyright notices are preserved below, and their full repository histories contain the code's development. All modifications since the split are by Monomind AI Lab and are covered by GPL-3.0.
 
 ## mmayadag/drive-bridge
 

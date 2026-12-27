@@ -1,0 +1,846 @@
+.smart-sync-ribbon-action[aria-disabled='true'] {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.smart-sync-file-tree input[type='checkbox']:indeterminate::after {
+	content: '';
+	top: -1px;
+	inset-inline-start: -1px;
+	position: absolute;
+	width: var(--checkbox-size);
+	height: var(--checkbox-size);
+	display: block;
+	background-color: var(--checkbox-marker-color);
+	mask-position: 52% 52%;
+	mask-size: 65%;
+	mask-repeat: no-repeat;
+	mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2012%208'%3E%3Cpath%20fill='%23000'%20d='M1%203h10v2H1z'/%3E%3C/svg%3E");
+}
+.smart-sync-file-tree input[type='checkbox']:indeterminate {
+	background-color: var(--checkbox-color);
+	border-color: var(--checkbox-color);
+}
+
+@container (max-width: 500px) {
+	.smart-sync-togglable-value {
+		flex-direction: column;
+		.setting-item-control {
+			width: 100%;
+			justify-content: center;
+			input[type='text'] {
+				flex: 1;
+			}
+		}
+	}
+}
+
+input[type='text'].smart-sync-invalid-input,
+input[type='password'].smart-sync-invalid-input {
+	border-color: var(--text-warning);
+	--background-modifier-border-focus: var(--text-warning);
+	background-image: var(--smart-sync-warning);
+	background-repeat: no-repeat;
+	background-position: right calc(var(--input-height) * 0.5 - 0.5rem) center;
+	background-size: 1rem 1rem;
+	padding-right: calc(0.9 * var(--input-height));
+}
+
+.smart-sync-setting input[type='text'] {
+	width: 175px;
+}
+.is-mobile .smart-sync-setting input[type='text'] {
+	width: 150px;
+	flex: 1;
+}
+
+.setting-item.smart-sync-stacked-setting {
+	display: block;
+}
+
+.setting-item.smart-sync-stacked-setting .setting-item-control {
+	width: 100%;
+	margin-top: var(--size-4-2);
+	justify-content: flex-start;
+}
+
+.setting-item.smart-sync-stacked-setting .setting-item-control input {
+	flex: 1;
+	min-width: 0;
+}
+
+/* Phones have no room for the long field and the button side by side. */
+.is-mobile .setting-item.smart-sync-stacked-setting .setting-item-control {
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+
+.is-mobile .setting-item.smart-sync-stacked-setting .setting-item-control input,
+.is-mobile .setting-item.smart-sync-stacked-setting .setting-item-control button {
+	flex: 1 1 100%;
+	width: 100%;
+	margin: 0;
+}
+
+.smart-sync-prominent {
+	--flair-background: var(--color-accent);
+	--flair-color: var(--text-on-accent);
+}
+
+.setting-item.smart-sync-editable-list {
+	.setting-item-info {
+		display: none;
+	}
+	.setting-item-control input[type='text'] {
+		flex: 1;
+	}
+}
+
+.smart-sync-cropped-icon {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M0 0H100V50H75A25 25 0 0 0 50 75V100H0Z' fill='white'/%3E%3C/svg%3E");
+}
+
+.smart-sync-setting-tip {
+	ol {
+		margin: 0.25rem 0 0;
+		padding-inline-start: 1.25rem;
+	}
+	code {
+		word-break: break-all;
+	}
+	.setting-item-name {
+		display: none;
+	}
+	.setting-item-description {
+		padding-top: 0;
+		> *:first-child {
+			margin-top: 0;
+		}
+		> *:last-child {
+			margin-bottom: 0;
+		}
+	}
+}
+
+/* Task selection tree in the confirm dialog */
+.smart-sync-file-tree {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.smart-sync-file-tree-row {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	width: fit-content;
+	padding-right: 0.75rem;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.smart-sync-file-tree input[type='checkbox'] {
+	margin: 0;
+	cursor: pointer;
+	accent-color: var(--interactive-accent);
+}
+
+.smart-sync-file-tree-icon {
+	width: var(--icon-size);
+	height: var(--icon-size);
+}
+
+.smart-sync-file-tree-small-icon {
+	width: 1rem;
+	height: 1rem;
+}
+
+.smart-sync-file-tree-dot {
+	flex-shrink: 0;
+	width: 0.5rem;
+	height: 0.5rem;
+	margin: 0.25rem;
+	border-radius: 50%;
+	background: var(--text-muted);
+}
+
+.smart-sync-file-tree-label {
+	color: var(--text-normal);
+}
+
+.smart-sync-file-tree.is-read-only .smart-sync-file-tree-row {
+	cursor: default;
+}
+
+.smart-sync-file-tree-label.is-deselected,
+.smart-sync-file-tree-count {
+	color: var(--text-muted);
+}
+
+.smart-sync-file-tree-count {
+	margin-left: 0.5rem;
+}
+
+.smart-sync-file-tree-label.is-reversed {
+	color: var(--text-accent);
+}
+
+.smart-sync-file-tree-undo {
+	margin-left: auto;
+	color: var(--text-faint);
+}
+
+.smart-sync-file-tree-undo.is-active {
+	color: var(--text-accent);
+}
+
+/* Progress */
+.smart-sync-progress {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.smart-sync-progress-text {
+	display: flex;
+	font-size: 0.75rem;
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+
+.smart-sync-progress-current {
+	margin-right: auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.smart-sync-progress-count {
+	margin-left: 0.5rem;
+}
+
+.smart-sync-progress-modal {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	max-height: 75vh;
+	padding-block: 0.75rem;
+}
+
+.smart-sync-progress-description {
+	margin-block: 0;
+	white-space: pre-line;
+}
+
+.smart-sync-progress-details {
+	max-height: 50vh;
+	overflow-y: auto;
+	padding: 0.75rem;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 0.5rem;
+	background: var(--background-secondary);
+}
+
+/* Failed tasks */
+.smart-sync-failed-tasks {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	width: 100%;
+}
+
+.smart-sync-failed-task {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	overflow-wrap: break-word;
+}
+
+.smart-sync-failed-task-icon {
+	width: var(--icon-size);
+	height: var(--icon-size);
+	color: var(--color-red);
+}
+
+.smart-sync-failed-task-type {
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+
+.smart-sync-failed-task-path {
+	overflow: hidden;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.smart-sync-failed-task-error {
+	margin-top: 0.25rem;
+	color: var(--text-muted);
+	overflow-wrap: break-word;
+}
+
+/* Task icons: main icon plus a small direction badge */
+.smart-sync-task-icon {
+	position: relative;
+	aspect-ratio: 1;
+}
+
+.smart-sync-task-icon .smart-sync-task-icon-badge {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	width: 50%;
+	height: 50%;
+	stroke-width: 4;
+}
+
+/* Status */
+.smart-sync-destination {
+	color: var(--text-faint);
+	overflow-wrap: anywhere;
+}
+
+.smart-sync-status-text {
+	max-width: 250px;
+	margin-left: 0.25rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.smart-sync-status-ok {
+	color: var(--color-green);
+}
+
+.smart-sync-status-error {
+	color: var(--color-red);
+}
+
+.smart-sync-status-pending {
+	color: var(--text-faint);
+}
+
+.smart-sync-spin {
+	animation: smart-sync-spin 1s linear infinite;
+}
+
+@keyframes smart-sync-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* Settings */
+.setting-item .clickable-icon.smart-sync-toggle-active,
+.setting-item .clickable-icon.smart-sync-toggle-active:hover {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.smart-sync-warning-text {
+	color: var(--text-warning);
+}
+
+.smart-sync-pre-wrap {
+	white-space: pre-wrap;
+}
+
+/* Choosing between two versions */
+.modal.smart-sync-choose-version {
+	--dialog-width: 900px;
+}
+
+.smart-sync-version-path {
+	margin-top: 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	overflow-wrap: anywhere;
+}
+
+.smart-sync-versions {
+	max-height: 50vh;
+	margin-bottom: 1rem;
+	overflow-y: auto;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 0.5rem;
+}
+
+.smart-sync-version-row {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+
+	& + & {
+		border-top: 1px solid var(--background-modifier-border);
+	}
+}
+
+.smart-sync-version {
+	padding: 0.5rem 0.75rem;
+
+	&.is-there {
+		border-left: 1px solid var(--background-modifier-border);
+	}
+
+	img {
+		display: block;
+		max-width: 100%;
+		max-height: 30vh;
+		margin-top: 0.5rem;
+	}
+}
+
+.smart-sync-version-name {
+	font-weight: var(--font-semibold);
+}
+
+.smart-sync-version-detail,
+.smart-sync-version-label,
+.smart-sync-version-empty {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.smart-sync-version-label {
+	display: none;
+}
+
+.smart-sync-version-text {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+
+	.is-changed {
+		border-radius: 0.2rem;
+		background: rgba(var(--color-orange-rgb), 0.25);
+	}
+}
+
+.smart-sync-version-buttons .setting-item-control {
+	flex-wrap: wrap;
+}
+
+/* Side by side, two versions are too narrow to read on a phone. */
+.is-phone {
+	.smart-sync-version-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.smart-sync-version.is-there {
+		border-left: 0;
+	}
+
+	.smart-sync-version-label {
+		display: block;
+	}
+
+	.setting-item.smart-sync-version-buttons,
+	.smart-sync-version-buttons .setting-item-control {
+		flex-direction: column;
+		align-items: stretch;
+		width: 100%;
+	}
+}
+
+/* Drive folder picker */
+.smart-sync-folder-crumbs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	margin-bottom: 0.5rem;
+
+	a {
+		cursor: pointer;
+	}
+}
+
+.smart-sync-folder-list {
+	max-height: 40vh;
+	overflow-y: auto;
+	padding: 0.25rem;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 0.5rem;
+}
+
+.smart-sync-folder-row {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.25rem 0.5rem;
+	border-radius: 0.35rem;
+	cursor: pointer;
+
+	&:hover {
+		background: var(--background-modifier-hover);
+	}
+}
+
+.smart-sync-folder-icon {
+	display: flex;
+}
+
+.smart-sync-folder-empty {
+	padding: 0.5rem;
+	color: var(--text-muted);
+}
+
+/* Star link and version, at the bottom of the settings. */
+.setting-item.smart-sync-about {
+	--smart-sync-star-yellow: #ffdd00;
+	flex-direction: column;
+	align-items: stretch;
+	border-top: none;
+
+	.setting-item-info {
+		display: none;
+	}
+
+	.setting-item-control {
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		gap: var(--size-4-3);
+	}
+}
+
+a.smart-sync-star-button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--size-4-2);
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 22rem;
+	min-height: 3rem;
+	padding: 0 var(--size-4-4);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 14px;
+	color: var(--text-normal);
+	text-decoration: none;
+}
+
+a.smart-sync-star-button:hover {
+	border-color: var(--smart-sync-star-yellow);
+	color: var(--text-normal);
+}
+
+.smart-sync-star-icon {
+	--smart-sync-star: var(--smart-sync-star-yellow);
+	position: relative;
+	display: flex;
+	color: var(--smart-sync-star);
+
+	> svg {
+		width: 1.4rem;
+		height: 1.4rem;
+		fill: currentColor;
+		animation: smart-sync-star-pop 0.6s ease-out 0.3s;
+	}
+}
+
+.theme-light .smart-sync-star-icon {
+	--smart-sync-star: #e3a008;
+}
+
+a.smart-sync-star-button:hover .smart-sync-star-icon > svg {
+	animation: smart-sync-star-pop-again 0.6s ease-out;
+}
+
+/* Little stars fly out of the big one: once when the card appears, again on hover. */
+.smart-sync-star-burst {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	pointer-events: none;
+
+	svg {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: var(--smart-sync-burst-size, 0.8rem);
+		height: var(--smart-sync-burst-size, 0.8rem);
+		fill: var(--smart-sync-star);
+		opacity: 0;
+		transform: translate(-50%, -50%);
+		animation: smart-sync-star-burst 0.9s ease-out 0.3s;
+	}
+
+	svg:nth-child(1) {
+		--smart-sync-burst-x: -2.2rem;
+		--smart-sync-burst-y: -1.6rem;
+	}
+
+	svg:nth-child(2) {
+		--smart-sync-burst-x: 0.2rem;
+		--smart-sync-burst-y: -2.4rem;
+		--smart-sync-burst-size: 0.6rem;
+	}
+
+	svg:nth-child(3) {
+		--smart-sync-burst-x: 2.3rem;
+		--smart-sync-burst-y: -1.4rem;
+	}
+
+	svg:nth-child(4) {
+		--smart-sync-burst-x: 2.6rem;
+		--smart-sync-burst-y: 1.2rem;
+		--smart-sync-burst-size: 0.6rem;
+	}
+
+	svg:nth-child(5) {
+		--smart-sync-burst-x: -0.4rem;
+		--smart-sync-burst-y: 2.2rem;
+	}
+
+	svg:nth-child(6) {
+		--smart-sync-burst-x: -2.5rem;
+		--smart-sync-burst-y: 1rem;
+		--smart-sync-burst-size: 0.6rem;
+	}
+}
+
+a.smart-sync-star-button:hover .smart-sync-star-burst svg {
+	animation: smart-sync-star-burst-again 0.9s ease-out;
+}
+
+.smart-sync-about-version {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+@keyframes smart-sync-star-pop {
+	0%,
+	100% {
+		transform: scale(1) rotate(0);
+	}
+	40% {
+		transform: scale(1.3) rotate(15deg);
+	}
+}
+
+@keyframes smart-sync-star-pop-again {
+	0%,
+	100% {
+		transform: scale(1) rotate(0);
+	}
+	40% {
+		transform: scale(1.3) rotate(15deg);
+	}
+}
+
+@keyframes smart-sync-star-burst {
+	0% {
+		opacity: 0;
+		transform: translate(-50%, -50%) scale(0.3);
+	}
+	25%,
+	60% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(
+				calc(-50% + var(--smart-sync-burst-x)),
+				calc(-50% + var(--smart-sync-burst-y))
+			)
+			scale(1) rotate(90deg);
+	}
+}
+
+@keyframes smart-sync-star-burst-again {
+	0% {
+		opacity: 0;
+		transform: translate(-50%, -50%) scale(0.3);
+	}
+	25%,
+	60% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(
+				calc(-50% + var(--smart-sync-burst-x)),
+				calc(-50% + var(--smart-sync-burst-y))
+			)
+			scale(1) rotate(90deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.smart-sync-star-icon > svg,
+	a.smart-sync-star-button:hover .smart-sync-star-icon > svg,
+	.smart-sync-star-burst svg,
+	a.smart-sync-star-button:hover .smart-sync-star-burst svg {
+		animation: none;
+	}
+}
+
+/* Strategy pages: one row per strategy, picked like a radio button. */
+.setting-item.smart-sync-choice {
+	align-items: flex-start;
+	gap: var(--size-4-3);
+	cursor: pointer;
+}
+
+/* Phones stack setting rows; a choice keeps its radio beside the name, as on desktop. */
+.is-mobile .setting-item.smart-sync-choice {
+	flex-direction: row;
+	align-items: flex-start;
+}
+
+.setting-item.smart-sync-choice > .setting-item-info {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.smart-sync-radio {
+	flex: none;
+	box-sizing: border-box;
+	width: 1.15rem;
+	height: 1.15rem;
+	margin-top: 0.15rem;
+	border: 2px solid var(--background-modifier-border-hover);
+	border-radius: 50%;
+}
+
+.smart-sync-radio.is-checked {
+	border: 0.35rem solid var(--interactive-accent);
+}
+
+.smart-sync-radio:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+}
+
+.smart-sync-choice-example {
+	margin-top: var(--size-4-2);
+	padding: var(--size-4-1) var(--size-4-2);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+}
+
+.smart-sync-flow {
+	display: block;
+	width: 7.75rem;
+	height: 1.75rem;
+	margin-top: var(--size-4-2);
+
+	text {
+		fill: #fff;
+		font: 600 8.5px var(--font-interface);
+		text-anchor: middle;
+	}
+}
+
+.smart-sync-flow-vault {
+	fill: #3b7dd8;
+}
+
+.smart-sync-flow-drive {
+	fill: #f2b632;
+}
+
+.smart-sync-flow .smart-sync-flow-dark {
+	fill: #1c1c1c;
+}
+
+.smart-sync-flow-arrow {
+	fill: none;
+	stroke: #2f9e6e;
+	stroke-width: 3.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* Import settings: the pasted export. */
+.smart-sync-transfer-input {
+	box-sizing: border-box;
+	width: 100%;
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+}
+
+/* Text to select and copy (export, log, problem report): the full width of the window. */
+.smart-sync-selectable-text {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 14em;
+	max-height: 60vh;
+	resize: vertical;
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	white-space: pre;
+	overflow: auto;
+}
+
+/* Sync log window. */
+.smart-sync-log {
+	max-height: 60vh;
+	overflow: auto;
+	padding: var(--size-4-2);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	font-size: var(--font-ui-smaller);
+	white-space: pre-wrap;
+}
+
+/* Help and support: the card's title opens the page; the page's own entry stays hidden. */
+.smart-sync-help-link {
+	display: none;
+}
+
+.smart-sync-clickable {
+	cursor: pointer;
+}
+
+.smart-sync-clickable:hover .setting-item-name {
+	text-decoration: underline;
+}
+
+.setting-item.smart-sync-help-item {
+	align-items: center;
+	gap: var(--size-4-3);
+	cursor: pointer;
+}
+
+.is-mobile .setting-item.smart-sync-help-item {
+	flex-direction: row;
+}
+
+.smart-sync-help-icon {
+	display: flex;
+	flex: none;
+	color: var(--icon-color);
+}
+
+/* Google account page: "or", centred, between the two ways to connect. */
+.setting-item.smart-sync-or {
+	padding-block: var(--size-2-2);
+	border-top: none;
+}
+
+.setting-item.smart-sync-or + .setting-item {
+	border-top: none;
+}
+
+.setting-item.smart-sync-or .setting-item-info {
+	text-align: center;
+}
+
+.setting-item.smart-sync-or .setting-item-name {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.setting-item.smart-sync-or .setting-item-description,
+.setting-item.smart-sync-or .setting-item-control {
+	display: none;
+}
+
+/* Export settings: where Save to vault last put the file. */
+.smart-sync-last-export {
+	margin-top: var(--size-4-1);
+	color: var(--text-muted);
+}
