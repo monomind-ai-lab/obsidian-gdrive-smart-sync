@@ -51,10 +51,6 @@ The settings walk you through Google Cloud step by step, with a button for each 
 
 ## License and attribution
 
-This plugin combines and adapts two open-source sync engines into a unified Obsidian workflow:
-
-- **Google Drive engine:** forked from [`mmayadag/drive-bridge`](https://github.com/mmayadag/drive-bridge)
-- **GitHub engine** (also GitLab, Gitea and Bitbucket): adapted from [`x-o-r-r-o/vault-sync-git`](https://github.com/x-o-r-r-o/vault-sync-git)
-- Maintained by [Monomind AI Lab](https://github.com/monomind-ai-lab)
+**Smart Sync for Google Drive** is maintained by [Monomind AI Lab](https://github.com/monomind-ai-lab) and released under GPL-3.0. The Google Drive sync engine derives from [`mmayadag/drive-bridge`](https://github.com/mmayadag/drive-bridge), and the GitHub sync engine (also for GitLab, Gitea and Bitbucket) builds on [`x-o-r-r-o/vault-sync-git`](https://github.com/x-o-r-r-o/vault-sync-git) — both MIT-licensed, with their copyright notices preserved.
 
 Full terms and upstream attributions: [attribution.md](attribution.md), [LICENSE](LICENSE), [NOTICE](NOTICE).
