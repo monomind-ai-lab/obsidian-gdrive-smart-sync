@@ -36,7 +36,9 @@ function drive(all: Array<DriveFile>, empty: (parents: Array<string>) => boolean
 async function list(json: (url: string) => Promise<unknown>, root = 'vault') {
 	const files = new Map<string, DriveFile>();
 	const progress: Array<string> = [];
-	await addContents(json, files, [root], (listed, found) => progress.push(`${listed}/${found}`));
+	await addContents(json, files, [root], {
+		onProgress: (listed, found) => progress.push(`${listed}/${found}`),
+	});
 	return { ids: [...files.keys()].toSorted(), progress };
 }
 

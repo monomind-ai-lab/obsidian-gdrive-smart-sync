@@ -180,13 +180,28 @@ test('a choice does not apply to a file that changed or went meanwhile', async (
 test('a file too large to show is asked about without its contents, and streamed', async () => {
 	const { asked, local, remote } = await resolve({
 		choice: 'there',
+		here: 'here',
 		key: 'large.md',
 		size: 6 * 1024 ** 2,
+		there: 'there',
 	});
 	expect(asked[0].here.data).toBeUndefined();
 	expect(asked[0].there.data).toBeUndefined();
 	expect(local.calls.writeStream.map(([key]) => key)).toStrictEqual(['large.md']);
 	expect(remote.calls.write).toStrictEqual([]);
+});
+
+test('a large file that is the same on both sides is no question', async () => {
+	const { asked, local, remote } = await resolve({
+		here: 'same',
+		key: 'large.bin',
+		size: 6 * 1024 ** 2,
+		there: 'same',
+	});
+	expect(asked).toStrictEqual([]);
+	expect(local.calls.writeStream).toStrictEqual([]);
+	expect(remote.calls.writeStream).toStrictEqual([]);
+	expect(await memoryDB.getStore('record').get('large.bin')).toBeDefined();
 });
 
 test('a merge that reaches only one side leaves the common version as it was', async () => {

@@ -40,8 +40,9 @@ Google has two ways. **Personal mode** is the short one, for one Google account:
 1. Sign in to Google Cloud with the account from step 1. Only the account that
    creates the client can use it.
 2. Open [Personal mode](https://console.cloud.google.com/auth/overview/personal).
-   Keep **Create a new project**, choose **Desktop app**, accept the terms and
-   press **Continue**. Press **Download JSON**: Google shows the client secret only
+   Keep **Create a new project** and choose **Desktop app**. Leave **Use this
+   client for an AI-powered agent** off, tick **I agree to the Google API
+   Services: User Data Policy** and press **Continue**. Press **Download JSON**: Google shows the client secret only
    this once.
 3. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com),
    check that the new project is selected at the top, and press **Enable**.
@@ -576,7 +577,7 @@ repository**.
 **Push** saves everything that changed in the vault as one commit. With Google
 Drive on, Drive syncs first, so the commit has what your other devices changed
 too. What changed in the repository and was not pulled yet stays as it is there;
-the notice says how many files that are.
+the notice says how many changes can be pulled.
 
 **Pull** works like this:
 
@@ -588,7 +589,8 @@ the notice says how many files that are.
    they clash, you [choose](#choosing-between-versions). Deleted files go to the trash you chose in
    Obsidian.
 4. With Google Drive on, Drive syncs again, so your other devices get it. The
-   result goes to the repository with your next push.
+   result, merged notes included, goes to the repository with your next push: a
+   pull never makes a commit.
 
 With GitHub alone, **Start sync** does both at once.
 
@@ -699,7 +701,8 @@ a message about the token until you enter a new one.
   under Deletions), nothing you delete in the vault is deleted on Drive; only
   what you [pull](#push-and-pull) from a repository is. A file or folder you
   rename or move is renamed on Drive too, once its contents match the synced
-  version. One you rename and also edit before the next sync goes up as a new
+  version. A note you rename in Obsidian and also edit before the next sync is
+  renamed there as well, then updated. Renamed and edited outside Obsidian, it goes up as a new
   note, and the old one stays on Drive. A deleted file stays on Drive and is marked as kept on this device, so later syncs neither
   delete it nor download it again. The mark goes when the file changes on
   Drive (the new version downloads), comes back in the vault, or is removed
@@ -782,9 +785,39 @@ a message about the token until you enter a new one.
 
 ### Known limits
 
-- Drive has no conditional write (If-Match) for `files.update`. A write racing
-  another app's write to the same file is detected on the next sync, not
-  prevented.
+- Two devices can change the same file in the same moment. Version 3 of Drive's
+  API takes both writes, and one edit is lost. So changes to existing files go
+  through version 2 with `If-Match`: Drive itself refuses the change if the file
+  is no longer the one the plugin compared. The sync then compares again and
+  merges, or asks. Google does not document this check; live tests confirmed it.
+- Other apps that write to the folder without such a check can still replace an
+  edit. Drive's version history then has the earlier text.
+- Deleting a folder takes its files to the trash one by one, each only if it was
+  not edited elsewhere, and the folder last. Everything the plugin deletes is
+  marked in a property of the file. A note that is in the trash only because
+  another device deleted its folder, without knowing of the note, is made again
+  from a vault that has it. This also works after a restart, and when the device
+  that deleted the folder never syncs again. Nothing is taken out of the trash,
+  as Drive then brings back everything else in that folder.
+- Deletions without that mark come from a person in Drive or from an earlier
+  build, and may not know of the latest edits. A note that this device edited in
+  the last 10 minutes, or in its last sync, is kept and sent again. All else in
+  such a deletion is deleted in the vault. So what a device uploaded in its last
+  sync comes back once if you delete it in Drive before that device syncs again.
+  Delete it again then.
+- A note that another device edited comes back when that device syncs. Until then
+  the edit is in that device's vault and in Drive's trash.
+- A deleted folder stays, on Drive or in the other vault, when it has files that the
+  sync does not delete: those left out by a filter or the size limit, or a second
+  version of a note.
+- With _Delete to trash_ off, files are deleted for good, and the empty folder
+  still goes to the trash.
+- A new file has no earlier version to check. Two devices that create the same
+  note at once make two files on Drive. The next sync of the device that made
+  the later one merges the two texts, or asks. Two folders with the same name
+  are treated as one.
+- If one device renames and edits a note, or both rename it, before they have
+  synced, you can end up with two notes, each with one of the edits.
 - Drive revisions and trash are not a history. Keep a separate backup.
 
 ## Development

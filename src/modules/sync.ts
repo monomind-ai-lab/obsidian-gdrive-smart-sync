@@ -7,6 +7,7 @@ import type { BaseTask, ConflictResolver, Decider, TaskNames } from '@/sync';
 import type { ConflictQuestion, WaitingConflicts } from '@/sync/conflict-desk';
 import type { KeptOnRemote, PassedOnDeletions } from '@/sync/keep-on-remote';
 import type { SkipState } from '@/sync/skip-list';
+import type { KnownRenames } from '@/sync/utils/known-renames';
 import type { GlobMatchRule, MaybePromise, Progress, Stat, TogglableValue } from '@/types';
 import type { GlobMatchResult } from '@/utils/glob-match';
 import { getMessage } from '@/shared/error';
@@ -14,18 +15,13 @@ import { ref } from '@/shared/reactive';
 import { RemoveLocal, AddRecord, RemoveRecord, syncCancelledError } from '@/sync';
 import { leaveOutCaseCollisions } from '@/sync/case-collisions';
 import createConflictDesk, { forgetOthers } from '@/sync/conflict-desk';
-import {
-	findPassedOn,
-	hideKeptOnRemote,
-	keepOnRemote,
-	passOnDeletions,
-	settlePassedOn,
-} from '@/sync/keep-on-remote';
+import { findPassedOn, keepOnRemote, passOnDeletions } from '@/sync/keep-on-remote';
 import { findMassChange, findMassDeletion, keepDeletedFiles } from '@/sync/mass-delete';
 import { narrowTo } from '@/sync/narrow';
 import { prepareReporter, sortTasks } from '@/sync/plan-helpers';
 import findSameSizeDifferences from '@/sync/same-size';
 import { withoutSkipped } from '@/sync/skip-list';
+import spareFolders from '@/sync/spare-folders';
 import findVerifiedRenames from '@/sync/utils/verified-renames';
 import { prepareGlobMatch } from '@/utils/glob-match';
 import type { Dispatch, On } from './event-bus';
@@ -35,12 +31,15 @@ import type { MassDeleteCounts, SyncEngineEntry } from './sync-engine';
 import { registerPreviewSync } from './preview-sync';
 import { engineFollows, followWithEngine } from './sync-engine';
 import {
+	claimTwins,
 	convertDeleteToUpload,
 	createTaskFactory,
 	findMoves,
 	listRemote,
 	partition,
 	runTasks,
+	settleMarks,
+	untilSettled,
 	withinSize,
 } from './sync-helpers';
 import { registerSyncThisFile } from './sync-this-file';
@@ -152,6 +151,7 @@ export default class Sync {
 		neverDeleteRemote: boolean;
 		keptOnRemote: KeptOnRemote;
 		passedOnDeletions: PassedOnDeletions;
+		renames: KnownRenames;
 		skipState: SkipState;
 		exclusionRules: Array<GlobMatchRule>;
 		inclusionRules: Array<GlobMatchRule>;
@@ -266,10 +266,14 @@ export default class Sync {
 		return reason;
 	};
 
-	/** One sync between the vault and the storage backend. */
-	private readonly syncRemoteFs = async (
+	/** Syncs the vault with the storage backend. */
+	private readonly syncRemoteFs = (options: SyncOptions, isCancelled: Ref<boolean>) =>
+		untilSettled((onOvertaken) => this.syncOnce(options, isCancelled, onOvertaken));
+
+	private readonly syncOnce = async (
 		options: SyncOptions,
 		isCancelled: Ref<boolean>,
+		onOvertaken: () => void,
 	): Promise<SyncTerminateReason> => {
 		const {
 			settings,
@@ -299,32 +303,30 @@ export default class Sync {
 		const { record, localFs } = infras;
 
 		const match = prepareGlobMatch(inclusionRules, exclusionRules);
-		const { reporter: localReporter, pruner: localPruner } = prepareReporter(match);
-		const { reporter: remoteReporter, pruner: remotePruner } = prepareReporter(match);
+		const [onLocal, onRemote] = [prepareReporter(match), prepareReporter(match)];
 		dispatch('syncInitialized', { ...infras, match });
 
-		/** Everything on Drive, also what the filters leave out. */
-		const onRemote = new Set<string>();
 		const [localList, remoteList] = await Promise.all([
-			localFs.list('/', localReporter),
+			localFs.list('/', onLocal.reporter),
 			remoteLister({
 				...infras,
 				reporter: (prog) => {
 					dispatch('remoteWalkProgress', prog);
-					onRemote.add(prog.current);
-					return remoteReporter(prog);
+					return onRemote.reporter(prog);
 				},
 			}),
 		]);
 		if (isCancelled()) throw syncCancelledError;
 		const records = new Map(await record.entries());
-		const localStats = withinSize(localPruner(localList), settings);
-		const remoteStats = withinSize(remotePruner(remoteList), settings);
-		const { passedOnDeletions } = settings;
-		const settled = !preview && settlePassedOn(passedOnDeletions, localStats, remoteStats);
-		if ((hideKeptOnRemote(kept, localStats, remoteStats, records) && !preview) || settled)
+		const localStats = withinSize(onLocal.pruner(localList), settings);
+		const remoteStats = withinSize(onRemote.pruner(remoteList), settings);
+		await claimTwins(remoteStats, records, { preview, record });
+		const { passedOnDeletions, renames } = settings;
+		const stats = { localStats, records, remoteStats };
+		if (settleMarks({ kept, passedOn: passedOnDeletions, renames }, stats, preview))
 			void ctx.saveSettings();
-		if (options.only) narrowTo(options.only, { localStats, records, remoteStats });
+		if (options.only)
+			narrowTo(options.only, { localStats, records, remoteStats }, renames[options.only]);
 		for (const names of leaveOutCaseCollisions({ localStats, records, remoteStats }))
 			new Notice(translate('caseCollision', names.join(', ')), 15_000);
 		dispatch(
@@ -372,16 +374,15 @@ export default class Sync {
 				log: (line) => dispatch('logSync', line),
 				records,
 				remoteStats,
+				renames,
+				taskFactory,
 			});
 
+		// Another lister, such as the one of realtime sync, may work from memory.
+		const everythingThere = options.remoteLister ? undefined : onRemote.seen;
 		if (settings.neverDeleteRemote) {
 			const before = Object.keys(kept).length;
-			const allowed = findPassedOn(
-				tasks,
-				passedOnDeletions,
-				// Another lister, such as the one of realtime sync, may work from memory.
-				options.remoteLister ? undefined : onRemote,
-			);
+			const allowed = findPassedOn(tasks, passedOnDeletions, everythingThere);
 			tasks = keepOnRemote(tasks, kept, taskFactory, allowed);
 			const added = Object.keys(kept).length - before;
 			if (added && !preview) {
@@ -390,6 +391,8 @@ export default class Sync {
 			}
 		}
 
+		const sides = { onLocal: onLocal.seen, onRemote: everythingThere, remoteStats };
+		tasks = spareFolders(tasks, sides);
 		dispatch('logSync', `Planning finished with ${tasks.length} task(s).`);
 
 		const [nonDisplayableTasks, displayableTasks] = partition(
@@ -404,7 +407,7 @@ export default class Sync {
 		const reviewed = needConfirmTasks && displayableTasks.length !== 0;
 		if (reviewed) {
 			const confirmResult = await confirmTasks(displayableTasks);
-			tasks = [...nonDisplayableTasks, ...confirmResult];
+			tasks = spareFolders([...nonDisplayableTasks, ...confirmResult], sides);
 		}
 
 		// A reviewed task list already showed every deletion.
@@ -471,6 +474,7 @@ export default class Sync {
 			desk,
 			dispatch,
 			isCancelled,
+			onOvertaken,
 			onSkipListed: (key) => new Notice(translate('fileSkipped', key)),
 			skipState,
 		});

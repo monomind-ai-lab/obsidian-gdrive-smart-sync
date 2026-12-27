@@ -23,6 +23,7 @@ export function sortTasks(tasks: Array<BaseTask>) {
 
 export function prepareReporter(match: (path: string) => GlobMatchResult) {
 	const probes: Array<string> = [];
+	const seen = new Set<string>();
 	return {
 		// Prune probe folders that need to be excluded
 		pruner: (stats: Array<Stat>) => {
@@ -35,6 +36,7 @@ export function prepareReporter(match: (path: string) => GlobMatchResult) {
 			return stats.filter((p) => !probeSet.has(p.key) || keptProbes.has(p.key));
 		},
 		reporter: (prog: ListProgress) => {
+			seen.add(prog.current);
 			const result = match(prog.current);
 			if (result === 'probe') {
 				probes.push(prog.current);
@@ -42,5 +44,7 @@ export function prepareReporter(match: (path: string) => GlobMatchResult) {
 			}
 			return result;
 		},
+		/** Every item listed, also what the filters leave out. */
+		seen,
 	};
 }

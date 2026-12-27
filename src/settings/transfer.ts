@@ -14,6 +14,7 @@ const DEVICE_STATE = new Set([
 	'skipState',
 	'keptOnRemote',
 	'passedOnDeletions',
+	'renames',
 	'syncHistory',
 	'lastExport',
 	'waitingConflicts',

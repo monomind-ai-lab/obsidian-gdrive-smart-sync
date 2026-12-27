@@ -57,6 +57,7 @@ export type GitTranslations = {
 	pushStarted: Snippet<{ service: string; withDrive: boolean }>;
 	pushed: Snippet<{ count: number; service: string }>;
 	pushHeld: Snippet<{ count: number; service: string }>;
+	pushIncoming: Snippet<{ count: number; service: string }>;
 	pushFailed: Snippet<{ service: string; reason: string }>;
 	gitAutomatic: Snippet<string>;
 	gitAutomaticDescription: Snippet<{ service: string; withDrive: boolean }>;
@@ -143,6 +144,8 @@ const en: GitTranslations = {
 	pushFailed: ({ reason, service }) => `Push to ${service} failed: ${reason}`,
 	pushHeld: ({ count, service }) =>
 		`${count === 1 ? '1 file' : `${count} files`} changed on ${service} too and stayed as they are there. Pull first, then push again.`,
+	pushIncoming: ({ count, service }) =>
+		`${count === 1 ? '1 change' : `${count} changes`} on ${service} can be pulled.`,
 	pushStarted: ({ service, withDrive }) =>
 		withDrive
 			? `Syncing with Google Drive, then pushing to ${service}.`

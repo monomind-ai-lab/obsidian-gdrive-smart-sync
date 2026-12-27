@@ -5,7 +5,8 @@ export const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 export const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 export const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
-export const FILE_FIELDS = 'id,name,mimeType,md5Checksum,modifiedTime,size,parents';
+export const FILE_FIELDS =
+	'id,name,mimeType,md5Checksum,modifiedTime,createdTime,size,parents,version';
 
 export type DriveFile = {
 	id: string;
@@ -13,8 +14,15 @@ export type DriveFile = {
 	mimeType: string;
 	md5Checksum?: string;
 	modifiedTime?: string;
+	createdTime?: string;
 	size?: string;
 	parents?: Array<string>;
+	/** Goes up with every change to the file, whoever made it. */
+	version?: string;
+	/** These two only where asked for. */
+	trashed?: boolean;
+	/** Put in the trash itself, not along with its folder. */
+	explicitlyTrashed?: boolean;
 };
 
 export type DriveFileList = {
@@ -59,6 +67,13 @@ export function parseDriveError(response: RequestResponse): string | undefined {
 	} catch {
 		// Non-JSON error body (e.g. empty 503 responses).
 	}
+}
+
+/** The error for an answer that is not a success. It knows its status. */
+export function driveError(response: RequestResponse, otherwise: string): Error {
+	const error = new Error(parseDriveError(response) ?? `${otherwise}: ${response.status}`);
+	(error as { status?: number }).status = response.status;
+	return error;
 }
 
 export function toFileStat(key: string, file: DriveFile): FileStat {

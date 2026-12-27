@@ -114,6 +114,8 @@ export interface SyncReport {
 	/** The same failures by path, for the task list. */
 	failures: { decision: Decision; error: string }[];
 	commit: string | null;
+	/** Push mode: files changed or deleted only in the repository, which a pull would bring in. */
+	incoming?: number;
 	/** Deletions the user chose to skip at the delete guard (the mirror must not apply them either). */
 	guardKept?: string[];
 }
@@ -1313,8 +1315,19 @@ export class SyncEngine {
 				uploads.splice(i, 1);
 			}
 		}
+		if (opts.receiveOnly) {
+			// Not sent: the next push must see these as changed here, compared with what the repository has.
+			for (const p of [...uploads.map((u) => u.path), ...remoteDeletes]) {
+				const r = ctx.remoteShas.get(p);
+				if (r) next[p] = r;
+				else delete next[p];
+			}
+			uploads.length = 0;
+			remoteDeletes.length = 0;
+			behind = true;
+		}
 		let newHead = ctx.head;
-		const folderUpsert = foldersUpdate?.upload ?? null;
+		const folderUpsert = opts.receiveOnly ? null : (foldersUpdate?.upload ?? null);
 		if (mode !== "pull" && (uploads.length || remoteDeletes.length || folderUpsert !== null) && ctx.head && ctx.treeSha) {
 			this.checkAlive();
 			const pushed = await this.push(ctx.head, ctx.treeSha, uploads, remoteDeletes, remote, device, renames, folderUpsert);
@@ -1343,6 +1356,15 @@ export class SyncEngine {
 			if (next[p] !== ctx.remoteShas.get(p)) behind = true;
 		}
 
+		if (mode === "push") {
+			const known = new Set([...ctx.remoteShas.keys(), ...Object.keys(ctx.base)]);
+			report.incoming = [...known].filter(
+				(p) =>
+					ctx.scope(p) && !ctx.skipPaths.has(p) && !ctx.remoteOnly[p] && !pushed.has(p) && !opts.defer?.has(p) &&
+					ctx.remoteShas.get(p) !== ctx.base[p] && ctx.localShas.get(p) === ctx.base[p],
+			).length;
+		}
+
 		const baseNorm: Record<string, string> = {};
 		for (const [p, sha] of Object.entries(next)) {
 			const c = cacheNext[p];
@@ -1352,7 +1374,7 @@ export class SyncEngine {
 
 		state.head = newHead;
 		state.base = next;
-		if (foldersUpdate) state.baseFolders = foldersUpdate.base;
+		if (foldersUpdate && !(opts.receiveOnly && foldersUpdate.upload)) state.baseFolders = foldersUpdate.base;
 		state.remoteOnly = ctx.remoteOnly;
 		state.scopeSig = ctx.scopeSig;
 		state.codecFingerprint = this.codec.fingerprint;

@@ -2,7 +2,7 @@ import type { Request, RequestResponse } from '@/modules/registrar';
 import type { Binary } from '@/types';
 import { concatBinary, textToUint8Array } from '@/shared/binary';
 import type { DriveFile } from './api';
-import { getHeader, parseDriveError } from './api';
+import { driveError, getHeader } from './api';
 
 // Resumable uploads must be sequential (Drive rejects chunks that skip ahead of the uploaded size), so the SDK's memory-tuned chunk size does not apply here.
 const GDRIVE_CHUNK_SIZE = 8 * 1024 ** 2;
@@ -38,7 +38,9 @@ export function guessMimeType(name: string): string {
 }
 
 export type UploadOptions = {
-	method: 'PATCH' | 'POST';
+	/** Sent along with what starts the upload. */
+	headers?: Record<string, string>;
+	method: 'POST' | 'PUT';
 	metadata: object;
 	request: Request;
 	url: string;
@@ -49,6 +51,7 @@ export type MultipartOptions = UploadOptions & { mimeType: string };
 export type SessionOptions = UploadOptions & { size: number };
 
 async function startSession({
+	headers,
 	method,
 	metadata,
 	request,
@@ -58,6 +61,7 @@ async function startSession({
 	const response = await request(url, {
 		body: textToUint8Array(JSON.stringify(metadata)),
 		headers: {
+			...headers,
 			'Content-Type': 'application/json; charset=UTF-8',
 			'X-Upload-Content-Length': String(size),
 		},
@@ -65,10 +69,7 @@ async function startSession({
 		throw: false,
 	});
 	if (response.status < 200 || response.status >= 300)
-		throw new Error(
-			parseDriveError(response) ??
-				`Google Drive upload session initiation failed: ${response.status}`,
-		);
+		throw driveError(response, 'Google Drive upload session initiation failed');
 	const location = getHeader(response.headers, 'location');
 	if (!location) throw new Error('Google Drive did not return an upload session URL!');
 	return { location, request };
@@ -92,12 +93,15 @@ async function putChunk(
 	});
 	if (response.status === 308) return;
 	if (response.status >= 200 && response.status < 300) return response;
-	throw new Error(parseDriveError(response) ?? `Google Drive upload failed: ${response.status}`);
+	throw driveError(response, 'Google Drive upload failed');
 }
 
 // Multipart upload sends metadata and content in a single request; no session needed.
 const createBoundary = () => `smart-sync-${crypto.randomUUID()}`;
-export async function singleUpload(options: MultipartOptions, value: Binary): Promise<DriveFile> {
+export async function singleUpload<T extends object = DriveFile>(
+	options: MultipartOptions,
+	value: Binary,
+): Promise<T> {
 	const boundary = createBoundary();
 	const body = concatBinary(
 		textToUint8Array(
@@ -108,21 +112,19 @@ export async function singleUpload(options: MultipartOptions, value: Binary): Pr
 	);
 	const response = await options.request(options.url, {
 		body,
-		headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+		headers: { ...options.headers, 'Content-Type': `multipart/related; boundary=${boundary}` },
 		method: options.method,
 		throw: false,
 	});
 	if (response.status < 200 || response.status >= 300)
-		throw new Error(
-			parseDriveError(response) ?? `Google Drive upload failed: ${response.status}`,
-		);
-	return response.json<DriveFile>();
+		throw driveError(response, 'Google Drive upload failed');
+	return response.json<T>();
 }
 
-export async function resumableUpload(
+export async function resumableUpload<T extends object = DriveFile>(
 	options: SessionOptions,
 	value: ReadableStream<Binary>,
-): Promise<DriveFile> {
+): Promise<T> {
 	const session = await startSession(options);
 	const { size: total } = options;
 	const reader = value.getReader();
@@ -157,5 +159,5 @@ export async function resumableUpload(
 	}
 	final ??= await putChunk(session, new Uint8Array(0), total, total);
 	if (!final) throw new Error('Google Drive upload finished incomplete.');
-	return final.json<DriveFile>();
+	return final.json<T>();
 }

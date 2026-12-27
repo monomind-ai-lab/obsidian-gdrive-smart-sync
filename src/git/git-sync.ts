@@ -308,17 +308,17 @@ export default class GitSync {
 		if (options.push) {
 			const service = HOST_NAMES[settings.host];
 			const pushed = translate('pushed', { count: tasks.length, service });
-			const waits = translate('pushHeld', { count: held.length, service });
-			new Notice(
-				[(tasks.length || !held.length) && pushed, held.length && waits]
-					.filter(Boolean)
-					.join(' '),
-				held.length ? 10_000 : undefined,
-			);
+			const { incoming = 0 } = report;
+			const lines = [
+				(tasks.length || !(held.length || incoming)) && pushed,
+				held.length && translate('pushHeld', { count: held.length, service }),
+				incoming && translate('pushIncoming', { count: incoming, service }),
+			].filter(Boolean);
+			new Notice(lines.join(' '), held.length || incoming ? 10_000 : undefined);
 		}
 		const at = Date.now();
 		saveLast({ at, pushedAt: at, skipped: skipped.length });
-		return { result: report.upToDate ? 'noop' : 'completed' };
+		return { result: tasks.length ? 'completed' : 'noop' };
 	};
 
 	/** Two-way sync between the vault and the repository. */
@@ -403,7 +403,7 @@ export default class GitSync {
 		);
 		if (left.length && settings.mode === 'both' && settings.pullDeletesOnDrive)
 			await passOnDeletions(left);
-		const report = await engine.run('sync', { only });
+		const report = await engine.run('sync', { only, receiveOnly: true });
 		const changes = reportedChanges(report, translate);
 		const reason = this.announce([changes], leftOut(report).length);
 		if (reason.result === 'completed')

@@ -12,6 +12,16 @@ export type FileStat = {
 	uid: string;
 	/** The remote's MD5 of the content as lowercase hex, when it reports one. */
 	md5?: string;
+	/** Further files that the remote has under the same path. */
+	twins?: Array<Twin>;
+	/** There is no such file. It only carries what was there, as twins. */
+	isGone?: true;
+};
+/** A file with the same path as another, made when two devices create one at the same time. */
+export type Twin = {
+	uid: string;
+	/** Deletes it. When it was this device's version of the file, `onClaimed` runs first. */
+	discard: (onClaimed?: () => Promise<void>) => Promise<void>;
 };
 export type FolderStat = {
 	isDir: true;

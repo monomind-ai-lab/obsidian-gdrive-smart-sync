@@ -322,7 +322,8 @@ test('the base request wraps requestUrl and converts a binary body', async () =>
 });
 
 test('a sync engine that is switched on replaces or follows the backend', async () => {
-	const { root } = registrar();
+	const instance = registrar();
+	const { root } = instance;
 	const cleared: Array<string> = [];
 	let role: 'alone' | 'after' | 'off' = 'off';
 	expect(root.getSyncEngine()).toBeUndefined();
@@ -347,6 +348,19 @@ test('a sync engine that is switched on replaces or follows the backend', async 
 	expect(root.waitsForUser()).toBe(true);
 	isManual = false;
 	expect(root.waitsForUser()).toBe(false);
+	// Only the backend in use can lack an account.
+	instance.settings.remoteFs = 'gdrive';
+	root.registerRemoteFs('gdrive', {
+		checkConnection: () => Promise.resolve({ success: true }),
+		instantiate: () => ({}) as never,
+		isConnected: () => false,
+		prettyName: () => 'Google Drive',
+	});
+	expect(root.isConnected()).toBe(true);
+	role = 'after';
+	expect(root.isConnected()).toBe(false);
+	instance.settings.remoteFs = 'other';
+	expect(root.isConnected()).toBe(true);
 	await root.clearSyncEngineRecords();
 	expect(cleared).toStrictEqual(['git']);
 });

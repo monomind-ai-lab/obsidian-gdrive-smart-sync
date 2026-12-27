@@ -10,6 +10,7 @@ import I18n from '@/modules/i18n';
 import Observability from '@/modules/observability';
 import ProgressModal from '@/modules/progress-modal';
 import Registrar from '@/modules/registrar';
+import Renames from '@/modules/renames';
 import Scheduler from '@/modules/scheduler';
 import Setting from '@/modules/setting';
 import Storage from '@/modules/storage';
@@ -28,6 +29,7 @@ const internalModules = [
 	Sync,
 	Observability,
 	Scheduler,
+	Renames,
 	ProgressModal,
 	Conflicts,
 	Webhooks,

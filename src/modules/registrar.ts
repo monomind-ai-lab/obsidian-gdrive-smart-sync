@@ -24,6 +24,8 @@ export type RemoteFsEntry = {
 	checkConnection: (request: Request) => MaybePromise<CheckConnectionResult>;
 	/** Where this vault syncs, such as the account and folder; shown under Last sync. */
 	destination?: () => string | undefined;
+	/** False while there is no account yet: nothing syncs by itself until then. */
+	isConnected?: () => boolean;
 };
 /** Shown on the strategy pages. A lower `order` comes first. */
 type StrategyInfo = {
@@ -182,6 +184,11 @@ export default class Registrar {
 		return engine?.role() === 'alone' && Boolean(engine.isManual?.());
 	};
 
+	/** False while the storage backend is in use but no account was connected to it. */
+	private readonly isConnected = () =>
+		!this.usesRemoteFs() ||
+		(this.remoteFsRegistry.get(this.settings.remoteFs)?.isConnected?.() ?? true);
+
 	private readonly clearSyncEngineRecords = async () => {
 		for (const engine of this.syncEngineRegistry.values()) await engine.clearRecords();
 	};
@@ -214,6 +221,7 @@ export default class Registrar {
 		getSyncEngine: this.getSyncEngine,
 		getVaultRequest: this.getVaultRequest,
 		initializeSync: this.initializeSync,
+		isConnected: this.isConnected,
 		optimizeLocal: this.optimizeLocal,
 		optimizeRemote: this.optimizeRemote,
 		reduceTriggers: this.reduceTriggers,

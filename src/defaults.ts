@@ -44,6 +44,7 @@ export function defaultSettings(configDir: string): Settings {
 		realtimeSync: { enabled: false, value: 5000 },
 		realtimeSyncFastMode: true,
 		remoteFs: 'gdrive',
+		renames: {},
 		scheduledSync: { enabled: true, value: 15 * 60 * 1000 },
 		showStatusText: true,
 		skipState: { failures: {}, skipped: [] },
@@ -69,12 +70,13 @@ export function resetSettings(settings: Settings, configDir: string) {
 	// kept file again.
 	const { modules, remoteFs, lastSync, keptOnRemote, syncHistory, lastExport, waitingConflicts } =
 		settings;
-	const { passedOnDeletions } = settings;
+	const { passedOnDeletions, renames } = settings;
 	Object.assign(settings, defaultSettings(configDir), {
 		keptOnRemote,
 		modules,
 		passedOnDeletions,
 		remoteFs,
+		renames,
 		syncHistory,
 		waitingConflicts,
 	});

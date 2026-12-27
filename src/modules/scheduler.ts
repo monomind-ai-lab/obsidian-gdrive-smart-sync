@@ -49,6 +49,7 @@ export default class Scheduler {
 			reduceTriggers: (triggers: Array<string>) => { trigger: string; options?: SyncOptions };
 			app: App;
 			isIdle: Ref<boolean>;
+			isConnected: () => boolean;
 			waitsForUser: () => boolean;
 			dispatch: Dispatch<Events>;
 			saveSettings: () => Promise<void>;
@@ -88,6 +89,8 @@ export default class Scheduler {
 		});
 	};
 
+	private readonly canStartItself = () => this.ctx.isConnected() && !this.ctx.waitsForUser();
+
 	/** Why an automatic sync does not run now, if so. */
 	private readonly refuse = (trigger: string): SyncTerminateReason | undefined => {
 		const { automaticSyncPaused, avoidAutoSyncWhenOffline, syncTiming } = this.settings;
@@ -100,7 +103,7 @@ export default class Scheduler {
 		}
 		const isWanted =
 			syncTiming === 'custom' || (syncTiming === 'interval' && trigger === 'interval');
-		if (!isWanted || this.ctx.waitsForUser()) return { result: 'cancelled' };
+		if (!isWanted || !this.canStartItself()) return { result: 'cancelled' };
 		if (!navigator.onLine && avoidAutoSyncWhenOffline) {
 			this.ctx.dispatch(
 				'logGeneral',
@@ -258,7 +261,7 @@ export default class Scheduler {
 		if (!settings.syncOnFileOpen || settings.automaticSyncPaused) return;
 		// Only a browser that says it is offline stops it; not knowing is not offline.
 		const { onLine } = navigator as { onLine?: boolean };
-		if (onLine === false || !this.ctx.isIdle() || this.ctx.waitsForUser()) return;
+		if (onLine === false || !this.ctx.isIdle() || !this.canStartItself()) return;
 		const match = prepareGlobMatch(settings.inclusionRules, settings.exclusionRules);
 		if (match(file.path) === 'exclude') return;
 		const now = Date.now();

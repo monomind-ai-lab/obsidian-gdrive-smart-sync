@@ -20,6 +20,7 @@ import type { Snippet, Translate } from './i18n';
 import type { SyncStage } from './progress-view';
 import type { SyncTerminateReason, TaskInfo } from './sync';
 import type { SyncTiming } from './sync-timing';
+import { ANSWERS, QUESTIONS } from './progress-view';
 import { isOverdue } from './sync-timing';
 
 const MOBILE_SYNC_NOTICE_HIDE_DELAY = 2000;
@@ -173,6 +174,8 @@ export default class Observability {
 			stageBefore = syncStage();
 			syncStage('awaitingConfirmation');
 		};
+		// Until the first file is reported, or for good when nothing is left to do.
+		const answered = () => syncStage(stageBefore);
 		const advance = (current?: TaskInfo) =>
 			executionProgress({ completed: ++completedTasks, current, total: totalSyncTasks });
 
@@ -198,10 +201,8 @@ export default class Observability {
 					mobileSyncNotice ??= new Notice(progressText(), 0);
 				}
 			}),
-			on('requestConfirmDelete', awaitAnswer),
-			on('requestConfirmTasks', awaitAnswer),
-			on('requestConfirmMassDelete', awaitAnswer),
-			on('requestConfirmMassChange', awaitAnswer),
+			...QUESTIONS.map((question) => on(question, awaitAnswer)),
+			...ANSWERS.map((answer) => on(answer, answered)),
 			on('executionStarted', (tasks) => {
 				currentCounts = countTasks(tasks.map((task) => task.name));
 				totalSyncTasks = tasks.length;
@@ -212,8 +213,6 @@ export default class Observability {
 			on('engineFollowed', () => syncStage('walkingRemote')),
 			on('taskFailed', () => void currentCounts.failed++),
 			on('remoteWalkProgress', (progress) => walkProgress(progress)),
-			on('requestConflictChoice', awaitAnswer),
-			on('conflictChosen', () => syncStage(stageBefore)),
 			on('conflictHeld', () => {
 				currentCounts.conflicts--;
 				advance();

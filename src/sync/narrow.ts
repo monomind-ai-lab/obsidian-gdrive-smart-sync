@@ -10,13 +10,15 @@ export function keyWithParents(key: string): Set<string> {
 
 /**
  * Keeps only one file and its parent folders in the listings and the records, so a
- * single-file sync plans that file alone and leaves every other record untouched.
+ * single-file sync plans that file alone and leaves every other record untouched. A file
+ * renamed since the last sync is found under both names.
  */
 export function narrowTo(
 	key: string,
 	maps: { localStats: StatsMap; remoteStats: StatsMap; records: RecordStatsMap },
+	oldKey = key,
 ) {
-	const keep = keyWithParents(key);
+	const keep = new Set([...keyWithParents(key), ...keyWithParents(oldKey)]);
 	for (const map of [maps.localStats, maps.remoteStats, maps.records])
 		for (const existing of map.keys()) if (!keep.has(existing)) map.delete(existing);
 }

@@ -56,9 +56,15 @@ export default class ProgressModal extends Modal {
 			}),
 			ctx.on('executionStarted', this.renderHideStop),
 			ctx.on('taskFailed', (task) => failedTasks.push(task)),
-			ctx.on('syncTerminated', () => {
+			ctx.on('syncTerminated', (reason) => {
 				this.renderDone();
-				if (!failedTasks.length) return;
+				if (!failedTasks.length) {
+					if (reason.result === 'failed' && this.opening) {
+						this.description?.setText(describeError(reason.error, this.t));
+						this.description?.show();
+					}
+					return;
+				}
 				if (!this.opening) {
 					this.open();
 					this.renderDone();
@@ -220,6 +226,8 @@ export default class ProgressModal extends Modal {
 					.setCta()
 					.onClick(() => {
 						cleanup();
+						// A pull works for a while before it reports its first file.
+						this.renderHideStop();
 						confirmCallback();
 					})
 					.buttonEl.focus(),

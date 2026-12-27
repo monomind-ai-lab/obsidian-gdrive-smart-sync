@@ -1,7 +1,10 @@
 import type { StoreAsync } from '@/shared/key-value-store';
 import type { DriveFile } from './api';
+import type { FileFolders, Written } from './known-files';
+import type { TrashedFolder } from './safe-writes';
 import type { Json } from './tree';
 import { DRIVE_API, FILE_FIELDS, FOLDER_MIME, buildUrl } from './api';
+import { isOlder } from './own-changes';
 import { addContents } from './tree';
 
 export type RemoteScan = 'full' | 'changes';
@@ -16,8 +19,14 @@ export type Snapshot = {
 	files: Array<DriveFile>;
 };
 
+type PersistentStores = {
+	gdriveKnown: FileFolders | Written;
+	gdriveSnapshot: Snapshot;
+	gdriveTrashed: TrashedFolder;
+};
+
 export type SnapshotDB = {
-	getStore: (name: 'gdriveSnapshot') => StoreAsync<Snapshot>;
+	getStore: <N extends keyof PersistentStores>(name: N) => StoreAsync<PersistentStores[N]>;
 	/** This device's id for the vault, tagged onto the base folder's Drive `properties`. */
 	getMeta: (key: 'gdriveVaultId') => Promise<string | undefined>;
 	setMeta: (key: 'gdriveVaultId', value: string) => Promise<void>;
@@ -54,6 +63,8 @@ export async function getStartToken(json: Json): Promise<string> {
 export async function applyChanges(
 	json: Json,
 	snapshot: Snapshot,
+	/** Files deleted by this device, which Drive may still list. */
+	isGone: (file: DriveFile) => boolean = () => false,
 ): Promise<{ snapshot: Snapshot; changed: number }> {
 	let changed = 0;
 	const files = new Map(snapshot.files.map((file) => [file.id, file]));
@@ -78,6 +89,7 @@ export async function applyChanges(
 			// Shared drive changes carry no file of ours.
 			if (changeType && changeType !== 'file') continue;
 			const id = file?.id ?? fileId;
+			if (file && !removed && (isOlder(file, files.get(file.id)) || isGone(file))) continue;
 			const inside = file && !removed && !file.trashed && isInside(file);
 			if (!id || (!inside && !files.has(id))) continue;
 			changed++;

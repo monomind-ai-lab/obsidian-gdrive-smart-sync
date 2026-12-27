@@ -15,6 +15,22 @@ export type SyncStage =
 	| 'cancelled'
 	| 'failed';
 
+/** What a sync asks before it goes on, and the answers. */
+export const QUESTIONS = [
+	'requestConfirmDelete',
+	'requestConfirmMassChange',
+	'requestConfirmMassDelete',
+	'requestConfirmTasks',
+	'requestConflictChoice',
+] as const;
+export const ANSWERS = [
+	'conflictChosen',
+	'deleteConfirmed',
+	'massChangeConfirmed',
+	'massDeleteConfirmed',
+	'tasksConfirmed',
+] as const;
+
 export type ProgressView = {
 	completed?: number;
 	total?: number;

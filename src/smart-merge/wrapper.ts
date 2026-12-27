@@ -18,6 +18,7 @@ export default function smartMergeBaseTextWrapper(
 	const writeStream = original.writeStream.bind(original);
 	const move = original.move.bind(original);
 	const remove = original.delete.bind(original);
+	const list = original.list.bind(original);
 
 	original.write = async (key: string, value: Binary, stat: FileStat) => {
 		const uid = await write(key, value, stat);
@@ -50,6 +51,25 @@ export default function smartMergeBaseTextWrapper(
 	original.delete = async (key: string) => {
 		await remove(key);
 		await getStore()?.delete(key);
+	};
+
+	// What was synced with a file that gives way to its twin is no version the two have in common.
+	original.list = async (key, reporter) => {
+		const stats = await list(key, reporter);
+		for (const stat of stats)
+			if (!stat.isDir && stat.twins)
+				stat.twins = stat.twins.map(({ discard, uid }) => ({
+					discard: (onClaimed) =>
+						discard(
+							onClaimed &&
+								(async () => {
+									await getStore()?.delete(stat.key);
+									await onClaimed();
+								}),
+						),
+					uid,
+				}));
+		return stats;
 	};
 
 	return original;

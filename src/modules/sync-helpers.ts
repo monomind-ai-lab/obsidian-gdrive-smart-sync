@@ -9,18 +9,23 @@ import type {
 	TaskOptionsMap,
 } from '@/sync';
 import type { ConflictDesk } from '@/sync/conflict-desk';
+import type { KeptOnRemote, PassedOnDeletions } from '@/sync/keep-on-remote';
 import type { SkipState } from '@/sync/skip-list';
+import type { KnownRenames } from '@/sync/utils/known-renames';
 import type { IsRename } from '@/sync/utils/verified-renames';
-import type { RecordStatsMap, Stat, StatsMap, TogglableValue } from '@/types';
+import type { RecordStatsMap, Stat, StatsMap, TogglableValue, Twin } from '@/types';
+import RemoteChangedError from '@/fs/remote-changed';
 import { EditedMeanwhileError } from '@/fs/vault/edit-guard';
 import { UnusableNameError } from '@/fs/vault/request';
 import { getMessage } from '@/shared/error';
 import { convertMoves, CreateRemoteDir, taskMap, Upload } from '@/sync';
+import { hideKeptOnRemote, settlePassedOn } from '@/sync/keep-on-remote';
 import { countOutcome } from '@/sync/skip-list';
 import followRenames from '@/sync/utils/follow-renames';
+import followKnownRenames, { settleRenames } from '@/sync/utils/known-renames';
 import type { Dispatch } from './event-bus';
 import type { Infras } from './registrar';
-import type { RemoteLister, TaskInfo } from './sync';
+import type { RemoteLister, SyncTerminateReason, TaskInfo } from './sync';
 
 /** The files by key, without those over the size limit. */
 export function withinSize(
@@ -76,12 +81,15 @@ export async function runTasks(
 		desk,
 		dispatch,
 		isCancelled,
+		onOvertaken,
 		onSkipListed,
 		skipState,
 	}: {
 		desk: ConflictDesk;
 		isCancelled: () => boolean;
 		dispatch: Dispatch<Events>;
+		/** Another device was faster; the files involved are left as they are. */
+		onOvertaken: () => void;
 		onSkipListed: (key: string) => void;
 		skipState: SkipState;
 	},
@@ -99,6 +107,10 @@ export async function runTasks(
 				// Nothing went wrong: the next sync starts from the newer version.
 				if (error instanceof EditedMeanwhileError)
 					return dispatch('logSync', error.message);
+				if (error instanceof RemoteChangedError) {
+					onOvertaken();
+					return dispatch('logSync', error.message);
+				}
 				failedCount++;
 				const unusable = error instanceof UnusableNameError;
 				if (countOutcome(skipState, task.key, false, unusable)) {
@@ -110,6 +122,82 @@ export async function runTasks(
 		}),
 	);
 	return failedCount;
+}
+
+const MAX_ROUNDS = 3;
+
+/** Syncs again at once when another device changed something meanwhile, to combine the edits. */
+export async function untilSettled(
+	sync: (onOvertaken: () => void) => Promise<SyncTerminateReason>,
+): Promise<SyncTerminateReason> {
+	let isDone = false;
+	for (let round = 0; round < MAX_ROUNDS; round++) {
+		let isOvertaken = false;
+		// oxlint-disable-next-line no-await-in-loop : each round starts from what the last one left.
+		const reason = await sync(() => (isOvertaken = true));
+		isDone ||= reason.result === 'completed';
+		if (!isOvertaken || reason.result !== 'completed')
+			return isDone && reason.result === 'noop' ? { result: 'completed' } : reason;
+	}
+	return { error: 'Another device keeps changing the same files. Sync again.', result: 'failed' };
+}
+
+/** Drops the marks on files that are settled. Returns whether the settings have to be saved. */
+export function settleMarks(
+	{
+		kept,
+		passedOn,
+		renames,
+	}: { kept: KeptOnRemote; passedOn: PassedOnDeletions; renames: KnownRenames },
+	{
+		localStats,
+		records,
+		remoteStats,
+	}: { localStats: StatsMap; records: RecordStatsMap; remoteStats: StatsMap },
+	isPreview: boolean,
+) {
+	const isSettled =
+		!isPreview &&
+		[settlePassedOn(passedOn, localStats, remoteStats), settleRenames(renames, records)].some(
+			Boolean,
+		);
+	return (hideKeptOnRemote(kept, localStats, remoteStats, records) && !isPreview) || isSettled;
+}
+
+/**
+ * Two devices that create the same note at once leave two files on the remote, and every device
+ * goes on with the older one. The device that made the other one still has its text. Without a
+ * record both versions count as new, so they are merged or the user is asked. Of two equal files
+ * one is simply dropped. The same goes for a file that was deleted by somebody who may not have
+ * known this device's last edit: the remote has none then, so the edit is sent again.
+ */
+export async function claimTwins(
+	remoteStats: StatsMap,
+	records: RecordStatsMap,
+	{ record, preview }: { record: Infras['record']; preview: boolean },
+) {
+	const discard = async (twin: Twin, onClaimed?: () => Promise<void>) => {
+		if (preview) return;
+		try {
+			await twin.discard(onClaimed);
+		} catch (error) {
+			// Edited elsewhere in the meantime. That device has it, and claims it in its turn.
+			if (!(error instanceof RemoteChangedError)) throw error;
+		}
+	};
+	for (const [key, stat] of remoteStats) {
+		if (stat.isDir || !stat.twins) continue;
+		const known = records.get(key);
+		/* oxlint-disable no-await-in-loop : hardly ever more than one. */
+		for (const twin of stat.twins)
+			if (twin.uid === stat.uid) await discard(twin);
+			else if (known && !known.isDir && known.remote === twin.uid) {
+				records.delete(key);
+				await discard(twin, () => record.delete(key));
+			} else if (stat.isGone) await discard(twin);
+		/* oxlint-enable no-await-in-loop */
+		if (stat.isGone) remoteStats.delete(key);
+	}
 }
 
 /** Lists the remote folder, and makes it again when it was deleted. */
@@ -136,20 +224,23 @@ export function findMoves(
 		log,
 		records,
 		remoteStats,
+		renames,
+		taskFactory,
 	}: {
 		isRename: IsRename;
 		localStats: StatsMap;
 		log: (line: string) => void;
 		records: RecordStatsMap;
 		remoteStats: StatsMap;
+		renames: KnownRenames;
+		taskFactory: TaskFactory;
 	},
 ) {
 	const stats = { isRename, localStats, records, remoteStats };
-	const moved = convertMoves(
-		followRenames(tasks, translate, stats),
-		translate,
-		records,
-		isRename,
+	const moved = followKnownRenames(
+		convertMoves(followRenames(tasks, translate, stats), translate, records, isRename),
+		renames,
+		{ ...stats, taskFactory, translate },
 	);
 	const converted = tasks.length - moved.length;
 	if (converted) log(`Discovered and converted ${converted} move task(s).`);

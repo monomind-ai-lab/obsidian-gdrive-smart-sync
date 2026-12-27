@@ -15,6 +15,7 @@ import type { RecordStat } from '@/types';
 
 void mock.module('obsidian', () => ({ ...ObsidianMock, Notice: NoticeSpy }));
 const { EditedMeanwhileError } = await import('@/fs/vault/edit-guard');
+const { default: RemoteChangedError } = await import('@/fs/remote-changed');
 const { default: Sync } = await import('@/modules/sync');
 const { openMemoryDB } = await import('@/shared/key-value-store');
 const { default: smartMergeResolver } = await import('@/smart-merge/resolver');
@@ -114,12 +115,14 @@ function setup({ local = {}, remote = {}, synced = {}, settings = {}, engine }: 
 		neverDeleteRemote: false,
 		noticeStatusOnMobile: true,
 		passedOnDeletions: {},
+		renames: {},
 		skipState: { failures: {}, skipped: [] },
 		waitingConflicts: {},
 		...settings,
 	} as {
 		keptOnRemote: Record<string, string>;
 		passedOnDeletions: Record<string, true>;
+		renames: Record<string, string>;
 		waitingConflicts: WaitingConflicts;
 		conflictResolver: string;
 		skipState: { failures: Record<string, number>; skipped: Array<string> };
@@ -821,6 +824,13 @@ test('a manual engine only runs for a push or a pull, and a pull does not push',
 	expect(requests.map(({ options }) => options).slice(1)).toStrictEqual([{ pull: true }]);
 });
 
+test('a push that sends something is a completed sync, though Drive had nothing to do', async () => {
+	const s = setup({
+		engine: fakeEngine('after', () => Promise.resolve({ result: 'completed' })).engine,
+	});
+	expect(await s.run('push', { push: true })).toStrictEqual({ result: 'completed' });
+});
+
 test('a failure of the engine that follows fails the sync, and a throw is reported', async () => {
 	const failed = { error: 'GitHub backup failed', result: 'failed' } as const;
 	const first = setup({ engine: fakeEngine('after', () => Promise.resolve(failed)).engine });
@@ -1171,4 +1181,100 @@ test('a note renamed on Drive and edited here stays one note', async () => {
 		expect([...side.files.keys()]).toStrictEqual(['new.md']);
 	expect(s.remoteFs.text('new.md')).toBe('edited');
 	expect(s.logs()).toContain('Discovered and converted 1 move task(s).');
+});
+
+/** A note renamed and also edited in the vault since the last sync. */
+function renamedAndEdited(settings: Record<string, unknown> = {}) {
+	const s = setup({
+		settings: { neverDeleteRemote: true, renames: { 'new/b.md': 'old/a.md' }, ...settings },
+		synced: { 'old/': '', 'old/a.md': 'one\ntwo\nthree\n' },
+	});
+	s.localFs.folders.add('new/');
+	s.localFs.rename('old/a.md', 'new/b.md');
+	s.localFs.put('new/b.md', 'ONE\ntwo\nthree\n');
+	const run = (options: SyncOptions = {}) =>
+		s.run('manual', {
+			conflictResolver: smartMergeResolver(db, () => 'ns'),
+			...options,
+		});
+	const db = openMemoryDB(`renames-${Math.random()}`) as never;
+	return { ...s, run };
+}
+
+test('a note renamed and also edited stays one note on Drive', async () => {
+	const s = renamedAndEdited();
+	expect(await s.run()).toStrictEqual({ result: 'completed' });
+	expect([...s.remoteFs.files.keys()]).toStrictEqual(['new/b.md']);
+	expect(s.remoteFs.text('new/b.md')).toBe('ONE\ntwo\nthree\n');
+	expect(s.settings.keptOnRemote).not.toHaveProperty('old/a.md');
+	expect(s.records.has('old/a.md')).toBe(false);
+	expect(await s.run()).toStrictEqual({ result: 'noop' });
+	expect(s.settings.renames).toStrictEqual({});
+});
+
+test('opening the renamed note first gives the same result', async () => {
+	const s = renamedAndEdited();
+	await s.run({ only: 'new/b.md' });
+	await s.run();
+	expect([...s.remoteFs.files.keys()]).toStrictEqual(['new/b.md']);
+});
+
+test('renamed and edited here, edited on Drive too: one note, and no text is lost', async () => {
+	const s = renamedAndEdited();
+	s.remoteFs.put('old/a.md', 'one\ntwo\nTHREE\n');
+	await s.run();
+	expect([...s.remoteFs.files.keys()]).toStrictEqual(['new/b.md']);
+	expect([...s.localFs.files.keys()]).toStrictEqual(['new/b.md']);
+	// Without the text both started from it waits for a choice; neither side was replaced.
+	expect(s.localFs.text('new/b.md')).toBe('ONE\ntwo\nthree\n');
+	expect(s.remoteFs.text('new/b.md')).toBe('one\ntwo\nTHREE\n');
+	expect(Object.keys(s.settings.waitingConflicts)).toStrictEqual(['new/b.md']);
+});
+
+test('a new note under the old name, or on Drive under the new one, is not mistaken', async () => {
+	const again = renamedAndEdited();
+	again.localFs.put('old/a.md', 'another note');
+	await again.run();
+	expect([...again.remoteFs.files.keys()].toSorted()).toStrictEqual(['new/b.md', 'old/a.md']);
+	expect(again.remoteFs.text('old/a.md')).toBe('another note');
+	const taken = renamedAndEdited();
+	taken.remoteFs.put('new/b.md', 'from the phone');
+	await taken.run();
+	expect(taken.remoteFs.files.has('old/a.md')).toBe(true);
+	const gone = renamedAndEdited();
+	gone.remoteFs.remove('old/a.md');
+	await gone.run();
+	expect([...gone.remoteFs.files.keys()]).toStrictEqual(['new/b.md']);
+});
+
+/** Two devices edit different lines, and the other one is first by a moment. */
+function overtaken(times: number, theirs = 'one\ntwo\nTHREE\n') {
+	const s = setup({ synced: { 'a.md': 'one\ntwo\nthree\n' } });
+	s.localFs.put('a.md', 'ONE\ntwo\nthree\n');
+	const { write } = s.remoteFs.fs;
+	let left = times;
+	s.remoteFs.fs.write = (key, value, stat) => {
+		if (left-- <= 0) return write(key, value, stat);
+		s.remoteFs.put('a.md', theirs);
+		return Promise.reject(new RemoteChangedError(key));
+	};
+	return s;
+}
+
+test('a file another device just changed is compared again at once', async () => {
+	const s = overtaken(1);
+	const seen: Array<string> = [];
+	const conflictResolver = ({ key }: { key: string }) => void seen.push(key);
+	expect(await s.run('manual', { conflictResolver })).toStrictEqual({ result: 'completed' });
+	expect(seen).toStrictEqual(['a.md']);
+	expect(s.remoteFs.text('a.md')).toBe('one\ntwo\nTHREE\n');
+	expect(s.localFs.text('a.md')).toBe('ONE\ntwo\nthree\n');
+	expect(s.named('taskFailed')).toHaveLength(0);
+	expect(s.named('syncTerminated')).toHaveLength(1);
+});
+
+test('when another device never stops, the sync says so instead of going on', async () => {
+	const s = overtaken(9, 'one\ntwo\nTHREE\n');
+	expect((await s.run()).result).toBe('failed');
+	expect(s.localFs.text('a.md')).toBe('ONE\ntwo\nthree\n');
 });

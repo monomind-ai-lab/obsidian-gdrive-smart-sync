@@ -19,6 +19,24 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
   An interval that passed while Obsidian was closed is caught up when you return.
 - Automatic syncs wait until you stop typing, and a note you edit while a sync runs
   is no longer replaced or deleted by it.
+- Syncs that follow each other within seconds no longer take this device's own uploads
+  for changes made elsewhere.
+- After you confirm a review, the progress window no longer keeps asking with an empty list.
+- A note renamed and also edited before the next sync stays one note, also when Obsidian closes
+  right after several renames.
+- A sync that fails before it starts says why in the progress window.
+- Two devices that sync the same note at the same moment no longer overwrite each other. Drive
+  refuses the later change, and the edits are merged or wait for your choice.
+- The same note or folder created on two devices at once no longer hides or removes either text.
+- A note added or edited in a folder that another device deletes at that moment is kept, also when
+  Drive lists the note late and the other device is closed. The same goes for a folder that is
+  deleted in Drive itself right after the edit.
+- Deleting a folder on one device no longer deletes files in it that this device never had, because
+  of its filters or size limit, or another version of a note. The folder stays with them.
+- Two vaults on one computer no longer share what the plugin remembers about Drive.
+- A folder deleted on one device keeps, or gets back, the notes that another device edits or adds
+  in it at the same moment.
+- Nothing syncs by itself before a Google account is connected.
 - The settings explain every step in Google Cloud, with Google's shorter Personal
   mode first, and what to do when something goes wrong.
 - A public repository is refused unless you allow it.
