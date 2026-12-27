@@ -21,8 +21,8 @@ vault, and read the known limits below.
   brings in what changed on GitHub, deletions included, after you review it. **Sync
   with GitHub automatically** does it with every sync instead.
 - **Merges edits, and asks when they clash**: only the note in question waits. A screen
-  shows both versions, and you keep one of them, or both. No conflict files or markers
-  are left in the vault.
+  shows both versions, and you keep one of them, or both. Only if you keep both is there
+  a second note, with `.conflict` in its name.
 - **Guides you through the setup** in Google Cloud, step by step.
 
 ### What is different from the plugins it is made from
@@ -42,8 +42,9 @@ vault, and read the known limits below.
 
 ### Known limits
 
-- Tested with two vaults on one Mac. Not yet tested with two computers, on real phones,
-  or with very large vaults.
+- Tested on two Macs that sync small vaults by hand with Google Drive's **Full scan**. Not
+  yet tested on real phones, on Windows, with very large vaults, or with a connection that
+  drops during a sync. The default **Changes only** scan is tested only in simulations.
 - If you delete a folder in Google Drive itself, only the latest edits in it are
   protected: those of a device's last sync, or of about the last 10 minutes. Everything
   is in Drive's trash for 30 days.
@@ -51,6 +52,8 @@ vault, and read the known limits below.
   after you delete them in Google Drive.
 - A note that is renamed on two devices, or renamed on one and edited on the other,
   before they sync can become two notes, each with one of the edits.
+- While a note waits for your choice, the version of the device that asks is only on that
+  device, and maybe in Drive's trash. Other devices do not show that it waits.
 - Two devices that make the same folder at once can leave two folders with one name on
   Google Drive. Smart Sync treats them as one.
 - Google limits how fast files can be deleted. Deleting hundreds at once can show errors
