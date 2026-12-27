@@ -92,7 +92,7 @@ test('the problem report opens in a window to select, without touching the clipb
 		translate: ((key: string) => key) as never,
 	});
 	expect(windows).toHaveLength(1);
-	expect(windows[0]?.title).toBe('problemReport');
+	expect(windows[0]?.title).toBe('problemReportTitle');
 	const area = windows[0]?.contentEl.querySelector('textarea');
 	expect(area?.value).toContain('## Environment');
 	expect(area?.value).toContain('log line');
@@ -256,7 +256,7 @@ test('the help title opens the same items as a labelled list, each doing what it
 	// The last row opens the problem report window.
 	windows.length = 0;
 	rows[3]?.click();
-	expect(windows[0]?.title).toBe('problemReport');
+	expect(windows[0]?.title).toBe('problemReportTitle');
 
 	// The keyboard reaches the list too.
 	windows.length = 0;

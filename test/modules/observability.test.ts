@@ -140,6 +140,7 @@ function setup(settingsOverrides: Record<string, unknown> = {}) {
 		scheduledSync: { enabled: true, value: 60_000 },
 		skipState: { failures: {}, skipped: [] as Array<string> },
 		syncHistory: [] as Array<SyncSummary>,
+		waitingConflicts: {},
 		...settingsOverrides,
 	};
 	Object.assign(observability, { settings });
@@ -288,7 +289,10 @@ test('the problem report command shows a report with the log, to select', () => 
 	const { command } = setup();
 	command('copy-problem-report').callback?.();
 	expect(modals).toHaveLength(1);
-	expect(modals[0].options).toMatchObject({ selectAll: 'selectAll', title: 'problemReport' });
+	expect(modals[0].options).toMatchObject({
+		selectAll: 'selectAll',
+		title: 'problemReportTitle',
+	});
 	expect((modals[0].options as { text: string }).text).toContain('the log');
 	expect(notices).toStrictEqual([]);
 });
@@ -540,4 +544,16 @@ test('a second engine shows its own steps, and edits count as new again', () => 
 	expect(observability.root.syncStage()).toBe('walkingRemote');
 	emit('remoteWalkProgress', { completed: 2, label: 'Uploading', total: 5 });
 	expect(status()).toBe('Uploading 2/5');
+});
+
+test('a sync that leaves files waiting for a choice does not claim all is in sync', () => {
+	const { emit, settings, status } = setup({
+		automaticSyncPaused: true,
+		waitingConflicts: { 'a.md': {} },
+	});
+	emit('syncStarted', { trigger: 'manual' });
+	emit('syncTerminated', { result: 'noop' });
+	expect(status()).toBe('completed · automaticSyncPausedStatus');
+	expect(settings.lastSync?.result).toBe('completed');
+	expect(settings.syncHistory[0].result).toBe('completed');
 });

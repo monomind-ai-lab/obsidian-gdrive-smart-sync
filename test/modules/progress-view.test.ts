@@ -28,7 +28,7 @@ test('running counts the real tasks', () => {
 });
 
 test('the end states say how it ended', () => {
-	expect(view('completed')).toStrictEqual({ current: 'completed' });
+	expect(view('completed')).toStrictEqual({ counter: false, current: 'completed' });
 	expect(view('cancelled')).toStrictEqual({ current: 'cancelled' });
 	expect(view('completedNoop')).toMatchObject({ percent: 100, total: 0 });
 	expect(view('none')).toStrictEqual({});

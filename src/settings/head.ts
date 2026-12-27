@@ -102,6 +102,8 @@ export default function headSettings(
 		rerenderSettingTab();
 		refreshSettingTab();
 	};
+	const waitingCount = () => Object.keys(settings.waitingConflicts).length;
+	const waitingName = () => translate('filesWaiting', waitingCount());
 	// Keys are render priorities and read in numeric order.
 	// Sorted as strings, which is what the rule below does, 4900 precedes 50.
 	// oxlint-disable-next-line sort-keys
@@ -135,7 +137,11 @@ export default function headSettings(
 					icon.show();
 				};
 				show();
-				const off = on('syncTerminated', show);
+				const off = on('syncTerminated', () => {
+					show();
+					// The row of files that need a choice comes and goes.
+					refreshSettingTab();
+				});
 				// Labels are drawn once the whole tab has rendered; this row always renders first.
 				queueMicrotask(() => {
 					const tab = getSettingTab();
@@ -179,17 +185,10 @@ export default function headSettings(
 			},
 			search: false,
 		})),
-		16: s(() => ({
+		17: s(() => ({
 			desc: translate('filesWaitingDescription'),
-			name: translate('filesWaiting', Object.keys(settings.waitingConflicts).length),
+			name: waitingName(),
 			render: (setting) => {
-				const show = () => {
-					const count = Object.keys(settings.waitingConflicts).length;
-					setting.setName(translate('filesWaiting', count));
-					if (count) setting.settingEl.show();
-					else setting.settingEl.hide();
-				};
-				show();
 				setting.nameEl.addClass('smart-sync-warning-text');
 				setting.addButton((button) =>
 					button
@@ -197,9 +196,10 @@ export default function headSettings(
 						.setCta()
 						.onClick(() => void ctx.chooseVersions()),
 				);
-				return on('syncTerminated', show);
+				return on('syncTerminated', () => void setting.setName(waitingName()));
 			},
 			search: false,
+			visible: () => waitingCount() > 0,
 		})),
 		20: s(() => ({
 			desc: translate('backendDescription'),

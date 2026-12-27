@@ -10,7 +10,8 @@ void mock.module('obsidian', () => ObsidianMock);
 
 const { TokenManager } = await import('@/gdrive/auth');
 const { default: gdriveSetting, describeAccount } = await import('@/gdrive/setting');
-const { ADVANCED, DELETIONS, MORE, PAGE } = await import('@/settings/layout');
+const { default: headSettings } = await import('@/settings/head');
+const { ADVANCED, DELETIONS, MORE, PAGE, WHERE } = await import('@/settings/layout');
 
 const SECRET_ID = 'gdrive-smart-sync-client-secret';
 const REFRESH_ID = 'gdrive-smart-sync-refresh-token';
@@ -66,6 +67,13 @@ function rows(page: SettingDefinitionPage) {
 }
 
 const call = (value: unknown) => (typeof value === 'function' ? (value as () => unknown)() : value);
+
+test('its row at the top does not replace one of the main screen', () => {
+	const { tree } = setup({});
+	const main = headSettings({ settings: { waitingConflicts: {} } } as never, () => {});
+	const top = Object.keys(main).filter((key) => key in tree && Number(key) < WHERE);
+	expect(top).toStrictEqual([]);
+});
 
 test('leaves the account and the folder in the Google Drive section', () => {
 	const { group, tree } = setup({});

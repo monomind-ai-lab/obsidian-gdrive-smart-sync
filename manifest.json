@@ -4,7 +4,7 @@
 	"version": "0.1.0",
 	"minAppVersion": "1.13.0",
 	"authorUrl": "https://github.com/monomind-ai-lab",
-	"description": "Two-way vault sync with Google Drive, GitHub or both, on desktop and mobile. Picks up files other apps add, keeps both versions on conflict and confirms deletions. No telemetry.",
+	"description": "Two-way vault sync with Google Drive, GitHub or both, on desktop and mobile. Picks up files other apps add, lets you choose when edits clash and confirms deletions. No telemetry.",
 	"author": "Monomind AI Lab",
 	"isDesktopOnly": false
 }

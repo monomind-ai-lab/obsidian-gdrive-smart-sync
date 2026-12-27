@@ -52,7 +52,9 @@ export function describeProgress(
 		return { counter: false, current: t('awaitingConfirmation') };
 	else if (stage === 'none') return {};
 	else if (stage === 'cancelled') return { current: t('cancelled') };
-	else if (stage === 'completed') return { current: t('completed') };
+	else if (stage === 'completed')
+		// The last count may be from the second engine's walk, not from what was synced.
+		return { counter: false, current: t('completed') };
 	else if (stage === 'completedNoop')
 		return {
 			completed: 0,

@@ -12,13 +12,14 @@ export type MergeParams = {
 export type Preference = 'a' | 'b';
 
 type Span = { start: number; end: number };
-type Change = { side: Preference; o: Span; text: Span };
+type Change = { side: Preference; o: Span; text: Span; added: Array<string> };
 /** A part of the original with what each side made of it; `clash` when both changed it. */
 type Part = { a: Span; b: Span; o: Span; from: Preference | 'both' | 'clash' };
 
 const toChange =
-	(side: Preference) =>
+	(side: Preference, items: Array<string>) =>
 	({ file1: [start, length], file2: [at, added] }: DiffHunk): Change => ({
+		added: items.slice(at, at + added),
 		o: { end: start + length, start },
 		side,
 		text: { end: at + added, start: at },
@@ -26,6 +27,10 @@ const toChange =
 
 const isInsertion = ({ o }: Change) => o.start === o.end;
 const isDeletion = ({ text }: Change) => text.start === text.end;
+const isWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
+/** "B" became "A 2" on one side and "B 2" on the other: with both, it would read "A 2 2". */
+const repeats = (x: Change, y: Change) =>
+	x.added.some((text) => isWord(text) && y.added.includes(text));
 
 /** Whether two changes are about the same place, and not just next to each other. */
 function meets(group: Array<Change>, next: Change, isWords: boolean) {
@@ -41,7 +46,8 @@ function meets(group: Array<Change>, next: Change, isWords: boolean) {
 					// Words added to words that the other side removed say nothing alone.
 					(isWords &&
 						((isInsertion(change) && isDeletion(next)) ||
-							(isDeletion(change) && isInsertion(next))))),
+							(isDeletion(change) && isInsertion(next)) ||
+							repeats(change, next)))),
 		)
 	);
 }
@@ -52,8 +58,8 @@ function* compare(
 	isWords = false,
 ): Generator<Part> {
 	const changes = [
-		...new Onp(o, a).compose().map(toChange('a')),
-		...new Onp(o, b).compose().map(toChange('b')),
+		...new Onp(o, a).compose().map(toChange('a', a)),
+		...new Onp(o, b).compose().map(toChange('b', b)),
 	].toSorted((x, y) => x.o.start - y.o.start || x.o.end - y.o.end);
 	const at = { a: 0, b: 0, o: 0 };
 	const next = (length: { a: number; b: number; o: number }, from: Part['from']): Part => {
@@ -129,14 +135,9 @@ function mergeWords({ a, b, o }: MergeParams, prefer: Preference): Merged {
 			const [mine, theirs] = [cut(words.a, part.a), cut(words.b, part.b)];
 			const same =
 				mine.map(({ word }) => word).join(' ') === theirs.map(({ word }) => word).join(' ');
-			if (!same && part.o.start === part.o.end) {
-				// Both added words in one place. With both, nothing is lost.
-				take('a', part.a);
-				take('b', part.b);
-			} else {
-				if (!same) clashes += 1;
-				take(prefer, part[prefer]);
-			}
+			// Also words that both added in one place: with both, the sentence makes no sense.
+			if (!same) clashes += 1;
+			take(prefer, part[prefer]);
 		} else take(part.from, part[part.from]);
 
 	return { clashes, text: result.map(({ space, word }) => word + space).join('') };

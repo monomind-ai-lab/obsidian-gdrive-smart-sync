@@ -251,7 +251,7 @@ This summarizes the document.`,
 	expectMerge(
 		params,
 		`Paragraph A: Initial content for the first section, with local additions.
-It discusses introductory concepts and some new insights, expanded with remote details.
+It discusses introductory concepts<a> and some new insights</a><b>, expanded with remote details</b>.
 
 Paragraph B: Core concepts are detailed in this part, but locally rephrased for clarity.
 This section is <a>absolutely vital</a><b>fundamentally important</b> for comprehension.
@@ -371,7 +371,7 @@ test('Chinese paragraph conflict fails overall merge', () => {
 	expectMerge(
 		params,
 		`段落甲：第一部分的初始内容，附带本地增补。
-它讨论了介绍性的概念和一些新的见解，并用远程细节进行了扩展。
+它讨论了介绍性的概念<a>和一些新的见解</a><b>，并用远程细节进行了扩展</b>。
 
 段落乙：核心概念在这一部分有详细说明，但本地为了清晰重新表述。
 这部分对于理解<a>绝对关键</a><b>具有根本的重要性</b>。
@@ -1054,7 +1054,7 @@ test('all-empty content succeeds and is identical', () => {
 	expectMerge(params, '');
 });
 
-test('additions in one place both stay, each on lines of its own', () => {
+test('lines added in one place both stay; words added in one place clash', () => {
 	const day = '# Monday\n\n- first\n';
 	const at = (text: string) => `${day}${text}`;
 	expectMerge({ a: at('- phone\n'), b: at('- laptop\n'), o: day }, at('- phone\n- laptop\n'));
@@ -1062,7 +1062,10 @@ test('additions in one place both stay, each on lines of its own', () => {
 		{ a: at('- both\n- phone\n'), b: at('- both\n- laptop\n'), o: day },
 		at('- both\n- phone\n- laptop\n'),
 	);
-	expectMerge({ a: 'I like red.', b: 'I like blue.', o: 'I like.' }, 'I like red blue.');
+	expectMerge(
+		{ a: 'I like red.', b: 'I like blue.', o: 'I like.' },
+		'I like <a>red</a><b>blue</b>.',
+	);
 });
 
 test('indents, line breaks and the end of the file survive a merge', () => {
@@ -1125,4 +1128,12 @@ test('whatever is edited, nothing that was written disappears without a clash', 
 		// The order of the sides changes only the order of what both added in one place.
 		expect(merge({ a: params.b, b: params.a, o: params.o }, 'b').clashes).toBe(clashes);
 	}
+});
+
+test('the same words added next to a replaced word are not repeated', () => {
+	const params: MergeParams = { a: 'from A 2', b: 'from B 2', o: 'from B' };
+	expect(merge(params, 'a')).toStrictEqual({ clashes: 1, text: 'from A 2' });
+	expect(merge(params, 'b')).toStrictEqual({ clashes: 1, text: 'from B 2' });
+	expect(merge({ a: 'from B 2', b: 'from A 2', o: 'from B' }, 'a').clashes).toBe(1);
+	expect(merge({ a: '2 B note', b: '2 A note', o: 'B note' }, 'a').clashes).toBe(1);
 });

@@ -100,6 +100,7 @@ export default class Observability {
 		scheduledSync: { enabled: boolean; value: number };
 		/** Recent sync summaries on this device, newest first. */
 		syncHistory: Array<SyncSummary>;
+		waitingConflicts: Record<string, unknown>;
 	};
 	declare readonly i18n: {
 		startSync: string;
@@ -215,7 +216,9 @@ export default class Observability {
 			}),
 			on('taskCompleted', advance),
 			on('syncTerminated', (reason) => {
-				const { result } = reason;
+				// Files that wait for a choice are not in sync yet.
+				const waits = Object.keys(settings.waitingConflicts).length > 0;
+				const result = reason.result === 'noop' && waits ? 'completed' : reason.result;
 				if (mobileSyncNotice)
 					noticeTimeout = window.setTimeout(() => {
 						mobileSyncNotice?.hide();
@@ -225,13 +228,13 @@ export default class Observability {
 				// opened note that was already in sync changed nothing.
 				const quiet =
 					currentTrigger === 'preview' ||
-					(currentTrigger === 'fileOpen' && result === 'noop');
+					(currentTrigger === 'fileOpen' && reason.result === 'noop');
 				if (!quiet) {
 					this.lastSyncTime = Date.now();
 					const ended = {
 						at: this.lastSyncTime,
 						...(reason.result === 'failed' ? { error: reason.error } : {}),
-						result: reason.result,
+						result,
 					};
 					this.settings.lastSync = {
 						...ended,
@@ -259,13 +262,10 @@ export default class Observability {
 						);
 					}, 60_000));
 				if (result === 'cancelled') syncStage('cancelled');
-				else if (result === 'completed') {
-					syncStage('completed');
+				else if (result === 'completed' || result === 'noop') {
+					syncStage(result === 'completed' ? 'completed' : 'completedNoop');
 					setUpdateInterval();
-				} else if (result === 'noop') {
-					syncStage('completedNoop');
-					setUpdateInterval();
-				} else if (result === 'failed') {
+				} else if (reason.result === 'failed') {
 					this.lastFailure = reason.error;
 					syncStage('failed');
 				}
@@ -408,7 +408,7 @@ export default class Observability {
 				icon: 'file-text',
 				// The id stays as it was, so hotkeys set for it keep working.
 				id: 'copy-problem-report',
-				name: this.t('problemReport'),
+				name: this.t('problemReportTitle'),
 			},
 			{
 				callback: () => void this.exportLogs(),

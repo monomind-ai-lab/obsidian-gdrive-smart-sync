@@ -63,7 +63,7 @@ export function showProblemReport(ctx: {
 			plugin: VERSION,
 			settings: ctx.settings as never,
 		}),
-		title: ctx.translate('problemReport'),
+		title: ctx.translate('problemReportTitle'),
 	}).open();
 }
 
