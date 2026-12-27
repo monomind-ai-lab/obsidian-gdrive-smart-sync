@@ -14,7 +14,25 @@ concurrency:
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    # Our own server runs this for our own branches. Forks and Dependabot use
+    # GitHub's machines. A fork's pull request can rewrite this file, so the
+    # condition below does not protect the server. What does is the repository
+    # setting that lets only collaborators open pull requests: before changing
+    # it, close the server's runner group to this repository. To move everything
+    # to GitHub's machines, set the repository variable CI_HOSTED to true.
+    runs-on: >-
+      ${{ github.repository == 'monomind-ai-lab/obsidian-gdrive-smart-sync'
+        && github.actor != 'dependabot[bot]'
+        && vars.CI_HOSTED != 'true'
+        && ((github.event_name == 'pull_request'
+             && github.event.pull_request.head.repo.full_name == github.repository
+             && github.event.pull_request.user.login != 'dependabot[bot]')
+          || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+          || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
+             && !startsWith(github.ref, 'refs/heads/dependabot/')))
+        && fromJSON('["self-hosted","Linux","X64","self-hosted-ml"]')
+        || 'ubuntu-latest' }}
+    timeout-minutes: 15
     permissions:
       contents: read
 
