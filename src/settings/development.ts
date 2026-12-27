@@ -38,8 +38,7 @@ export default function developmentSettings({
 	memoryDB,
 	rerenderSettingTab,
 	resetModuleSettings,
-	startScheduledSync,
-	stopScheduledSync,
+	restartSchedule,
 	translate,
 	exportLogs,
 	deleteRecordStore,
@@ -51,8 +50,7 @@ export default function developmentSettings({
 	memoryDB: { getStore: (name: 'ephemeralEditableLists') => { clear: () => void } };
 	rerenderSettingTab: () => void;
 	resetModuleSettings: () => void;
-	startScheduledSync: () => void;
-	stopScheduledSync: () => void;
+	restartSchedule: () => void;
 	translate: Translate<DevelopmentSettingTranslations>;
 	deleteRecordStore: (namespace?: string) => MaybePromise<void>;
 	clearSyncEngineRecords: () => Promise<void>;
@@ -171,9 +169,7 @@ export default function developmentSettings({
 													memoryDB
 														.getStore('ephemeralEditableLists')
 														.clear();
-													stopScheduledSync();
-													if (settings.scheduledSync.enabled)
-														startScheduledSync();
+													restartSchedule();
 													await saveSettings();
 													new Notice(translate('settingsReset'));
 													rerenderSettingTab();

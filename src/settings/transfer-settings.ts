@@ -59,8 +59,7 @@ type TransferContext = {
 	exportModuleSecrets: () => ModuleSecrets;
 	moduleTransferDefaults: () => TransferDefaults['modules'];
 	importModuleSecrets: (secrets: ModuleSecrets) => Promise<Array<string>>;
-	startScheduledSync: () => void;
-	stopScheduledSync: () => void;
+	restartSchedule: () => void;
 	memoryDB: { getStore: (name: 'ephemeralEditableLists') => { clear: () => void } };
 };
 
@@ -157,8 +156,7 @@ export function createTransfer(ctx: TransferContext) {
 		applySettings(settings, transfer.settings, defaults());
 		// Editable lists keep a working copy; drop it so they show the imported values.
 		ctx.memoryDB.getStore('ephemeralEditableLists').clear();
-		ctx.stopScheduledSync();
-		if (settings.scheduledSync.enabled) ctx.startScheduledSync();
+		ctx.restartSchedule();
 		await ctx.saveSettings();
 		const lines = await ctx.importModuleSecrets(secrets);
 		await ctx.saveSettings();

@@ -29,11 +29,14 @@ type Setup = {
 	/** What each side looks like when it is checked again after the choice. */
 	now?: { here?: string; there?: string };
 	size?: number;
+	/** The side whose write fails. */
+	failing?: 'here' | 'there';
 };
 
 async function resolve({
 	base,
 	choice,
+	failing,
 	here = '',
 	key = 'note.md',
 	now = {},
@@ -58,6 +61,13 @@ async function resolve({
 		});
 	const local = side('here', here);
 	const remote = side('there', there);
+	// As with the real sides, a write first notes its text as the common one.
+	const fail = async () => {
+		await db.getStore('base-text-ns').set(key, 'half done');
+		throw new Error(`Drive got ${remote.calls.write.length} write(s)`);
+	};
+	if (failing === 'here') local.control.write = fail;
+	if (failing === 'there') remote.control.write = fail;
 	if (base !== undefined) await db.getStore('base-text-ns').set(key, base);
 	const answer = choice && (() => ({ choice, forAll: false }) satisfies ConflictAnswer);
 	const { asked, desk } = testDesk({ answer });
@@ -177,4 +187,24 @@ test('a file too large to show is asked about without its contents, and streamed
 	expect(asked[0].there.data).toBeUndefined();
 	expect(local.calls.writeStream.map(([key]) => key)).toStrictEqual(['large.md']);
 	expect(remote.calls.write).toStrictEqual([]);
+});
+
+test('a merge that reaches only one side leaves the common version as it was', async () => {
+	const base = 'line1\nline2\nline3';
+	const texts = {
+		base,
+		here: 'line1-local\nline2\nline3',
+		there: 'line1\nline2\nline3-remote',
+	};
+	const store = db.getStore('base-text-ns');
+	const attempt = (failing: 'here' | 'there') =>
+		resolve({ ...texts, failing }).then(
+			() => 'done',
+			(error: unknown) => (error as Error).message,
+		);
+	// The vault goes first, so when it refuses Drive keeps its version too.
+	expect(await attempt('here')).toBe('Drive got 0 write(s)');
+	expect(await attempt('there')).toBe('Drive got 1 write(s)');
+	expect(await store.get('note.md')).toBe(base);
+	expect(await memoryDB.getStore('record').get('note.md')).toBeUndefined();
 });

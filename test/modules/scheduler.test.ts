@@ -55,7 +55,7 @@ const flush = () =>
 		real.setTimeout(resolve, 0);
 	});
 
-function scheduler(settings: Record<string, unknown> = {}, engine?: object) {
+function scheduler(settings: Record<string, unknown> = {}, waitsForUser = () => false) {
 	const logs: Array<string> = [];
 	const runs: Array<{ trigger: string; options?: unknown }> = [];
 	const isIdle = ref(true);
@@ -79,12 +79,12 @@ function scheduler(settings: Record<string, unknown> = {}, engine?: object) {
 			isIdle(true);
 			return Promise.resolve({ result: 'completed' });
 		},
-		getSyncEngine: () => engine,
 		isIdle,
 		reduceTriggers: (triggers: Array<string>) => ({ trigger: triggers.join('+') }),
 		registerEvent: () => {},
 		saveSettings: () => Promise.resolve(),
 		syncStage,
+		waitsForUser,
 	} as never);
 	Object.assign(instance, {
 		settings: {
@@ -97,6 +97,7 @@ function scheduler(settings: Record<string, unknown> = {}, engine?: object) {
 			startupSync: { enabled: true, value: 1000 },
 			syncOnFileOpen: true,
 			syncOnLeave: true,
+			syncTiming: 'custom',
 			...settings,
 		},
 	});
@@ -116,13 +117,12 @@ test('a paused device skips automatic syncs but runs manual ones', async () => {
 });
 
 test('an engine that syncs alone and waits for the user gets no automatic syncs', async () => {
-	const engine = { isManual: () => true, role: () => 'alone' };
-	const { instance, runs } = scheduler({}, engine);
+	let waits = true;
+	const { instance, runs } = scheduler({}, () => waits);
 	expect(await instance.root.requestSync('interval')).toStrictEqual({ result: 'cancelled' });
 	await instance.root.requestSync('manual');
 	expect(runs.map(({ trigger }) => trigger)).toStrictEqual(['manual']);
-	// Beside Drive it only skips its own part, which is not up to the scheduler.
-	engine.role = () => 'after';
+	waits = false;
 	await instance.root.requestSync('interval');
 	expect(runs).toHaveLength(2);
 });
@@ -302,5 +302,99 @@ test('no sync on open while paused, busy, offline, excluded, or turned off', () 
 	} finally {
 		if (onLine) Object.defineProperty(navigator, 'onLine', onLine);
 		else delete (navigator as { onLine?: boolean }).onLine;
+	}
+});
+
+const timing = (syncTiming: string, more: Record<string, unknown> = {}) =>
+	scheduler({ syncTiming, ...more });
+
+test('with manual syncs nothing starts by itself', async () => {
+	const { change, instance, runs } = timing('manual');
+	instance.start();
+	expect(timers.filter(Boolean)).toStrictEqual([]);
+	change('notes/a.md');
+	expect(timers.filter(Boolean)).toStrictEqual([]);
+	listeners.get('blur')?.();
+	listeners.get('visibilitychange')?.();
+	workspaceEvents.get('file-open')?.({ path: 'notes/a.md' } as never);
+	expect(await instance.root.requestSync('interval')).toStrictEqual({ result: 'cancelled' });
+	expect(runs).toStrictEqual([]);
+	await instance.root.requestSync('manual');
+	expect(runs).toHaveLength(1);
+	instance.dispose();
+});
+
+test('with an interval only the interval starts a sync', async () => {
+	const { change, instance, runs } = timing('interval', {
+		lastSync: { at: Date.now(), result: 'completed' },
+		scheduledSync: { enabled: false, value: 60_000 },
+	});
+	instance.start();
+	expect(timers.filter((timer) => timer?.repeat).map(({ delay }) => delay)).toStrictEqual([
+		60_000,
+	]);
+	// It synced just now, so opening Obsidian does not sync again.
+	timers.find((timer) => timer && !timer.repeat)?.callback();
+	change('notes/a.md');
+	listeners.get('blur')?.();
+	workspaceEvents.get('file-open')?.({ path: 'notes/a.md' } as never);
+	await flush();
+	expect(runs).toStrictEqual([]);
+	timers.find((timer) => timer?.repeat)?.callback();
+	await flush();
+	expect(runs.map(({ trigger }) => trigger)).toStrictEqual(['interval']);
+	instance.dispose();
+});
+
+test('an interval that passed while Obsidian was closed or asleep is caught up', async () => {
+	const settings = { lastSync: { at: Date.now() - 61_000, result: 'completed' } };
+	const { instance, isIdle, runs } = timing('interval', settings);
+	instance.start();
+	timers.find((timer) => timer && !timer.repeat)?.callback();
+	await flush();
+	expect(runs.map(({ trigger }) => trigger)).toStrictEqual(['interval']);
+	// Back from another app: the same, unless a sync is running.
+	isIdle(false);
+	listeners.get('visibilitychange')?.();
+	isIdle(true);
+	await flush();
+	expect(runs).toHaveLength(1);
+	listeners.get('visibilitychange')?.();
+	await flush();
+	expect(runs).toHaveLength(2);
+	instance.dispose();
+});
+
+test('an automatic sync waits until typing stops, a manual one does not', async () => {
+	const now = Date.now;
+	let clock = 1_000_000;
+	Date.now = () => clock;
+	try {
+		const { instance, runs } = timing('interval', { lastSync: { at: clock } });
+		instance.start();
+		timers = [];
+		const type = () => workspaceEvents.get('editor-change')?.();
+		type();
+		const waiting = instance.root.requestSync('interval');
+		clock += 10_000;
+		type();
+		await instance.root.requestSync('manual');
+		expect(runs.map(({ trigger }) => trigger)).toStrictEqual(['manual']);
+		clock += 5000;
+		expect(timers[0]?.delay).toBe(15_000);
+		timers[0]?.callback();
+		await flush();
+		// More was typed meanwhile, so it waits for the rest.
+		expect(runs).toHaveLength(1);
+		expect(timers[1]?.delay).toBe(10_000);
+		clock += 10_000;
+		timers[1]?.callback();
+		expect(await waiting).toStrictEqual({ result: 'completed' });
+		type();
+		const last = instance.root.requestSync('interval');
+		instance.dispose();
+		expect(await last).toStrictEqual({ result: 'cancelled' });
+	} finally {
+		Date.now = now;
 	}
 });

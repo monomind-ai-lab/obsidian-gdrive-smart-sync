@@ -1,6 +1,7 @@
 import type { Stat, Binary, FileStat } from '@/types';
 import type { ListReporter, RootFs } from '../interface';
 import type { VaultRequest } from './request';
+import EditGuard from './edit-guard';
 import { TEMP_FOLDER } from './request';
 
 const MAX_WRITE_TRIAL = 5;
@@ -23,6 +24,8 @@ async function getFileUid(
 }
 
 export default class VaultFs implements RootFs {
+	private readonly guard = new EditGuard((key) => this.stat(key));
+
 	constructor(
 		private readonly request: VaultRequest,
 		private readonly name: string,
@@ -41,6 +44,7 @@ export default class VaultFs implements RootFs {
 	}
 
 	async write(key: string, value: Binary): Promise<string> {
+		await this.guard.check(key);
 		// On Android, vault.create can intermittently write an empty file, so verify and retry.
 		let uid: string | undefined;
 		let trial = 0;
@@ -50,6 +54,7 @@ export default class VaultFs implements RootFs {
 			trial++;
 		} while (!uid && trial < MAX_WRITE_TRIAL);
 		if (!uid) throw new Error('File write fails repeatedly, this is a known Android bug.');
+		this.guard.wrote(key);
 		return uid;
 	}
 
@@ -63,9 +68,12 @@ export default class VaultFs implements RootFs {
 				if (result.done) break;
 				await this.request(tempPath, { method: 'APPEND', value: result.value });
 			}
+			// Only now: the file may have been edited while the new one came in.
+			await this.guard.check(key);
 			if (await this.exists(key))
 				await this.request(key, { method: 'DELETE', trash: 'permanent' });
 			await this.move(tempPath, key);
+			this.guard.wrote(key);
 			return await getFileUid(this, key);
 		} catch (error) {
 			await Promise.all([
@@ -82,12 +90,24 @@ export default class VaultFs implements RootFs {
 		}
 	}
 
-	delete(key: string): Promise<void> {
-		return this.request(key, { method: 'DELETE' });
+	async delete(key: string): Promise<void> {
+		// A deleted folder takes its files along, so one edited file keeps all of it.
+		await Promise.all((await this.filesIn(key)).map((file) => this.guard.check(file)));
+		await this.request(key, { method: 'DELETE' });
 	}
 
-	move(oldKey: string, newKey: string): Promise<void> {
-		return this.request(oldKey, { destination: newKey, method: 'MOVE' });
+	/** The file itself, or every file in a folder. */
+	private async filesIn(key: string): Promise<Array<string>> {
+		if (!key.endsWith('/')) return [key];
+		const { files, folders } = await this.request(key, { method: 'LIST' });
+		const nested = await Promise.all(folders.map((folder) => this.filesIn(folder)));
+		return [...files, ...nested.flat()];
+	}
+
+	// An edit moves along with its file, so there is nothing to guard.
+	async move(oldKey: string, newKey: string): Promise<void> {
+		await this.request(oldKey, { destination: newKey, method: 'MOVE' });
+		this.guard.moved(oldKey);
 	}
 
 	mkdir(key: string): Promise<void> {
@@ -99,6 +119,7 @@ export default class VaultFs implements RootFs {
 	}
 
 	async list(key: string, reporter: ListReporter): Promise<Array<Stat>> {
+		this.guard.start();
 		const result: Array<Stat> = [];
 		let completed = 1;
 		let total = 1;
@@ -112,7 +133,9 @@ export default class VaultFs implements RootFs {
 						completed++;
 						return;
 					}
-					result.push(await this.stat(p));
+					const stat = await this.stat(p);
+					this.guard.saw(stat);
+					result.push(stat);
 					completed++;
 				}),
 				...folders.map(async (p) => {

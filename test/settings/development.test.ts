@@ -45,7 +45,6 @@ type Group = Record<number, () => { render: (setting: never) => void }>;
 function baseSettings() {
 	return {
 		exportLogsDirectory: 'Smart Sync Logs/',
-		scheduledSync: { enabled: false },
 		skipState: { failures: {}, skipped: [] as Array<string> },
 	};
 }
@@ -60,14 +59,13 @@ function baseCtx(overrides: Record<string, unknown> = {}) {
 		memoryDB: { getStore: () => ({ clear: () => {} }) },
 		rerenderSettingTab: () => {},
 		resetModuleSettings: () => {},
+		restartSchedule: () => {},
 		saveSettings: () => {
 			saved.push(true);
 			return Promise.resolve();
 		},
 		savedCalls: saved,
 		settings: baseSettings(),
-		startScheduledSync: () => {},
-		stopScheduledSync: () => {},
 		translate: ((key: string, arg?: number) =>
 			arg === undefined ? key : `${key}:${arg}`) as never,
 		...overrides,
@@ -193,11 +191,9 @@ test('the export row normalizes the typed directory on blur and exports on click
 
 test('resetting to defaults opens a confirm modal, and confirming resets and restarts sync', async () => {
 	modals.length = 0;
-	const ctx = baseCtx({ settings: { ...baseSettings(), scheduledSync: { enabled: true } } });
-	let started = false;
-	let stopped = false;
-	ctx.startScheduledSync = () => void (started = true);
-	ctx.stopScheduledSync = () => void (stopped = true);
+	const ctx = baseCtx();
+	let restarted = false;
+	ctx.restartSchedule = () => void (restarted = true);
 	const button = fakeButton();
 	const resetGroup = tree(ctx)[MORE][PAGE.advanced][ADVANCED.reset];
 	resetGroup[1000]().render({
@@ -208,7 +204,6 @@ test('resetting to defaults opens a confirm modal, and confirming resets and res
 	expect(modals).toHaveLength(1);
 
 	await modals[0]?.onConfirm();
-	expect(stopped).toBe(true);
-	expect(started).toBe(true);
+	expect(restarted).toBe(true);
 	expect(notices).toContain('settingsReset');
 });

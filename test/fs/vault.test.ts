@@ -5,6 +5,7 @@ import { App, Platform, TFile, TFolder } from 'obsidian';
 import type { RootFs, VaultRequest } from '@/fs';
 import type { Binary, MaybePromise } from '@/types';
 import { createVaultRequest, VaultFs } from '@/fs';
+import { EditedMeanwhileError } from '@/fs/vault/edit-guard';
 import { MOBILE_READ_LIMIT, UnusableNameError } from '@/fs/vault/request';
 import { OS } from '@/modules/event-bus';
 
@@ -535,4 +536,65 @@ test('a cached LIST falls back to the adapter when the path is not a folder in t
 test('an unknown request method does nothing', async () => {
 	const vault = createVaultStub({});
 	expect(await vault.request('note.md', { method: 'NOPE' } as never)).toBeUndefined();
+});
+
+const listed = async (stats: Record<string, VaultFixtureStat | undefined>) => {
+	const vault = createVaultStub({
+		list: {
+			'/': { files: ['a.md'], folders: ['folder'] },
+			folder: { files: ['folder/b.md'], folders: [] },
+		},
+		stats,
+	});
+	await vault.fs.list('/', () => 'advance');
+	return vault;
+};
+const seenStats = (): Record<string, VaultFixtureStat | undefined> => ({
+	'a.md': { mtime: 1, size: 5, type: 'file' },
+	'folder/b.md': { mtime: 1, size: 5, type: 'file' },
+});
+
+test('a note edited after the sync looked at it is not replaced or deleted', async () => {
+	const stats = seenStats();
+	const { calls, fs } = await listed(stats);
+	stats['a.md'] = { mtime: 2, size: 5, type: 'file' };
+	stats['folder/b.md'] = { mtime: 2, size: 5, type: 'file' };
+	const attempts = [
+		fs.write('a.md', bytes('hello'), file('a.md')),
+		fs.writeStream('a.md', stream(['hello']), file('a.md')),
+		fs.delete('a.md'),
+		// A folder goes with everything in it.
+		fs.delete('folder/'),
+	];
+	for (const error of await Promise.all(attempts.map((attempt) => failure(attempt as never))))
+		expect(error).toBeInstanceOf(EditedMeanwhileError);
+	expect(calls.writeBinary).toStrictEqual([]);
+	expect(calls.rename).toStrictEqual([]);
+	expect(calls.trashSystem).toStrictEqual([]);
+	// An edit moves along with its file.
+	expect(await failure(fs.move('a.md', 'c.md') as never)).toBeUndefined();
+});
+
+test('a note deleted or created after the sync looked is left to the next sync', async () => {
+	const stats = seenStats();
+	const { fs } = await listed(stats);
+	stats['a.md'] = undefined;
+	stats['new.md'] = { mtime: Date.now() + 1000, size: 5, type: 'file' };
+	stats['old.md'] = { mtime: 1, size: 5, type: 'file' };
+	const write = (key: string) => failure(fs.write(key, bytes('hello'), file(key)) as never);
+	expect(await write('a.md')).toBeInstanceOf(EditedMeanwhileError);
+	expect(await write('new.md')).toBeInstanceOf(EditedMeanwhileError);
+	// Not listed, but there before: its name was listed in another form.
+	expect(await write('old.md')).toBeUndefined();
+});
+
+test('an unchanged note is replaced, also twice in one sync', async () => {
+	const stats = seenStats();
+	const { calls, fs } = await listed(stats);
+	await fs.write('a.md', bytes('hello'), file('a.md'));
+	stats['a.md'] = { mtime: 9, size: 5, type: 'file' };
+	await fs.write('a.md', bytes('again'), file('a.md'));
+	expect(calls.writeBinary.map(([, text]) => text)).toStrictEqual(['hello', 'again']);
+	await fs.delete('folder/');
+	expect(calls.trashSystem).toStrictEqual(['folder']);
 });

@@ -30,6 +30,7 @@ const settings = {
 	skipState: { failures: {}, skipped: [] as Array<string> },
 	startupSync: { enabled: true, value: 1 },
 	syncOnLeave: true,
+	syncTiming: 'custom',
 	waitingConflicts: {},
 };
 
@@ -64,6 +65,7 @@ function buildTab(engine?: { destination: () => string }) {
 		settings,
 		translate: (key: string) => key,
 		usesRemoteFs: () => !engine,
+		waitsForUser: () => Boolean(engine),
 	} as never);
 	Object.assign(setting['ctx' as never], setting.root);
 	setting.start();
@@ -118,6 +120,8 @@ test('each sub-page holds its settings', () => {
 	const [automatic, filters] = ((tab.at(-6) as Named).items ?? []).slice(2);
 	const [advanced] = (tab.at(-4) as Named).items ?? [];
 	expect(names(automatic.items)).toStrictEqual([
+		'syncTiming',
+		'syncInterval',
 		'pauseAutomaticSync',
 		'realtimeSync',
 		'startupSync',
@@ -187,7 +191,7 @@ test('strategies and deletions hide while another service syncs alone', () => {
 			.map((item) => item.name ?? item.heading);
 	};
 	const alone = hidden({ destination: () => 'GitHub' });
-	for (const name of ['syncStrategy', 'conflictResolveStrategy', 'deletions'])
+	for (const name of ['syncStrategy', 'conflictResolveStrategy', 'deletions', 'automaticSync'])
 		expect(alone).toContain(name);
 	expect(hidden()).not.toContain('syncStrategy');
 });
@@ -222,6 +226,12 @@ test('the automatic-sync page reports how many triggers are on, or that they are
 	settings.automaticSyncPaused = true;
 	expect(automatic.displayValue()).toBe('automaticSyncPausedStatus');
 	settings.automaticSyncPaused = false;
+
+	settings.syncTiming = 'interval';
+	expect(automatic.displayValue()).toBe('everyInterval');
+	settings.syncTiming = 'manual';
+	expect(automatic.displayValue()).toBe('timingManual');
+	settings.syncTiming = 'custom';
 });
 
 test('the filters page reports how many rules are configured', () => {

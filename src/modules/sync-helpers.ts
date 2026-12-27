@@ -12,6 +12,7 @@ import type { ConflictDesk } from '@/sync/conflict-desk';
 import type { SkipState } from '@/sync/skip-list';
 import type { IsRename } from '@/sync/utils/verified-renames';
 import type { RecordStatsMap, Stat, StatsMap, TogglableValue } from '@/types';
+import { EditedMeanwhileError } from '@/fs/vault/edit-guard';
 import { UnusableNameError } from '@/fs/vault/request';
 import { getMessage } from '@/shared/error';
 import { convertMoves, CreateRemoteDir, taskMap, Upload } from '@/sync';
@@ -95,6 +96,9 @@ export async function runTasks(
 				else dispatch('taskCompleted', toTaskInfo(task));
 			} catch (error) {
 				if (isCancelled()) return;
+				// Nothing went wrong: the next sync starts from the newer version.
+				if (error instanceof EditedMeanwhileError)
+					return dispatch('logSync', error.message);
 				failedCount++;
 				const unusable = error instanceof UnusableNameError;
 				if (countOutcome(skipState, task.key, false, unusable)) {

@@ -51,6 +51,7 @@ export function defaultSettings(configDir: string): Settings {
 		syncHistory: [],
 		syncOnFileOpen: true,
 		syncOnLeave: true,
+		syncTiming: 'interval',
 		waitingConflicts: {},
 		webhookOnFinish: '',
 		webhookOnStart: '',

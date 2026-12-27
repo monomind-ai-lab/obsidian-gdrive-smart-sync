@@ -23,6 +23,7 @@ async function writeText(
 	{ key, local, localFs, record, remote, remoteFs }: ConflictResolverPayload,
 	text: string,
 	now: { here: string; there: string },
+	restoreBase: () => Promise<void>,
 ) {
 	const data = textToUint8Array(text);
 	const stat: FileStat = {
@@ -32,10 +33,18 @@ async function writeText(
 		size: data.byteLength,
 		uid: crypto.randomUUID(),
 	};
-	const [localUid, remoteUid] = await Promise.all([
-		text === now.here ? local.uid : localFs.write(key, data, stat),
-		text === now.there ? remote.uid : remoteFs.write(key, data, stat),
-	]);
+	// The vault first: it refuses when the note was edited meanwhile, and then Drive has to keep its
+	// version too. Each write also makes this text the base of the next merge, which is only right
+	// once both sides have it.
+	const localUid = text === now.here ? local.uid : await localFs.write(key, data, stat);
+	let remoteUid = remote.uid;
+	if (text !== now.there)
+		try {
+			remoteUid = await remoteFs.write(key, data, stat);
+		} catch (error) {
+			await restoreBase();
+			throw error;
+		}
 	await record.set(key, { isDir: false, local: localUid, remote: remoteUid });
 }
 
@@ -72,13 +81,17 @@ export default function smartMergeResolver(
 			return;
 		}
 
+		const base = await store.get(key);
+		const write = (text: string, both: { here: string; there: string }) =>
+			writeText(payload, text, both, async () => {
+				await (base === undefined ? store.delete(key) : store.set(key, base));
+			});
 		const now =
 			here && there && hasBaseText(key)
 				? { here: uint8ArrayToText(here), there: uint8ArrayToText(there) }
 				: undefined;
-		const combined =
-			now && combine(key, { a: now.here, b: now.there, o: await store.get(key) });
-		if (now && combined && 'text' in combined) return writeText(payload, combined.text, now);
+		const combined = now && combine(key, { a: now.here, b: now.there, o: base });
+		if (now && combined && 'text' in combined) return write(combined.text, now);
 
 		const merged = combined?.merged ? combined : undefined;
 		const choice = await desk.choose(
@@ -102,7 +115,7 @@ export default function smartMergeResolver(
 		// Edited meanwhile: the choice was about another version, so the file waits again.
 		if (!(await isCurrent(payload))) return desk.hold(key, version);
 		if (choice === 'both') return renameAndKeepBothResolver(payload);
-		if (merged && now) return writeText(payload, choice === 'here' ? merged.a : merged.b, now);
+		if (merged && now) return write(choice === 'here' ? merged.a : merged.b, now);
 		return choice === 'here' ? keepLocalResolver(payload) : keepRemoteResolver(payload);
 	};
 }

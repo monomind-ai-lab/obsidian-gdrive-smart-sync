@@ -14,7 +14,7 @@ const en: Translations = {
 	addRecord: 'Add record',
 	addSecretHeader: 'Add secret header',
 	advanced: 'Advanced',
-	automaticSync: 'Automatic sync',
+	automaticSync: 'When to sync',
 	automaticSyncPausedStatus: 'Auto sync paused',
 	avoidAutoSyncWhenOffline: 'Avoid auto sync when offline',
 	avoidAutoSyncWhenOfflineDescription: 'Skip automatic syncs when there is no internet.',
@@ -107,6 +107,7 @@ const en: Translations = {
 	errorTooLargeOnDevice: 'A file is too large to sync on this device. Sync it from a computer.',
 	errorWindowsCharacter: (character) =>
 		`Windows does not allow "${character}" in file names. Rename the file to sync it.`,
+	everyInterval: (time) => `Every ${time}`,
 	excludeFromSync: 'Exclude from sync',
 	excludedFromSync: 'Excluded from sync:',
 	exclusionRules: 'Exclusion rules',
@@ -318,6 +319,9 @@ const en: Translations = {
 	startupSyncPlaceholder: 'Enter delay (e.g. 5s, 1min)',
 	stopSync: 'Stop sync',
 	syncHistory: 'Sync history',
+	syncInterval: 'Interval',
+	syncIntervalDescription:
+		'For example 15min or 1h, at least 1min. If Obsidian was closed for longer than that, it syncs when you open it.',
 	syncLog: 'Sync log',
 	syncOnFileOpen: 'Sync a note when you open it',
 	syncOnFileOpenDescription:
@@ -329,6 +333,12 @@ const en: Translations = {
 	syncStrategy: 'Sync strategy',
 	syncStrategyDescription: 'How changes flow between this vault and Drive.',
 	syncThisFile: 'Sync this file',
+	syncTiming: 'When to sync',
+	syncTimingDescription:
+		'You can always press Sync yourself. Automatic syncs wait until you stop typing, and never replace a note you changed meanwhile.',
+	timingCustom: 'Custom',
+	timingInterval: 'At an interval',
+	timingManual: 'Only when I press Sync',
 	undo: 'Undo',
 	undoDownload: 'Undo: keep the vault version and upload it',
 	undoRemoveLocal: 'Undo: keep it and upload it to Drive again',

@@ -85,7 +85,7 @@ const en: GitTranslations = {
 	gitAutomaticDescription: ({ service, withDrive }) =>
 		withDrive
 			? `Off, only Push and Pull touch ${service}. On, each sync with Google Drive also pushes. Google Drive syncs the same either way.`
-			: `Off, ${service} syncs only when you push, pull or start a sync. On, the times in Automatic sync apply.`,
+			: `Off, ${service} syncs only when you push, pull or start a sync. On, When to sync decides.`,
 	gitBusy: 'A sync is running. Try again when it is done.',
 	gitConflicts: 'Conflicts',
 	gitConflictsAuto: 'Smart merge',

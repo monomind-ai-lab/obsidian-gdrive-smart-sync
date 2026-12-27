@@ -176,6 +176,12 @@ export default class Registrar {
 	/** False while an engine syncs the vault on its own, so the storage backend is not used. */
 	private readonly usesRemoteFs = () => this.getSyncEngine()?.role() !== 'alone';
 
+	/** True while nothing syncs by itself, because the only engine waits for the user. */
+	private readonly waitsForUser = () => {
+		const engine = this.getSyncEngine();
+		return engine?.role() === 'alone' && Boolean(engine.isManual?.());
+	};
+
 	private readonly clearSyncEngineRecords = async () => {
 		for (const engine of this.syncEngineRegistry.values()) await engine.clearRecords();
 	};
@@ -224,6 +230,7 @@ export default class Registrar {
 		registerTrigger: mapRegister(this.triggerRegistry),
 		remoteFsRegistry: this.remoteFsRegistry,
 		usesRemoteFs: this.usesRemoteFs,
+		waitsForUser: this.waitsForUser,
 	};
 }
 

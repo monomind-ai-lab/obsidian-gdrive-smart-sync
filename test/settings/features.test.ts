@@ -77,11 +77,15 @@ function fakeTogglableSetting() {
 }
 
 function baseCtx(overrides: Record<string, unknown> = {}) {
-	const started: Array<true> = [];
-	const stopped: Array<true> = [];
+	const restarted: Array<true> = [];
+	const rerendered: Array<true> = [];
 	const paused: Array<boolean> = [];
 	return {
 		paused,
+		rerenderSettingTab: () => void rerendered.push(true),
+		rerendered,
+		restartSchedule: () => void restarted.push(true),
+		restarted,
 		saveSettings: () => Promise.resolve(),
 		setAutomaticSyncPaused: (value: boolean) => void paused.push(value),
 		settings: {
@@ -89,12 +93,9 @@ function baseCtx(overrides: Record<string, unknown> = {}) {
 			realtimeSync: { enabled: false, value: 0 },
 			scheduledSync: { enabled: false, value: 3_600_000 },
 			startupSync: { enabled: false, value: 0 },
+			syncTiming: 'interval',
 		},
 		speedLabel: () => ({ text: 'speed', tooltip: 'speed' }),
-		startScheduledSync: () => void started.push(true),
-		started,
-		stopScheduledSync: () => void stopped.push(true),
-		stopped,
 		translate: ((key: string) => key) as never,
 		...overrides,
 	};
@@ -126,8 +127,7 @@ test('changing the scheduled-sync interval restarts the schedule', () => {
 
 	textHarness.type('2h');
 	textHarness.blur();
-	expect(ctx.stopped).toStrictEqual([true]);
-	expect(ctx.started).toStrictEqual([true]);
+	expect(ctx.restarted).toStrictEqual([true]);
 });
 
 test('a zero scheduled-sync interval is rejected', () => {
@@ -138,18 +138,71 @@ test('a zero scheduled-sync interval is rejected', () => {
 	textHarness.type('0');
 	textHarness.blur();
 	expect(ctx.settings.scheduledSync.value).toBe(3_600_000);
-	expect(ctx.started).toStrictEqual([]);
+	expect(ctx.restarted).toStrictEqual([]);
 });
 
-test('toggling scheduled sync on or off starts or stops it', () => {
+test('toggling scheduled sync restarts the schedule, which reads whether it is on', () => {
 	const ctx = baseCtx();
 	const { setting, toggleHarness } = fakeTogglableSetting();
 	group(ctx)[3000]().render(setting);
 
 	toggleHarness.change(true);
-	expect(ctx.started).toStrictEqual([true]);
-	expect(ctx.stopped).toStrictEqual([]);
+	expect(ctx.restarted).toStrictEqual([true]);
 
 	toggleHarness.change(false);
-	expect(ctx.stopped).toStrictEqual([true]);
+	expect(ctx.restarted).toStrictEqual([true, true]);
+});
+
+test('choosing when to sync saves it, and shows only what belongs to it', () => {
+	const ctx = baseCtx({ usesRemoteFs: () => true });
+	const rows = group(ctx) as unknown as Record<
+		number,
+		() => { name: string; visible?: () => boolean }
+	>;
+	const shown = () =>
+		Object.values(rows)
+			.map((row) => row())
+			.filter(({ visible }) => visible?.() ?? true)
+			.map(({ name }) => name);
+	let choose = (_value: string) => {};
+	const options: Array<string> = [];
+	const dropdown = {
+		addOption: (value: string) => {
+			options.push(value);
+			return dropdown;
+		},
+		onChange: (fn: (value: string) => void) => {
+			choose = fn;
+			return dropdown;
+		},
+		setValue: () => dropdown,
+	};
+	group(ctx)[100]().render({ addDropdown: (cb: (d: typeof dropdown) => void) => cb(dropdown) });
+	expect(options).toStrictEqual(['manual', 'interval', 'custom']);
+	expect(shown()).toStrictEqual(['syncTiming', 'syncInterval', 'pauseAutomaticSync']);
+
+	choose('manual');
+	expect(shown()).toStrictEqual(['syncTiming']);
+	expect(ctx.restarted).toStrictEqual([true]);
+	expect(ctx.rerendered).toStrictEqual([true]);
+
+	choose('custom');
+	expect(shown()).toContain('syncOnLeave');
+	expect(shown()).not.toContain('syncInterval');
+});
+
+test('the interval takes plain numbers as minutes, and nothing under a minute', () => {
+	const ctx = baseCtx();
+	const { setting, textHarness } = fakeTogglableSetting();
+	group(ctx)[200]().render(setting);
+	const enter = (value: string) => {
+		textHarness.type(value);
+		textHarness.blur();
+		return ctx.settings.scheduledSync.value;
+	};
+	expect(enter('30')).toBe(30 * 60_000);
+	expect(enter('2h')).toBe(2 * 3_600_000);
+	expect(enter('30s')).toBe(2 * 3_600_000);
+	expect(enter('soon')).toBe(2 * 3_600_000);
+	expect(ctx.restarted).toHaveLength(2);
 });

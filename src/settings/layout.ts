@@ -1,6 +1,7 @@
 import type { Settings } from '@';
 import type { Translate } from '@/modules/i18n';
 import type { CallableOrObjectTree, SettingTree } from '@/modules/setting';
+import { formatTime } from '@/utils/unit-converter';
 import { s } from './utils';
 
 /**
@@ -51,6 +52,8 @@ export type LayoutSettingTranslations = {
 	xConfigured: (count: number) => string;
 	xOfYOn: (count: { on: number; total: number }) => string;
 	automaticSyncPausedStatus: string;
+	timingManual: string;
+	everyInterval: (time: string) => string;
 };
 
 const items = (self: SettingTree) => Object.values(self).map((node) => node(node));
@@ -70,8 +73,16 @@ export default function layoutSettings(ctx: {
 	translate: Translate<LayoutSettingTranslations>;
 	settings: Settings;
 	usesRemoteFs: () => boolean;
+	waitsForUser: () => boolean;
 }): CallableOrObjectTree {
-	const { translate, settings, usesRemoteFs } = ctx;
+	const { translate, settings, usesRemoteFs, waitsForUser } = ctx;
+	const describeTiming = () => {
+		if (settings.syncTiming === 'manual') return translate('timingManual');
+		if (settings.automaticSyncPaused) return translate('automaticSyncPausedStatus');
+		return settings.syncTiming === 'interval'
+			? translate('everyInterval', formatTime(settings.scheduledSync.value))
+			: translate('xOfYOn', countAutomaticSyncs(settings));
+	};
 	return {
 		[HOW]: s(
 			(self) => ({
@@ -81,13 +92,12 @@ export default function layoutSettings(ctx: {
 			}),
 			{
 				[PAGE.automaticSync]: s((self) => ({
-					displayValue: () =>
-						settings.automaticSyncPaused
-							? translate('automaticSyncPausedStatus')
-							: translate('xOfYOn', countAutomaticSyncs(settings)),
+					displayValue: describeTiming,
 					items: items(self),
 					name: translate('automaticSync'),
 					type: 'page',
+					// Nothing to set while only the user starts a sync with the repository.
+					visible: () => !waitsForUser(),
 				})),
 				[PAGE.filters]: s((self) => ({
 					displayValue: () =>

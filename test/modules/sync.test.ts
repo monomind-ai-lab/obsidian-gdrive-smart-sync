@@ -14,6 +14,7 @@ import type { ConflictChoice, WaitingConflicts } from '@/sync/conflict-desk';
 import type { RecordStat } from '@/types';
 
 void mock.module('obsidian', () => ({ ...ObsidianMock, Notice: NoticeSpy }));
+const { EditedMeanwhileError } = await import('@/fs/vault/edit-guard');
 const { default: Sync } = await import('@/modules/sync');
 const { openMemoryDB } = await import('@/shared/key-value-store');
 const { default: smartMergeResolver } = await import('@/smart-merge/resolver');
@@ -191,6 +192,22 @@ test('a two-way sync copies each side to the other and records every item', asyn
 	expect(await s.run()).toStrictEqual({ result: 'noop' });
 	expect(s.named('syncTerminated').at(-1)).toStrictEqual({ result: 'noop' });
 	expect(s.saves()).toBe(1);
+});
+
+test('a note edited while the sync runs is left to the next sync, without a failure', async () => {
+	const s = setup({ remote: { 'a.md': 'A', 'b.md': 'B' } });
+	s.localFs.onWrite.set('a.md', () => {
+		throw new EditedMeanwhileError('a.md');
+	});
+	expect(await s.run()).toStrictEqual({ result: 'completed' });
+	expect([...s.records.keys()]).toStrictEqual(['b.md']);
+	expect(s.named('taskFailed')).toStrictEqual([]);
+	expect(s.settings.skipState).toStrictEqual({ failures: {}, skipped: [] });
+	expect(s.logs().join(' ')).toContain('"a.md" was edited while the sync ran');
+
+	s.localFs.onWrite.clear();
+	expect(await s.run()).toStrictEqual({ result: 'completed' });
+	expect(s.localFs.text('a.md')).toBe('A');
 });
 
 test('files above the size limit are left out on both sides', async () => {

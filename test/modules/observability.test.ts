@@ -130,6 +130,7 @@ function setup(settingsOverrides: Record<string, unknown> = {}) {
 		showProgress: () => void progressShown++,
 		translate: (key: string, arg?: unknown) =>
 			arg === undefined ? key : `${key}(${JSON.stringify(arg)})`,
+		waitsForUser: () => false,
 	};
 	const observability = new Observability(ctx as never);
 	const settings = {
@@ -140,6 +141,7 @@ function setup(settingsOverrides: Record<string, unknown> = {}) {
 		scheduledSync: { enabled: true, value: 60_000 },
 		skipState: { failures: {}, skipped: [] as Array<string> },
 		syncHistory: [] as Array<SyncSummary>,
+		syncTiming: 'interval',
 		waitingConflicts: {},
 		...settingsOverrides,
 	};

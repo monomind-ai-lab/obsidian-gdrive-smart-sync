@@ -19,6 +19,8 @@ import type { Dispatch, On } from './event-bus';
 import type { Snippet, Translate } from './i18n';
 import type { SyncStage } from './progress-view';
 import type { SyncTerminateReason, TaskInfo } from './sync';
+import type { SyncTiming } from './sync-timing';
+import { isOverdue } from './sync-timing';
 
 const MOBILE_SYNC_NOTICE_HIDE_DELAY = 2000;
 
@@ -98,6 +100,7 @@ export default class Observability {
 		skipState: SkipState;
 		automaticSyncPaused: boolean;
 		scheduledSync: { enabled: boolean; value: number };
+		syncTiming: SyncTiming;
 		/** Recent sync summaries on this device, newest first. */
 		syncHistory: Array<SyncSummary>;
 		waitingConflicts: Record<string, unknown>;
@@ -125,6 +128,7 @@ export default class Observability {
 		private readonly ctx: {
 			addStatusBarItem: () => HTMLElement;
 			setAutomaticSyncPaused: (paused: boolean) => void;
+			waitsForUser: () => boolean;
 			on: On<Events>;
 			translate: Translate<Translations>;
 			isIdle: Ref<boolean>;
@@ -254,12 +258,7 @@ export default class Observability {
 						const sinceNow = Date.now() - this.lastSyncTime;
 						const time = formatTime(sinceNow).replace(' ', '');
 						sinceLastSyncText(` ${time} ago`);
-						const { scheduledSync, automaticSyncPaused } = settings;
-						this.overdue(
-							scheduledSync.enabled &&
-								!automaticSyncPaused &&
-								sinceNow > 2 * scheduledSync.value,
-						);
+						this.overdue(!ctx.waitsForUser() && isOverdue(settings, sinceNow));
 					}, 60_000));
 				if (result === 'cancelled') syncStage('cancelled');
 				else if (result === 'completed' || result === 'noop') {

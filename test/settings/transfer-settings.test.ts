@@ -131,14 +131,13 @@ function baseCtx(overrides: Record<string, unknown> = {}) {
 		moduleTransferDefaults: () => ({}),
 		rerenderSettingTab: () => void rerendered.push(true),
 		rerendered,
+		restartSchedule: () => {},
 		saveSettings: () => {
 			saved.push(true);
 			return Promise.resolve();
 		},
 		saved,
 		settings: baseSettings(),
-		startScheduledSync: () => {},
-		stopScheduledSync: () => {},
 		translate: ((key: string, arg?: unknown) =>
 			arg === undefined ? key : `${key}:${JSON.stringify(arg)}`) as never,
 		...overrides,
@@ -260,15 +259,15 @@ test('apply with no secrets updates settings and imports nothing further', async
 	importModals.length = 0;
 	notices.length = 0;
 	const ctx = baseCtx({ settings: { ...baseSettings(), scheduledSync: { enabled: true } } });
-	let started = false;
-	ctx.startScheduledSync = () => void (started = true);
+	let restarted = false;
+	ctx.restartSchedule = () => void (restarted = true);
 	createTransfer(ctx as never).openImport();
 	const transfer = await buildTransfer({ ...ctx.settings, decider: 'mirror' }, {});
 
 	await importModals[0]?.apply(JSON.stringify(transfer), '');
 
 	expect(ctx.settings.decider).toBe('mirror');
-	expect(started).toBe(true);
+	expect(restarted).toBe(true);
 	expect(ctx.saved).toHaveLength(2);
 	expect(ctx.rerendered).toStrictEqual([true]);
 	expect(notices[0]?.message).toContain('settingsImported');
