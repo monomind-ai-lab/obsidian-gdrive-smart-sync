@@ -232,3 +232,31 @@ test('Pull in its settings starts a pull, and a sync without a repository is not
 	});
 	expect(app.loadLocalStorage('gdrive-smart-sync-git-last')).toMatchObject({ skipped: 0 });
 });
+
+test('the Push and Pull buttons do what the commands do, and syncs wait for them', () => {
+	const { engine, git, runs, settings } = setup();
+	expect(engine.isManual?.()).toBe(true);
+	git.moduleSettings.automatic = true;
+	expect(engine.isManual?.()).toBe(false);
+
+	git.moduleSettings.mode = 'both';
+	type Item = { name: string; render: (setting: unknown) => void };
+	const tree = settings[0].apply as unknown as Record<
+		number,
+		(self: unknown) => { items: Array<Item> }
+	>;
+	const { items } = tree[560](tree[560]);
+	for (const name of ['Pull from GitHub', 'Push to GitHub']) {
+		const button = {
+			onClick: (click: () => void) => click(),
+			setButtonText: () => button,
+		};
+		items
+			.find((item) => item.name === name)
+			?.render({ addButton: (build: (control: typeof button) => void) => build(button) });
+	}
+	expect(runs).toMatchObject([
+		['pull', { pull: true }],
+		['push', { push: true }],
+	]);
+});

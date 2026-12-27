@@ -326,9 +326,11 @@ test('a sync engine that is switched on replaces or follows the backend', async 
 	const cleared: Array<string> = [];
 	let role: 'alone' | 'after' | 'off' = 'off';
 	expect(root.getSyncEngine()).toBeUndefined();
+	let isManual = true;
 	const engine = {
 		clearRecords: () => void cleared.push('git'),
 		destination: () => 'GitHub',
+		isManual: () => isManual,
 		role: () => role,
 		run: () => Promise.resolve({ result: 'noop' } as const),
 	};
@@ -338,8 +340,13 @@ test('a sync engine that is switched on replaces or follows the backend', async 
 	role = 'after';
 	expect(root.getSyncEngine()).toBe(engine);
 	expect(root.usesRemoteFs()).toBe(true);
+	// Drive still syncs by itself.
+	expect(root.waitsForUser()).toBe(false);
 	role = 'alone';
 	expect(root.usesRemoteFs()).toBe(false);
+	expect(root.waitsForUser()).toBe(true);
+	isManual = false;
+	expect(root.waitsForUser()).toBe(false);
 	await root.clearSyncEngineRecords();
 	expect(cleared).toStrictEqual(['git']);
 });

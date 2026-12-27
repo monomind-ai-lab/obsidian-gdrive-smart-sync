@@ -278,6 +278,8 @@ export default function gitSetting(ctx: {
 				toggle.setValue(settings.automatic).onChange((value) => {
 					settings.automatic = value;
 					void ctx.saveSettings();
+					// Without Drive, When to sync only counts while this is on.
+					ctx.rerenderSettingTab();
 				}),
 			);
 		},

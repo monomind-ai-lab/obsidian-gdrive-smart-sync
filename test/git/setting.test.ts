@@ -91,7 +91,7 @@ function setup(overrides: Partial<GitSettings> = {}, last?: LastGitSync) {
 		...overrides,
 	};
 	const tokens = new Map<string, string>();
-	const calls = { forgotten: 0, pulled: 0, pushed: 0, redrawn: 0, saved: 0 };
+	const calls = { forgotten: 0, pulled: 0, pushed: 0, redrawn: 0, rerendered: 0, saved: 0 };
 	let check = () => Promise.resolve({ isPrivate: true });
 	const tree = gitSetting({
 		app: { vault: { getName: () => 'Notes' } } as never,
@@ -104,7 +104,7 @@ function setup(overrides: Partial<GitSettings> = {}, last?: LastGitSync) {
 		pull: () => void calls.pulled++,
 		push: () => void calls.pushed++,
 		refreshSettingTab: () => void calls.redrawn++,
-		rerenderSettingTab: () => {},
+		rerenderSettingTab: () => void calls.rerendered++,
 		saveSettings: () => Promise.resolve(void calls.saved++),
 		setToken: (repository: Repository, token: string) =>
 			void tokens.set(repositoryUrl(repository), token),
@@ -149,7 +149,7 @@ test('offers the three modes, and shows the repository only when one is used', (
 	both.setting.settingEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	expect(settings.mode).toBe('both');
 	expect(isShown(git)).toBe(true);
-	expect(calls).toEqual({ forgotten: 1, pulled: 0, pushed: 0, redrawn: 1, saved: 1 });
+	expect(calls).toMatchObject({ forgotten: 1, pulled: 0, pushed: 0, redrawn: 1, saved: 1 });
 	const pull = row('Pull from GitHub');
 	expect(isShown(pull.item)).toBe(true);
 	pull.click();
@@ -161,6 +161,15 @@ test('offers the three modes, and shows the repository only when one is used', (
 	settings.mode = 'git';
 	expect(isShown(pull.item)).toBe(true);
 	expect(isShown(row('Conflicts').item)).toBe(true);
+});
+
+test('syncing with GitHub automatically is a choice, off at first', () => {
+	const { calls, row, settings } = setup();
+	const { change, control } = row('Sync with GitHub automatically');
+	expect(control.inputEl.value).toBe('false');
+	change(true);
+	expect(settings.automatic).toBe(true);
+	expect(calls).toMatchObject({ rerendered: 1, saved: 1 });
 });
 
 test('a pasted address picks the service and is saved in its short form', () => {
