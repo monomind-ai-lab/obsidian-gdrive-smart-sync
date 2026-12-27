@@ -807,6 +807,9 @@ a message about the token until you enter a new one.
   Delete it again then.
 - A note that another device edited comes back when that device syncs. Until then
   the edit is in that device's vault and in Drive's trash.
+- A deleted folder stays, on Drive or in the other vault, when it has files that the
+  sync does not delete: those left out by a filter or the size limit, or a second
+  version of a note.
 - With _Delete to trash_ off, files are deleted for good, and the empty folder
   still goes to the trash.
 - A new file has no earlier version to check. Two devices that create the same

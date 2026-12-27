@@ -666,3 +666,60 @@ test('a new note that a full scan does not list yet is not removed', async () =>
 		expect(b.texts()).toStrictEqual({ 'New.md': 'new\n' });
 	}
 });
+
+for (const remoteScan of ['changes', 'full'] as const)
+	test(`a deleted folder does not take what the device never had (${remoteScan})`, async () => {
+		const limits = {
+			'by a filter': { exclusionRules: [{ caseSensitive: false, expr: '*.pdf' }] },
+			'by their size': { maxFileSize: { enabled: true, value: 6 } },
+		};
+		for (const settings of Object.values(limits)) {
+			const { a, b, drive, settle } = twoDevices({ remoteScan });
+			Object.assign(a.settings, settings);
+			b.vault.put('Plan/note.md', 'note\n');
+			b.vault.put('Plan/deep/file.pdf', 'a large file\n');
+			b.vault.put('Plan/other/note.md', 'note\n');
+			await b.sync();
+			await settle();
+			expect(a.texts()).toStrictEqual({
+				'Plan/note.md': 'note\n',
+				'Plan/other/note.md': 'note\n',
+			});
+			a.vault.remove('Plan/');
+			await settle();
+			const left = { 'Plan/deep/file.pdf': 'a large file\n' };
+			expect(a.texts()).toStrictEqual({});
+			expect(b.texts()).toStrictEqual(left);
+			expect(drive.texts()).toStrictEqual(left);
+			expect(drive.folders()).toStrictEqual(['Plan', 'Plan/deep']);
+			// Nothing is left to do.
+			expect((await a.sync()).result).toBe('noop');
+			// In the other direction, what only one device has stays there.
+			a.vault.put('Own/file.pdf', 'never synced\n');
+			a.vault.put('Own/note.md', 'note\n');
+			await settle();
+			b.vault.remove('Own/');
+			await settle();
+			expect(a.texts()).toStrictEqual({ 'Own/file.pdf': 'never synced\n' });
+			expect((await a.sync()).result).toBe('noop');
+		}
+	});
+
+test('a deleted folder does not take another version of a note in it', async () => {
+	const { a, b, drive, settle } = twoDevices({ remoteScan: 'full' });
+	a.vault.put('Plan/note.md', 'by A\n');
+	await a.sync();
+	b.vault.put('Plan/note.md', 'by B\n');
+	// B makes its note at a moment that Drive does not list A's.
+	drive.hide('note.md');
+	drive.hide('Plan');
+	await b.sync();
+	drive.catchUp();
+	expect(drive.list()).toHaveLength(2);
+	a.vault.remove('Plan/');
+	await a.sync();
+	expect(drive.list()).toStrictEqual([['Plan/note.md', 'by B\n']]);
+	await settle();
+	expect(a.texts()).toStrictEqual({ 'Plan/note.md': 'by B\n' });
+	expect(b.texts()).toStrictEqual({ 'Plan/note.md': 'by B\n' });
+});
