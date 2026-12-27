@@ -1,12 +1,14 @@
 import type { RequestParam, RequestResponse } from '@/modules/registrar';
 import type { StoreSync } from '@/shared/key-value-store';
+import type { Twin } from '@/types';
 import RemoteChangedError from '@/fs/remote-changed';
 import { textToUint8Array } from '@/shared/binary';
 import { getStatus } from '@/shared/error';
+import { isFolder } from '@/shared/path';
 import type { DriveFile } from './api';
 import type { DriveFileV2 } from './api-v2';
 import type OwnChanges from './own-changes';
-import { DRIVE_API, FILE_FIELDS, FOLDER_MIME, buildUrl } from './api';
+import { DRIVE_API, FILE_FIELDS, FOLDER_MIME, buildUrl, toFileStat } from './api';
 import { DRIVE_API_V2, DRIVE_UPLOAD_API_V2, FIELDS_V2, fromV2 } from './api-v2';
 import { addContents } from './tree';
 
@@ -16,7 +18,9 @@ export const WRITTEN_FIELDS = `${FILE_FIELDS},trashed`;
 const REFUSED = 412;
 
 /** What the last listing said about a file. */
-export type Seen = { md5: string; name: string };
+export type Seen = { isDir: boolean; md5: string; name: string; parent?: string };
+/** A folder this device trashed, with everything it knew to be in it. */
+export type TrashedFolder = { at: number; key: string; known: Array<string> };
 type Current = { etag: string; file: DriveFile };
 export type UpdateTarget = {
 	headers: Record<string, string>;
@@ -25,11 +29,20 @@ export type UpdateTarget = {
 	url: string;
 };
 
-const describe = ({ md5Checksum = '', name }: DriveFile): Seen => ({ md5: md5Checksum, name });
+const describe = ({ md5Checksum = '', mimeType, name, parents }: DriveFile): Seen => ({
+	isDir: mimeType === FOLDER_MIME,
+	md5: md5Checksum,
+	name,
+	parent: parents?.[0],
+});
 
-function isChanged(file: DriveFile, seen: Seen, withName: boolean) {
-	const { md5, name } = describe(file);
-	return md5 !== seen.md5 || (withName && name !== seen.name);
+/** Drive's listings have everything by then. */
+const LISTED_AFTER = 60_000;
+
+function isChanged(file: DriveFile, seen: Seen, withPlace: boolean) {
+	const { md5, name, parent } = describe(file);
+	if (md5 !== seen.md5) return true;
+	return withPlace && (name !== seen.name || (parent ?? seen.parent) !== (seen.parent ?? parent));
 }
 
 /**
@@ -42,9 +55,11 @@ export default class SafeWrites {
 
 	constructor(
 		private readonly ctx: {
+			log: (line: string) => void;
 			own: OwnChanges;
 			requestOrThrow: (url: string, params: RequestParam) => Promise<RequestResponse>;
 			seen: StoreSync<Seen>;
+			trashed: StoreSync<TrashedFolder>;
 		},
 	) {
 		this.seen = ctx.seen;
@@ -78,16 +93,16 @@ export default class SafeWrites {
 
 	/**
 	 * The file as it is now. Throws when another device changed or deleted it since it was
-	 * listed. The name only matters to what changes or removes the name.
+	 * listed. Its name and folder only matter to what changes or removes those.
 	 */
-	private readonly check = async (id: string, key: string, withName: boolean) => {
+	private readonly check = async (id: string, key: string, withPlace: boolean) => {
 		const seen = this.seen.get(id);
 		const now = await this.get(id);
 		if (!now || now.file.trashed) {
 			this.ctx.own.removed(id, now?.file);
 			throw new RemoteChangedError(key, true);
 		}
-		if (seen && isChanged(now.file, seen, withName)) {
+		if (seen && isChanged(now.file, seen, withPlace)) {
 			this.ctx.own.wrote(now.file);
 			throw new RemoteChangedError(key);
 		}
@@ -96,22 +111,22 @@ export default class SafeWrites {
 
 	/** Runs a request on the condition that the file stays as it was just now. */
 	private readonly ifUnchanged = async <T>(
-		{ id, key, withName }: { id: string; key: string; withName: boolean },
+		{ id, key, withPlace }: { id: string; key: string; withPlace: boolean },
 		send: (now: Current) => Promise<T>,
 	): Promise<T> => {
-		const now = await this.check(id, key, withName);
+		const now = await this.check(id, key, withPlace);
 		try {
 			return await send(now);
 		} catch (error) {
 			if (getStatus(error) !== REFUSED) throw error;
 			// Never tried again with a new etag alone: what changed has to be compared first.
-			await this.check(id, key, withName);
+			await this.check(id, key, withPlace);
 			throw new RemoteChangedError(key);
 		}
 	};
 
 	private readonly change = async (
-		target: { id: string; key: string; withName: boolean },
+		target: { id: string; key: string; withPlace: boolean },
 		send: (now: Current) => Promise<DriveFileV2>,
 	): Promise<DriveFile> => {
 		const file = fromV2(await this.ifUnchanged(target, send));
@@ -120,9 +135,21 @@ export default class SafeWrites {
 			this.ctx.own.removed(target.id, file);
 			throw new RemoteChangedError(target.key, true);
 		}
+		await this.checkFolder(target.key, file);
 		this.saw(file);
 		this.ctx.own.wrote(file);
 		return file;
+	};
+
+	/**
+	 * Throws when the folder a file was just put in, or changed in, went to the trash meanwhile.
+	 * Drive accepts that. A folder made since the last listing is known to nobody else.
+	 */
+	private readonly checkFolder = async (key: string, { id, parents = [] }: DriveFile) => {
+		const [parent] = parents;
+		if (!parent || !this.seen.get(parent) || !(await this.isGone(parent))) return;
+		this.ctx.own.removed(id);
+		throw new RemoteChangedError(key, true);
 	};
 
 	/** Replaces the contents of a file. */
@@ -135,7 +162,7 @@ export default class SafeWrites {
 		}: { id: string; key: string; mtime: number; uploadType: string },
 		upload: (target: UpdateTarget) => Promise<DriveFileV2>,
 	) =>
-		this.change({ id, key, withName: false }, ({ etag }) =>
+		this.change({ id, key, withPlace: false }, ({ etag }) =>
 			upload({
 				headers: { 'If-Match': etag },
 				metadata: { modifiedDate: new Date(mtime).toISOString() },
@@ -153,7 +180,7 @@ export default class SafeWrites {
 		{ id, key }: { id: string; key: string },
 		{ name, parentId }: { name: string; parentId?: string },
 	) =>
-		this.change({ id, key, withName: true }, async ({ etag, file: { parents = [] } }) => {
+		this.change({ id, key, withPlace: true }, async ({ etag, file: { parents = [] } }) => {
 			const query: Record<string, string> = {};
 			if (parentId !== undefined && !parents.includes(parentId)) {
 				query.addParents = parentId;
@@ -163,8 +190,9 @@ export default class SafeWrites {
 		});
 
 	/** What was put in a new place, unless that place went to the trash meanwhile. */
-	readonly created = (key: string, file: DriveFile): DriveFile => {
+	readonly created = async (key: string, file: DriveFile): Promise<DriveFile> => {
 		if (file.trashed) throw new RemoteChangedError(key, true);
+		await this.checkFolder(key, file);
 		if (file.id && file.md5Checksum) this.saw(file);
 		this.ctx.own.wrote(file);
 		return file;
@@ -191,38 +219,14 @@ export default class SafeWrites {
 		return response.json<DriveFileV2>();
 	};
 
-	/** Files in a folder that this device never saw as they are now. */
-	private readonly unseenInside = async (id: string) => {
-		const inside = new Map<string, DriveFile>();
-		const json = async (url: string) =>
-			(await this.ctx.requestOrThrow(url, { method: 'GET' })).json();
-		await addContents(json, inside, [id], { isTrashed: true });
-		return [...inside.values()].filter((file) => {
-			if (file.explicitlyTrashed || file.mimeType === FOLDER_MIME) return false;
-			const seen = this.seen.get(file.id);
-			return !seen || isChanged(file, seen, false);
-		});
-	};
-
-	/**
-	 * Deletes a file or folder, unless it, or anything in it, was edited or added elsewhere since
-	 * it was listed. It goes by way of the trash, as a folder can only be checked once it is there.
-	 */
-	readonly remove = async (id: string, key: string, useTrash: boolean) => {
+	/** Moves a file to the trash, or deletes it, unless it was changed since it was listed. */
+	private readonly removeFile = async (id: string, key: string, useTrash: boolean) => {
 		const { own, requestOrThrow } = this.ctx;
 		try {
-			const trashed = fromV2(
-				await this.ifUnchanged({ id, key, withName: true }, ({ etag }) =>
-					this.patch(id, { labels: { trashed: true } }, { etag }),
-				),
+			const trashed = await this.ifUnchanged({ id, key, withPlace: true }, ({ etag }) =>
+				this.patch(id, { labels: { trashed: true } }, { etag }),
 			);
-			const unseen = trashed.mimeType === FOLDER_MIME ? await this.unseenInside(id) : [];
-			if (unseen.length) {
-				own.wrote(fromV2(await this.patch(id, { labels: { trashed: false } })));
-				for (const { explicitlyTrashed: _, ...file } of unseen) own.wrote(file);
-				throw new RemoteChangedError(key);
-			}
-			if (useTrash) return own.removed(id, trashed);
+			if (useTrash) return own.removed(id, fromV2(trashed));
 			await requestOrThrow(buildUrl(DRIVE_API, `/files/${id}`, {}), { method: 'DELETE' });
 		} catch (error) {
 			// Already gone, as it should be.
@@ -231,4 +235,103 @@ export default class SafeWrites {
 		}
 		own.removed(id);
 	};
+
+	/** The ids of everything the last listing had in a folder, the deepest last. */
+	private readonly knownInside = (id: string) => {
+		const inside = new Map([[id, true]]);
+		const entries = this.seen.entries();
+		for (const folder of inside.keys())
+			for (const [child, { isDir, parent }] of entries)
+				if (parent === folder) inside.set(child, isDir);
+		return inside;
+	};
+
+	/** What is in a trashed folder, but was not in it when this device decided to delete it. */
+	private readonly addedTo = async (id: string, known: ReadonlySet<string>) => {
+		const inside = new Map<string, DriveFile>();
+		const json = async (url: string) =>
+			(await this.ctx.requestOrThrow(url, { method: 'GET' })).json();
+		await addContents(json, inside, [id], { isTrashed: true });
+		return [...inside.values()].filter(
+			(file) => !file.explicitlyTrashed && !known.has(file.id),
+		);
+	};
+
+	/** Takes a folder out of the trash again, with the ones above it. */
+	private readonly restore = async (id: string, added: Array<DriveFile>) => {
+		const now = await this.get(id);
+		if (!now) return;
+		if (now.file.trashed) {
+			const [parent] = now.file.parents ?? [];
+			if (parent && this.ctx.trashed.get(parent)) await this.restore(parent, []);
+			this.ctx.own.wrote(fromV2(await this.patch(id, { labels: { trashed: false } })));
+		}
+		this.ctx.trashed.delete(id);
+		for (const { explicitlyTrashed: _, ...file } of added) this.ctx.own.wrote(file);
+	};
+
+	/**
+	 * Drive would take a folder to the trash with whatever is in it by then. So each file goes on
+	 * its own, on the condition that it was not edited, and folders only once they are empty.
+	 */
+	private readonly removeFolder = async (id: string, key: string, useTrash: boolean) => {
+		const { own, trashed } = this.ctx;
+		const inside = this.knownInside(id);
+		const known = new Set(inside.keys());
+		const files = [...inside].filter(([, isDir]) => !isDir).map(([file]) => file);
+		const results = await Promise.allSettled(
+			files.map((file) => this.removeFile(file, key, useTrash)),
+		);
+		for (const result of results) if (result.status === 'rejected') throw result.reason;
+		const folders = [...inside].filter(([, isDir]) => isDir).map(([folder]) => folder);
+		/* oxlint-disable no-await-in-loop : a folder goes after the ones in it. */
+		for (const folder of folders.toReversed()) {
+			const now = await this.check(folder, key, true).catch((error: unknown) => {
+				if (error instanceof RemoteChangedError && error.isGone) return;
+				throw error;
+			});
+			if (!now) continue;
+			own.removed(folder, fromV2(await this.patch(folder, { labels: { trashed: true } })));
+			trashed.set(folder, { at: Date.now(), key, known: [...known] });
+			const added = await this.addedTo(folder, known);
+			if (added.length) {
+				await this.restore(folder, added);
+				throw new RemoteChangedError(key);
+			}
+		}
+		/* oxlint-enable no-await-in-loop */
+	};
+
+	/**
+	 * Drive may list a note that was added to a folder only a while after the folder was deleted
+	 * here. So deleted folders are looked at again, and come back if there is one.
+	 */
+	readonly recheckTrashed = async () => {
+		for (const [id, { at, key, known }] of this.ctx.trashed.entries()) {
+			// oxlint-disable-next-line no-await-in-loop : there are few, and one may restore another.
+			const added = await this.addedTo(id, new Set(known));
+			if (added.length) {
+				this.ctx.log(
+					`Something was added to \`${key}\` while it was deleted. Restoring it.`,
+				);
+				// oxlint-disable-next-line no-await-in-loop : see above.
+				await this.restore(id, added);
+			} else if (Date.now() - at > LISTED_AFTER) this.ctx.trashed.delete(id);
+		}
+	};
+
+	/** Deletes a file or folder, unless it, or anything in it, was edited or added elsewhere. */
+	readonly remove = (id: string, key: string, useTrash: boolean) =>
+		isFolder(key) ? this.removeFolder(id, key, useTrash) : this.removeFile(id, key, useTrash);
+
+	/** Files with the same path as another, and how to do away with them. */
+	readonly describeTwins = (key: string, others: Array<DriveFile>): Array<Twin> =>
+		others.map((other) => ({
+			discard: async (onClaimed) => {
+				await onClaimed();
+				this.ctx.log(`Two files on Drive are named \`${key}\`. Making them one.`);
+				await this.removeFile(other.id, key, true);
+			},
+			uid: toFileStat(key, other).uid,
+		}));
 }

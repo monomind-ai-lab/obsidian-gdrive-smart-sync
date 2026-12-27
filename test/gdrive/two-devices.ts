@@ -1,8 +1,8 @@
 // Devices with a vault in memory that sync, through the whole plugin core, with one Drive in
 // memory. That Drive behaves as the real one where it matters: version 2 of its interface refuses
 // a change whose `If-Match` is out of date, version 3 takes every one, names need not be unique,
-// what is in a trashed folder is in the trash too without a new etag, and changes are listed only
-// after `catchUp`. Each request can be held up.
+// what is in a trashed folder still takes changes and does not say that it is in the trash, and
+// changes are listed only after `catchUp`, as are new files if asked. Each request can be held up.
 
 import { memoryFs, memoryRecords } from '$/support/memory-fs';
 import type { Fs } from '@/fs';
@@ -62,56 +62,58 @@ function parts(body: Binary) {
 	return [all[1], all[3]];
 }
 
+function describe(entry: Entry, isV2 = false) {
+	const { createdTime, etag, id, mimeType, modifiedTime, name, parents, texts } = entry;
+	const data = texts.at(-1);
+	const file = {
+		id,
+		mimeType,
+		version: String(entry.version),
+		...(data && { md5Checksum: new Md5().update(data).digest() }),
+	};
+	const size = data && String(data.byteLength);
+	return isV2
+		? {
+				...file,
+				createdDate: createdTime,
+				etag,
+				fileSize: size,
+				labels: { trashed: entry.trashed },
+				modifiedDate: modifiedTime,
+				parents: parents.map((parent) => ({ id: parent })),
+				title: name,
+			}
+		: {
+				...file,
+				createdTime,
+				explicitlyTrashed: entry.trashed,
+				modifiedTime,
+				name,
+				parents,
+				size,
+				trashed: entry.trashed,
+			};
+}
+
 export class FakeDrive {
 	private readonly files = new Map<string, Entry>();
 	private readonly feed: Array<string> = [];
 	private readonly late: Array<string> = [];
 	private count = 0;
+	private readonly unlisted = new Set<string>();
+	/** New files are missing from the listings of their folder until `catchUp`. */
+	isListingLate = false;
 
 	private isTrashed({ parents: [parent], trashed }: Entry): boolean {
 		const folder = this.files.get(parent);
 		return trashed || (folder !== undefined && this.isTrashed(folder));
 	}
 
-	private describe(entry: Entry, isV2 = false) {
-		const { createdTime, etag, id, mimeType, modifiedTime, name, parents, texts } = entry;
-		const data = texts.at(-1);
-		const isTrashed = this.isTrashed(entry);
-		const file = {
-			id,
-			mimeType,
-			version: String(entry.version),
-			...(data && { md5Checksum: new Md5().update(data).digest() }),
-		};
-		const size = data && String(data.byteLength);
-		return isV2
-			? {
-					...file,
-					createdDate: createdTime,
-					etag,
-					fileSize: size,
-					labels: { trashed: isTrashed },
-					modifiedDate: modifiedTime,
-					parents: parents.map((parent) => ({ id: parent })),
-					title: name,
-				}
-			: {
-					...file,
-					createdTime,
-					explicitlyTrashed: entry.trashed,
-					modifiedTime,
-					name,
-					parents,
-					size,
-					trashed: isTrashed,
-				};
-	}
-
 	private touch(entry: Entry, isV2: boolean) {
 		entry.version = ++this.count;
 		entry.etag = `"${this.count}"`;
 		this.late.push(entry.id);
-		const told = answer(this.describe(entry, isV2));
+		const told = answer(describe(entry, isV2));
 		// Drive does this a moment later, to the version alone.
 		entry.version = ++this.count;
 		return told;
@@ -119,6 +121,7 @@ export class FakeDrive {
 
 	catchUp() {
 		this.feed.push(...this.late.splice(0));
+		this.unlisted.clear();
 	}
 
 	private path({ name, parents: [parent] }: Entry): string {
@@ -172,7 +175,7 @@ export class FakeDrive {
 		return answer({
 			changes: this.feed.slice(Number(since)).map((fileId) => {
 				const entry = this.files.get(fileId);
-				return entry ? { file: this.describe(entry), fileId } : { fileId, removed: true };
+				return entry ? { file: describe(entry), fileId } : { fileId, removed: true };
 			}),
 			newStartPageToken: token,
 		});
@@ -181,7 +184,7 @@ export class FakeDrive {
 	private handle(kind: Kind, { body, id, isV2, searchParams }: Call, entry: Entry) {
 		if (kind === 'list') return this.query(searchParams.get('q') ?? '');
 		if (kind === 'create') return this.create(body as Binary);
-		if (kind === 'get') return answer(this.describe(entry, isV2));
+		if (kind === 'get') return answer(describe(entry, isV2));
 		if (kind === 'read') return answer(entry.texts.at(-1));
 		if (kind === 'delete') {
 			this.files.delete(id);
@@ -210,12 +213,13 @@ export class FakeDrive {
 			files: [...this.files.values()]
 				.filter(
 					(entry) =>
+						!this.unlisted.has(entry.id) &&
 						query.includes(`'${entry.parents[0]}'`) &&
 						(!wanted || wanted.name === entry.name) &&
 						(!wanted?.sign || (wanted.sign === '=') === !entry.texts.length) &&
 						(!query.includes('trashed = false') || !this.isTrashed(entry)),
 				)
-				.map((entry) => this.describe(entry)),
+				.map((entry) => describe(entry)),
 		});
 	}
 
@@ -238,6 +242,7 @@ export class FakeDrive {
 			version: 0,
 		};
 		this.files.set(id, entry);
+		if (this.isListingLate) this.unlisted.add(id);
 		return this.touch(entry, false);
 	}
 }

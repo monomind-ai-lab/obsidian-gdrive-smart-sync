@@ -240,7 +240,7 @@ test('moving to another folder changes its parents', async () => {
 	);
 	await fs.list('/', () => 'advance');
 	await fs.move('a/x.md', 'b/y.md');
-	const url = new URL(calls.at(-1)?.url ?? '');
+	const url = new URL(calls.find(({ method }) => method === 'PATCH')?.url ?? '');
 	expect(url.searchParams.get('addParents')).toBe('folder-b');
 	expect(url.searchParams.get('removeParents')).toBe('folder-a');
 	await fs.list('/', () => 'advance');

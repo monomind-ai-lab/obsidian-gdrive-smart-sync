@@ -1,7 +1,7 @@
 import type { ListReporter, RootFs } from '@/fs/interface';
 import type { Request, RequestParam, RequestResponse } from '@/modules/registrar';
 import type { DatabaseSync, StoreSync } from '@/shared/key-value-store';
-import type { Binary, FileStat, Stat, Twin } from '@/types';
+import type { Binary, FileStat, Stat } from '@/types';
 import RemoteChangedError from '@/fs/remote-changed';
 import { textToUint8Array } from '@/shared/binary';
 import { getStatus } from '@/shared/error';
@@ -12,7 +12,7 @@ import type { DriveFile, DriveFileList } from './api';
 import type { DriveFileV2 } from './api-v2';
 import type { RemoteScan, SnapshotDB } from './changes';
 import type { OwnChange } from './own-changes';
-import type { Seen } from './safe-writes';
+import type { Seen, TrashedFolder } from './safe-writes';
 import type { ScanProgress } from './tree';
 import type { UploadOptions } from './upload';
 import type { RequestOrThrow } from './vault-tag';
@@ -46,6 +46,7 @@ export type GdriveDB = DatabaseSync<
 		gdriveIds: string;
 		gdriveOwnChanges: OwnChange;
 		gdriveSeen: Seen;
+		gdriveTrashed: TrashedFolder;
 		gdriveTwins: Array<string>;
 	},
 	{ gdriveIdsMarker?: string }
@@ -107,9 +108,11 @@ export default class GdriveFs implements RootFs {
 		const ownChanges = memoryDB.getStore('gdriveOwnChanges');
 		this.ownChanges = new OwnChanges(ownChanges);
 		this.writes = new SafeWrites({
+			log: this.log,
 			own: this.ownChanges,
 			requestOrThrow: (url, params) => this.requestOrThrow(url, params),
 			seen: memoryDB.getStore('gdriveSeen'),
+			trashed: memoryDB.getStore('gdriveTrashed'),
 		});
 		if (memoryDB.getMeta('gdriveIdsMarker') !== this.getUid()) {
 			this.ids.clear();
@@ -230,7 +233,10 @@ export default class GdriveFs implements RootFs {
 		try {
 			file =
 				existing === undefined
-					? this.writes.created(key, await send(this.newFile(key, stat, uploadType)))
+					? await this.writes.created(
+							key,
+							await send(this.newFile(key, stat, uploadType)),
+						)
 					: await this.writes.update(
 							{ id: existing, key, mtime: stat.mtime, uploadType },
 							(target) => send<DriveFileV2>(target),
@@ -431,17 +437,6 @@ export default class GdriveFs implements RootFs {
 		return [...files.values()];
 	}
 
-	private describeTwins(key: string, others: Array<DriveFile>): Array<Twin> {
-		return others.map((other) => ({
-			discard: async (onClaimed) => {
-				await onClaimed();
-				this.log(`Two files on Drive are named \`${key}\`. Making them one.`);
-				await this.writes.remove(other.id, key, true);
-			},
-			uid: toFileStat(key, other).uid,
-		}));
-	}
-
 	/**
 	 * Fetches everything in the folder first, then walks its tree so the reporter
 	 * can steer traversal.
@@ -452,6 +447,7 @@ export default class GdriveFs implements RootFs {
 				? await this.resolveRoot(key)
 				: (this.resolveId(key) ?? (await this.resolveIdFresh(key)));
 		if (startId === undefined) throw notFoundError(key);
+		await this.writes.recheckTrashed();
 		const all = await this.listEverything(startId);
 
 		this.ids.clear();
@@ -460,7 +456,7 @@ export default class GdriveFs implements RootFs {
 		this.writes.clear();
 		const childrenByParent = new Map<string, Array<DriveFile>>();
 		for (const file of all) {
-			if (file.mimeType !== FOLDER_MIME) this.writes.saw(file);
+			this.writes.saw(file);
 			const parent = file.parents?.[0];
 			if (!parent) continue;
 			const siblings = childrenByParent.get(parent);
@@ -488,7 +484,9 @@ export default class GdriveFs implements RootFs {
 				} else
 					results.push({
 						...toFileStat(childKey, entry),
-						...(others.length && { twins: this.describeTwins(childKey, others) }),
+						...(others.length && {
+							twins: this.writes.describeTwins(childKey, others),
+						}),
 					});
 			}
 		};

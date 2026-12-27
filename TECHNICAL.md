@@ -792,6 +792,12 @@ a message about the token until you enter a new one.
   merges, or asks. Google does not document this check; live tests confirmed it.
 - Other apps that write to the folder without such a check can still replace an
   edit. Drive's version history then has the earlier text.
+- Deleting a folder takes its files to the trash one by one, each only if it was
+  not edited elsewhere, and the folder last. A note that another device adds in
+  that same second may show up only later. The folder is then restored at the
+  next sync, unless Obsidian was closed in between. The note is in the folder in
+  Drive's trash in that case. With _Delete to trash_ off, the files are deleted for
+  good, and the empty folder still goes to the trash.
 - A new file has no earlier version to check. Two devices that create the same
   note at once make two files on Drive. The next sync of the device that made
   the later one merges the two texts, or asks. Two folders with the same name

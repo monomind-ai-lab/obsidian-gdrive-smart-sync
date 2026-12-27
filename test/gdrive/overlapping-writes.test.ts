@@ -242,25 +242,107 @@ test('both create the same folder: it is one folder, and nothing in it is remove
 	expect(b.texts()).toStrictEqual({});
 });
 
+/** Runs `act` once, right before a request that `matches`, and holds up everything after it. */
+const interruptAt = (
+	device: Device,
+	matches: (kind: string, name: string) => boolean,
+	act: () => Promise<unknown>,
+) => {
+	let done: Promise<unknown> | undefined;
+	device.hooks.before = async (kind, name) => {
+		if (done || matches(kind, name)) await (done ??= act());
+	};
+};
+
+/** Both devices have a folder. A deletes it, while B edits one of its notes and adds others. */
+async function folderDeletion(options: DeviceOptions) {
+	const { a, b, drive, settle } = twoDevices(options);
+	a.vault.put('Plan/edited.md', 'old\n');
+	a.vault.put('Plan/other.md', 'other\n');
+	a.vault.put('Plan/deep/old.md', 'old\n');
+	await a.sync();
+	drive.catchUp();
+	await b.sync();
+	b.vault.put('Plan/edited.md', 'edited by B\n');
+	b.vault.put('Plan/added.md', 'added by B\n');
+	b.vault.put('Plan/deep/added.md', 'added deeper by B\n');
+	a.vault.remove('Plan/');
+	const expectKept = async () => {
+		await settle();
+		const expected = {
+			'Plan/added.md': 'added by B\n',
+			'Plan/deep/added.md': 'added deeper by B\n',
+			'Plan/edited.md': 'edited by B\n',
+		};
+		expect(b.texts()).toStrictEqual(expected);
+		expect(a.texts()).toStrictEqual(expected);
+		expect(drive.texts()).toStrictEqual(expected);
+	};
+	return { a, b, drive, expectKept, settle };
+}
+
 for (const useTrash of [true, false])
-	test(`one deletes a folder while the other edits and adds notes in it (trash ${useTrash})`, async () => {
-		for (const wanted of ['before', 'after'] as const) {
-			const { a, b, drive, settle } = twoDevices({ useTrash });
-			a.vault.put('Plan/edited.md', 'old\n');
-			a.vault.put('Plan/other.md', 'other\n');
-			await a.sync();
-			drive.catchUp();
+	for (const remoteScan of ['changes', 'full'] as const) {
+		const mode = `trash ${useTrash}, ${remoteScan}`;
+		test(`a folder is deleted before the edits in it are sent (${mode})`, async () => {
+			const { a, b, expectKept } = await folderDeletion({ remoteScan, useTrash });
+			const isWrite = (kind: string) => kind === 'upload' || kind === 'create';
+			interruptAt(b, isWrite, () => a.sync());
 			await b.sync();
-			b.vault.put('Plan/edited.md', 'edited by B\n');
-			b.vault.put('Plan/added.md', 'added by B\n');
-			a.vault.remove('Plan/');
-			if (wanted === 'before') interrupt(a, 'patch', () => b.sync());
-			else interrupt(b, 'upload', () => a.sync());
-			await (wanted === 'before' ? a : b).sync();
-			await settle();
-			const texts = { 'Plan/added.md': 'added by B\n', 'Plan/edited.md': 'edited by B\n' };
-			expect(b.texts()).toMatchObject(texts);
-			expect(a.texts()).toStrictEqual(b.texts());
-			expect(drive.texts()).toStrictEqual(b.texts());
-		}
-	});
+			await expectKept();
+		});
+
+		test(`a folder is deleted after the edits in it are sent (${mode})`, async () => {
+			for (const at of ['edited.md', 'deep', 'Plan']) {
+				const { a, b, expectKept } = await folderDeletion({ remoteScan, useTrash });
+				interruptAt(
+					a,
+					(kind, name) => kind === 'patch' && name === at,
+					() => b.sync(),
+				);
+				await a.sync();
+				await expectKept();
+			}
+		});
+
+		test(`a folder and the edits in it are sent at the same moment (${mode})`, async () => {
+			const { a, b, expectKept } = await folderDeletion({ remoteScan, useTrash });
+			const [aReady, bReady] = [deferred<void>(), deferred<void>()];
+			interrupt(a, 'patch', () => {
+				aReady.resolve();
+				return bReady.promise;
+			});
+			interruptAt(
+				b,
+				(kind) => kind === 'upload' || kind === 'create',
+				() => {
+					bReady.resolve();
+					return aReady.promise;
+				},
+			);
+			await Promise.all([a.sync(), b.sync()]);
+			await expectKept();
+		});
+	}
+
+test('a note added to a deleted folder comes back once Drive lists it', async () => {
+	for (const isAFirst of [true, false]) {
+		const { a, b, drive, settle } = await folderDeletion({});
+		drive.isListingLate = true;
+		interruptAt(
+			a,
+			(kind, name) => kind === 'patch' && name === 'deep',
+			() => b.sync(),
+		);
+		await a.sync();
+		if (!isAFirst) await b.sync();
+		await settle();
+		await settle();
+		expect(drive.texts()).toMatchObject({
+			'Plan/added.md': 'added by B\n',
+			'Plan/deep/added.md': 'added deeper by B\n',
+		});
+		expect(a.texts()).toStrictEqual(drive.texts());
+		expect(b.texts()).toStrictEqual(drive.texts());
+	}
+});
