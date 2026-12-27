@@ -220,6 +220,8 @@ export default class ProgressModal extends Modal {
 					.setCta()
 					.onClick(() => {
 						cleanup();
+						// A pull works for a while before it reports its first file.
+						this.renderHideStop();
 						confirmCallback();
 					})
 					.buttonEl.focus(),

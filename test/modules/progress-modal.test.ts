@@ -286,6 +286,8 @@ test('confirming planned tasks sends the ticked ones plus the reverse of undone 
 	]);
 	expect(shown('progress-details')).toBe(false);
 	expect(modal.contentEl.querySelector('.smart-sync-file-tree')).toBeNull();
+	// Nothing asks for an answer any more, even if the first file takes a while.
+	expect(visibleButtons(modal.contentEl)).toStrictEqual(['stopSync', 'hide']);
 	// Confirming is not cancelling, even when the modal closes later.
 	modal.close();
 	expect(events('syncCanceled')).toHaveLength(0);

@@ -569,3 +569,20 @@ test('a note held for a choice counts as handled, and is left out of the conflic
 	emit('syncTerminated', { result: 'completed' });
 	expect(settings.syncHistory.at(-1)?.counts).toMatchObject({ conflicts: 1, failed: 0 });
 });
+
+test('an answered question gives way to the step that asked it', () => {
+	const { emit, observability } = setup();
+	emit('syncStarted', { trigger: 'pull' });
+	for (const [question, answer] of [
+		['requestConfirmTasks', 'tasksConfirmed'],
+		['requestConfirmDelete', 'deleteConfirmed'],
+		['requestConfirmMassDelete', 'massDeleteConfirmed'],
+		['requestConfirmMassChange', 'massChangeConfirmed'],
+		['requestConflictChoice', 'conflictChosen'],
+	]) {
+		emit(question, []);
+		expect(observability.root.syncStage()).toBe('awaitingConfirmation');
+		emit(answer, []);
+		expect(observability.root.syncStage()).toBe('walkingRemote');
+	}
+});
