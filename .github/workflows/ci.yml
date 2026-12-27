@@ -14,15 +14,15 @@ concurrency:
 
 jobs:
   ci:
-    # Our own server runs this only while the repository is private.
-    # A fork's pull request can rewrite this file, so on a public repository no
-    # condition here would keep a stranger's code off the server. The server's
-    # runner group must therefore stay closed to public repositories. Forks,
-    # Dependabot and a public repository use GitHub's machines. To move
-    # everything there, set the repository variable CI_HOSTED to true.
+    # Our own server runs this for our own branches. Forks and Dependabot use
+    # GitHub's machines. A fork's pull request can rewrite this file, so the
+    # condition below does not protect the server. What does is the repository
+    # setting that lets only collaborators open pull requests: before changing
+    # it, remove this repository from the server's runner group. To move
+    # everything to GitHub's machines, set the repository variable CI_HOSTED to
+    # true.
     runs-on: >-
       ${{ github.repository == 'monomind-ai-lab/obsidian-gdrive-smart-sync'
-        && github.event.repository.private == true
         && github.actor != 'dependabot[bot]'
         && vars.CI_HOSTED != 'true'
         && ((github.event_name == 'pull_request'
