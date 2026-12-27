@@ -31,20 +31,27 @@ export default async function findSameSizeDifferences({
 		if (records.has(key) || !remote || remote.isDir || local.isDir) continue;
 		if (local.size !== remote.size || local.size === 0) continue;
 		if (isCancelled()) break;
-		const same = remote.md5
-			? (await checksum(localFs, key, local)) === remote.md5
-			: await sameBytes(
-					await readWithSize(localFs, key, local),
-					await readWithSize(remoteFs, key, remote),
-				);
-		if (!same) different.add(key);
+		if (!(await sameContent({ fs: localFs, stat: local }, { fs: remoteFs, stat: remote })))
+			different.add(key);
 	}
 	return different;
 }
 
 type Content = Awaited<ReturnType<typeof readWithSize>>;
 
-async function checksum(fs: Fs, key: string, stat: FileStat) {
+type StoredFile = { fs: Fs; stat: FileStat };
+
+/** Whether two files hold the same. The remote's checksum spares downloading its copy. */
+export async function sameContent(local: StoredFile, remote: StoredFile) {
+	const { md5 } = remote.stat;
+	if (md5) return (await checksum(local.fs, local.stat.key, local.stat)) === md5;
+	return sameBytes(
+		await readWithSize(local.fs, local.stat.key, local.stat),
+		await readWithSize(remote.fs, remote.stat.key, remote.stat),
+	);
+}
+
+export async function checksum(fs: Fs, key: string, stat: FileStat) {
 	const content = await readWithSize(fs, key, stat);
 	return content && digest(content);
 }

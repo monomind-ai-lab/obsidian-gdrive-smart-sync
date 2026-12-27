@@ -1,6 +1,7 @@
 import type { RecordStatsMap, Stat } from '@/types';
 import { basename, dirname } from '@/shared/path';
 import type { TaskNames } from '../tasks/interface';
+import type { IsRename } from './verified-renames';
 import { BaseTask } from '../tasks/interface';
 import MoveLocal from '../tasks/move-local';
 import MoveRemote from '../tasks/move-remote';
@@ -14,8 +15,9 @@ export default function convertMoves(
 	tasks: Array<BaseTask>,
 	translate: (name: TaskNames) => string,
 	records: RecordStatsMap,
+	isRename: IsRename = () => true,
 ): Array<BaseTask> {
-	let result = collapseFileMoves(tasks, translate, records);
+	let result = collapseFileMoves(tasks, translate, { isRename, records });
 	while (true) {
 		const pair = findFolderPairs(result)
 			.sort((a, b) => b.delete.key.length - a.delete.key.length)
@@ -33,17 +35,24 @@ export default function convertMoves(
 function collapseFileMoves(
 	tasks: Array<BaseTask>,
 	translate: (name: TaskNames) => string,
-	records: RecordStatsMap,
+	{ isRename, records }: { isRename: IsRename; records: RecordStatsMap },
 ) {
 	const deletes = tasks.map((task) => getCandidate(task, false, false, records)).filter(defined);
 	const creates = tasks.map((task) => getCandidate(task, true, false, records)).filter(defined);
 	const paired = new Set<BaseTask>();
 	const moves: Array<BaseTask> = [];
 	for (const deleted of deletes) {
-		const created = creates.find(
+		const matching = creates.filter(
 			(task) =>
-				!paired.has(task.task) && task.side === deleted.side && task.uid === deleted.uid,
+				!paired.has(task.task) &&
+				task.side === deleted.side &&
+				task.uid === deleted.uid &&
+				// On the remote the uid is a checksum; in the vault it is only a time and a size.
+				(task.side === 'local' || isRename(deleted.key, task.key)),
 		);
+		// Of several files with the same content, the one that kept its name moved with its folder.
+		const created =
+			matching.find((task) => basename(task.key) === basename(deleted.key)) ?? matching[0];
 		if (!created || deleted.task.key === created.task.key) continue;
 		paired.add(deleted.task);
 		paired.add(created.task);

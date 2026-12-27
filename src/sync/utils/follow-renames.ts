@@ -1,6 +1,7 @@
 import type { RecordStatsMap, StatsMap } from '@/types';
 import { readWithSize, writeWithValue } from '@/utils/pipe';
 import type { BaseTask, TaskNames } from '../tasks/interface';
+import type { IsRename } from './verified-renames';
 import Download from '../tasks/download';
 import MoveLocal from '../tasks/move-local';
 import MoveRemote from '../tasks/move-remote';
@@ -56,10 +57,16 @@ export default function followRenames(
 	tasks: Array<BaseTask>,
 	translate: (name: TaskNames) => string,
 	{
+		isRename = () => true,
 		localStats,
 		records,
 		remoteStats,
-	}: { localStats: StatsMap; records: RecordStatsMap; remoteStats: StatsMap },
+	}: {
+		isRename?: IsRename;
+		localStats: StatsMap;
+		records: RecordStatsMap;
+		remoteStats: StatsMap;
+	},
 ): Array<BaseTask> {
 	const uploads = tasks.filter((task) => task instanceof Upload);
 	const downloads = tasks.filter((task) => task instanceof Download);
@@ -96,7 +103,10 @@ export default function followRenames(
 		const renamed = only(
 			uploads.filter(
 				({ key, local }) =>
-					!records.has(key) && local.size > 0 && local.uid === record.local,
+					!records.has(key) &&
+					local.size > 0 &&
+					local.uid === record.local &&
+					isRename(edited.key, key),
 			),
 		);
 		if (renamed && !replaced.has(renamed))

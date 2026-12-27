@@ -10,6 +10,7 @@ import type {
 } from '@/sync';
 import type { ConflictDesk } from '@/sync/conflict-desk';
 import type { SkipState } from '@/sync/skip-list';
+import type { IsRename } from '@/sync/utils/verified-renames';
 import type { RecordStatsMap, Stat, StatsMap, TogglableValue } from '@/types';
 import { UnusableNameError } from '@/fs/vault/request';
 import { getMessage } from '@/shared/error';
@@ -126,19 +127,26 @@ export function findMoves(
 	tasks: Array<BaseTask>,
 	translate: (name: TaskNames) => string,
 	{
+		isRename,
 		localStats,
 		log,
 		records,
 		remoteStats,
 	}: {
+		isRename: IsRename;
 		localStats: StatsMap;
 		log: (line: string) => void;
 		records: RecordStatsMap;
 		remoteStats: StatsMap;
 	},
 ) {
-	const stats = { localStats, records, remoteStats };
-	const moved = convertMoves(followRenames(tasks, translate, stats), translate, records);
+	const stats = { isRename, localStats, records, remoteStats };
+	const moved = convertMoves(
+		followRenames(tasks, translate, stats),
+		translate,
+		records,
+		isRename,
+	);
 	const converted = tasks.length - moved.length;
 	if (converted) log(`Discovered and converted ${converted} move task(s).`);
 	return moved;

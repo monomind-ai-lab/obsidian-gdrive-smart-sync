@@ -26,6 +26,7 @@ import { narrowTo } from '@/sync/narrow';
 import { prepareReporter, sortTasks } from '@/sync/plan-helpers';
 import findSameSizeDifferences from '@/sync/same-size';
 import { withoutSkipped } from '@/sync/skip-list';
+import findVerifiedRenames from '@/sync/utils/verified-renames';
 import { prepareGlobMatch } from '@/utils/glob-match';
 import type { Dispatch, On } from './event-bus';
 import type { Snippet, Translate } from './i18n';
@@ -330,14 +331,15 @@ export default class Sync {
 			`Local ${localStats.size} item(s), remote ${remoteStats.size} item(s), record ${records.size} item(s).`,
 		);
 
-		const sameSizeDifferences = await findSameSizeDifferences({
+		const compared = {
 			isCancelled,
 			localFs,
 			localStats,
 			records,
 			remoteFs: infras.remoteFs,
 			remoteStats,
-		});
+		};
+		const sameSizeDifferences = await findSameSizeDifferences(compared);
 		if (isCancelled()) throw syncCancelledError;
 		const desk = this.openDesk('backend', options);
 		const taskFactory = createTaskFactory({
@@ -364,6 +366,7 @@ export default class Sync {
 		// Before deletions are held back: a rename is a deletion and a new file, and loses nothing.
 		if (detectMoves)
 			tasks = findMoves(tasks, translate, {
+				isRename: await findVerifiedRenames(compared),
 				localStats,
 				log: (line) => dispatch('logSync', line),
 				records,

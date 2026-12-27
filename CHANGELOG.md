@@ -36,3 +36,5 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
 - A note renamed or moved in the vault is renamed on Google Drive too while
   _Never delete on Drive_ is on. Before, the old name stayed there and on your
   other devices, next to the new one.
+- Files that share their size and modification time, such as files unpacked
+  together, no longer swap contents on Google Drive when they are renamed.

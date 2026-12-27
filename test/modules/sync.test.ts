@@ -272,6 +272,64 @@ test('a rename reaches Drive while deleted files stay there', async () => {
 	expect([...s.localFs.files.keys()].toSorted()).toStrictEqual(['c/new.md', 'out.md']);
 });
 
+/** Gives files the same time and size, as when they are unpacked or copied together. */
+const lookAlike = (s: ReturnType<typeof setup>, ...names: Array<string>) => {
+	for (const key of names) {
+		const entry = s.localFs.files.get(key);
+		if (entry) entry.uid = 'same time and size';
+		s.records.set(key, {
+			isDir: false,
+			local: 'same time and size',
+			remote: uidOf(s.remoteFs, key),
+		});
+	}
+};
+
+test.each([true, false])(
+	'look-alike notes keep their own texts (%p)',
+	async (neverDeleteRemote) => {
+		const s = setup({
+			settings: { neverDeleteRemote },
+			synced: {
+				'old/': '',
+				'old/One.md': 'text 1',
+				'old/Three.md': 'text 3',
+				'old/Two.md': 'text 2',
+			},
+		});
+		lookAlike(s, 'old/One.md', 'old/Two.md', 'old/Three.md');
+		s.localFs.folders.add('new/');
+		// Listed in another order than before, and one of them with a new name.
+		s.localFs.rename('old/One.md', 'new/Z.md');
+		s.localFs.rename('old/Two.md', 'new/Two.md');
+		s.localFs.rename('old/Three.md', 'new/A.md');
+		s.localFs.remove('old/');
+		expect(await s.run()).toStrictEqual({ result: 'completed' });
+		expect([...s.remoteFs.files.keys()].toSorted()).toStrictEqual([
+			'new/A.md',
+			'new/Two.md',
+			'new/Z.md',
+		]);
+		expect(s.remoteFs.text('new/Z.md')).toBe('text 1');
+		expect(s.remoteFs.text('new/Two.md')).toBe('text 2');
+		expect(s.remoteFs.text('new/A.md')).toBe('text 3');
+		expect([...s.remoteFs.folders]).toStrictEqual(['new/']);
+		expect(await s.run()).toStrictEqual({ result: 'noop' });
+	},
+);
+
+test('a new note is not taken for a deleted one that looked like it', async () => {
+	const s = setup({ settings: { neverDeleteRemote: true }, synced: { 'gone.md': 'text 1' } });
+	lookAlike(s, 'gone.md');
+	s.localFs.remove('gone.md');
+	s.localFs.put('new.md', 'text 2');
+	const entry = s.localFs.files.get('new.md');
+	if (entry) entry.uid = 'same time and size';
+	await s.run();
+	expect(s.remoteFs.text('gone.md')).toBe('text 1');
+	expect(s.remoteFs.text('new.md')).toBe('text 2');
+});
+
 test('a note renamed here and edited on Drive stays one note while deleted files stay', async () => {
 	const s = setup({ settings: { neverDeleteRemote: true }, synced: { 'old.md': 'text' } });
 	s.localFs.rename('old.md', 'new.md');
