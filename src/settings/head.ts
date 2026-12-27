@@ -48,6 +48,9 @@ export type HeadSettingTranslations = {
 	nothingLost: string;
 	replacesOneVersion: string;
 	startSync: string;
+	choose: string;
+	filesWaiting: Snippet<number>;
+	filesWaitingDescription: string;
 };
 
 export default function headSettings(
@@ -68,6 +71,7 @@ export default function headSettings(
 		rerenderSettingTab: () => void;
 		refreshSettingTab: () => void;
 		showSyncHistory: () => void;
+		chooseVersions: () => Promise<void>;
 		getSyncEngine: () => SyncEngineEntry | undefined;
 		/** False while another engine syncs the vault alone; backend settings are hidden then. */
 		usesRemoteFs: () => boolean;
@@ -175,6 +179,28 @@ export default function headSettings(
 			},
 			search: false,
 		})),
+		16: s(() => ({
+			desc: translate('filesWaitingDescription'),
+			name: translate('filesWaiting', Object.keys(settings.waitingConflicts).length),
+			render: (setting) => {
+				const show = () => {
+					const count = Object.keys(settings.waitingConflicts).length;
+					setting.setName(translate('filesWaiting', count));
+					if (count) setting.settingEl.show();
+					else setting.settingEl.hide();
+				};
+				show();
+				setting.nameEl.addClass('smart-sync-warning-text');
+				setting.addButton((button) =>
+					button
+						.setButtonText(translate('choose'))
+						.setCta()
+						.onClick(() => void ctx.chooseVersions()),
+				);
+				return on('syncTerminated', show);
+			},
+			search: false,
+		})),
 		20: s(() => ({
 			desc: translate('backendDescription'),
 			labels: [matchLabel()],
@@ -262,7 +288,7 @@ export default function headSettings(
 					items: [
 						{
 							heading: translate('nothingLost'),
-							// Modules add their options' extra rows here, such as Smart merge's markers.
+							// Modules can add their options' extra rows here.
 							items: [
 								...choices(false),
 								...Object.values(self).map((node) => node(node)),

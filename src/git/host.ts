@@ -1,5 +1,6 @@
 import type { App } from 'obsidian';
 import { Platform } from 'obsidian';
+import type { ConflictDesk } from '@/sync/conflict-desk';
 import type { GlobMatchRule } from '@/types';
 import { prepareGlobMatch } from '@/utils/glob-match';
 import type { Codec } from './engine/codec.ts';
@@ -8,6 +9,7 @@ import type { SyncHost } from './engine/sync.ts';
 import type { SyncState } from './engine/types.ts';
 import type { Repository } from './repository';
 import type { GitSettings } from './setting';
+import answerConflicts from './conflicts';
 import { DEFAULT_SETTINGS } from './engine/types.ts';
 
 const MB = 1024 ** 2;
@@ -37,6 +39,9 @@ export type HostOptions = {
 	state: SyncState;
 	log: (line: string) => void;
 	saveState: () => Promise<void>;
+	desk: ConflictDesk;
+	/** The Git host's name, for the user. */
+	service: string;
 	isStopped: () => boolean;
 	confirmDeletes: SyncHost['confirmDeletes'];
 	hadVersion: NonNullable<SyncHost['hadVersion']>;
@@ -66,11 +71,11 @@ export function createHost(options: HostOptions): SyncHost {
 		acceptsSignature: () =>
 			JSON.stringify([inclusionRules, exclusionRules, exportLogsDirectory]),
 		app,
-		// Never asked: the settings offer no strategy that needs an answer.
-		askConflict: () => Promise.resolve('keep-both'),
+		askConflict: answerConflicts(app, options.desk, options.service),
 		backupMirror: backup,
 		codec: () => codec,
 		confirmDeletes: options.confirmDeletes,
+		conflictWaits: options.desk.stillWaits,
 		deviceName,
 		gh: remote,
 		hadVersion: options.hadVersion,
@@ -81,7 +86,7 @@ export function createHost(options: HostOptions): SyncHost {
 		settings: {
 			...DEFAULT_SETTINGS,
 			branch: options.branch,
-			conflictStrategy: settings.conflicts,
+			conflictStrategy: settings.conflicts === 'auto' ? 'ask' : settings.conflicts,
 			// The plugin asks about deletions itself. A backup follows a sync that already asked.
 			deleteGuardEnabled: !backup,
 			deleteGuardMin: 0,

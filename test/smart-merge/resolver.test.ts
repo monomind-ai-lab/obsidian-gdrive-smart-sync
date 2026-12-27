@@ -1,9 +1,12 @@
+// What Smart merge does with a file that changed on both sides: combine, ask, or leave it.
+
+import testDesk from '$/support/desk';
 import testKit from '$/support/test-kit';
 import { beforeEach, expect, test } from 'bun:test';
 import type { RecordStore } from '@/modules/storage';
 import type { DatabaseAsync } from '@/shared/key-value-store';
 import type { SmartMergeDatabase } from '@/smart-merge/index';
-import type { MergeOptions } from '@/smart-merge/utils/merge';
+import type { ConflictAnswer, ConflictChoice } from '@/sync/conflict-desk';
 import type { RecordStat } from '@/types';
 import { uint8ArrayToText } from '@/shared/binary';
 import { openMemoryDB } from '@/shared/key-value-store';
@@ -13,114 +16,165 @@ const { bytes, file, fs, stream } = testKit;
 const memoryDB: DatabaseAsync<{ record: RecordStat }> = openMemoryDB(
 	'smart-merge-resolver-test',
 ) as never;
+const db: SmartMergeDatabase = memoryDB;
 
-const mergeOptions: MergeOptions = {
-	conflictAEnd: '</a>',
-	conflictAStart: '<a>',
-	conflictBEnd: '</b>',
-	conflictBStart: '<b>',
-	deletionEnd: '</del>',
-	deletionStart: '<del>',
+beforeEach(() => void memoryDB.clearStores());
+
+type Setup = {
+	key?: string;
+	here?: string;
+	there?: string;
+	base?: string;
+	choice?: ConflictChoice;
+	/** What each side looks like when it is checked again after the choice. */
+	now?: { here?: string; there?: string };
+	size?: number;
 };
 
-let db: SmartMergeDatabase;
-let record: RecordStore;
-
-beforeEach(() => {
-	void memoryDB.clearStores();
-	db = memoryDB;
-	record = memoryDB.getStore('record');
-});
-
-test('resolver should merge when base text exists', async () => {
-	const local = fs({ control: { read: () => bytes('line1-local\nline2\nline3') } });
-	const remote = fs({ control: { read: () => bytes('line1\nline2\nline3-remote') } });
-	const resolver = smartMergeResolver(mergeOptions, db, () => 'namespace');
-	await db.getStore('base-text-namespace').set('note.md', 'line1\nline2\nline3');
-
-	await resolver({
-		key: 'note.md',
-		local: file('note.md', { mtime: 2, uid: 'local-old' }),
+async function resolve({
+	base,
+	choice,
+	here = '',
+	key = 'note.md',
+	now = {},
+	size,
+	there = '',
+}: Setup) {
+	const record: RecordStore = memoryDB.getStore('record');
+	const stats = {
+		here: file(key, { mtime: 10, size, uid: 'here-1' }),
+		there: file(key, { mtime: 3, size, uid: 'there-1' }),
+	};
+	const side = (name: 'here' | 'there', text: string) =>
+		fs({
+			control: {
+				read: () => bytes(text),
+				readStream: () => stream([text]),
+				stat: () => {
+					if (now[name] === 'gone') throw new Error('Not found');
+					return { ...stats[name], uid: now[name] ?? stats[name].uid };
+				},
+			},
+		});
+	const local = side('here', here);
+	const remote = side('there', there);
+	if (base !== undefined) await db.getStore('base-text-ns').set(key, base);
+	const answer = choice && (() => ({ choice, forAll: false }) satisfies ConflictAnswer);
+	const { asked, desk } = testDesk({ answer });
+	await smartMergeResolver(
+		db,
+		() => 'ns',
+	)({
+		desk,
+		key,
+		local: stats.here,
 		localFs: local.fs,
 		record,
-		remote: file('note.md', { mtime: 3, uid: 'remote-old' }),
+		remote: stats.there,
 		remoteFs: remote.fs,
 	});
+	const written = ({ calls }: typeof local) =>
+		calls.write.map(([path, data]) => [path, uint8ArrayToText(data)]);
+	return {
+		asked,
+		held: desk.isHeld(key),
+		local,
+		record: await record.get(key),
+		remote,
+		written: { here: written(local), there: written(remote) },
+	};
+}
 
-	expect(uint8ArrayToText(remote.calls.write[0]?.[1])).toBe('line1-local\nline2\nline3-remote');
-	expect(uint8ArrayToText(local.calls.write[0]?.[1])).toBe('line1-local\nline2\nline3-remote');
-	expect(await record.get('note.md')).toStrictEqual({
-		isDir: false,
-		local: 'write-uid',
-		remote: 'write-uid',
+const clash = { base: 'one two three', here: 'one 2 three', there: 'one II three' };
+
+test('edits of different parts are combined on both sides, and nobody is asked', async () => {
+	const { asked, record, written } = await resolve({
+		base: 'line1\nline2\nline3',
+		choice: 'here',
+		here: 'line1-local\nline2\nline3',
+		there: 'line1\nline2\nline3-remote',
 	});
+	expect(asked).toStrictEqual([]);
+	const both = [['note.md', 'line1-local\nline2\nline3-remote']];
+	expect(written).toStrictEqual({ here: both, there: both });
+	expect(record).toStrictEqual({ isDir: false, local: 'write-uid', remote: 'write-uid' });
 });
 
-test('resolver just re-records when both sides already match, even with a base', async () => {
-	const local = fs({ control: { read: () => bytes('same text') } });
-	const remote = fs({ control: { read: () => bytes('same text') } });
-	const resolver = smartMergeResolver(mergeOptions, db, () => 'namespace');
-	await db.getStore('base-text-namespace').set('note.md', 'same text');
-
-	await resolver({
-		key: 'note.md',
-		local: file('note.md', { mtime: 2, uid: 'local-1' }),
-		localFs: local.fs,
-		record,
-		remote: file('note.md', { mtime: 3, uid: 'remote-1' }),
-		remoteFs: remote.fs,
-	});
-
-	expect(local.calls.write).toHaveLength(0);
-	expect(remote.calls.write).toHaveLength(0);
-	expect(await record.get('note.md')).toStrictEqual({
-		isDir: false,
-		local: 'local-1',
-		remote: 'remote-1',
-	});
+test('a side that already has the combined text is not written again', async () => {
+	const { record, written } = await resolve({ base: 'a', here: 'a', there: 'a b' });
+	expect(written).toStrictEqual({ here: [['note.md', 'a b']], there: [] });
+	expect(record).toStrictEqual({ isDir: false, local: 'write-uid', remote: 'there-1' });
 });
 
-test('resolver keeps both versions when base text is missing', async () => {
-	const local = fs({ control: { read: () => bytes('local version') } });
-	const remote = fs({ control: { read: () => bytes('remote version') } });
-	const resolver = smartMergeResolver(mergeOptions, db, () => 'namespace');
+test('two equal files are only recorded', async () => {
+	const { record, written } = await resolve({ here: 'same', key: 'a.png', there: 'same' });
+	expect(written).toStrictEqual({ here: [], there: [] });
+	expect(record).toStrictEqual({ isDir: false, local: 'here-1', remote: 'there-1' });
+});
 
-	await resolver({
+test('edits that clash wait for the user, and nothing changes', async () => {
+	const { held, local, record, remote, written } = await resolve(clash);
+	expect(held).toBe(true);
+	expect(written).toStrictEqual({ here: [], there: [] });
+	expect([...local.calls.move, ...remote.calls.move]).toStrictEqual([]);
+	expect(record).toBeUndefined();
+});
+
+test('a chosen version keeps the edits of the other that do not clash', async () => {
+	const texts = {
+		base: 'one two three\n\nend',
+		here: 'one 2 three\n\nend',
+		there: 'one II three\n\nthe end',
+	};
+	const mine = await resolve({ ...texts, choice: 'here' });
+	expect(mine.asked[0]).toMatchObject({
+		here: { mtime: 10 },
 		key: 'note.md',
-		local: file('note.md', { mtime: 10, uid: 'local-current' }),
-		localFs: local.fs,
-		record,
-		remote: file('note.md', { mtime: 3, uid: 'remote-old' }),
-		remoteFs: remote.fs,
+		merged: true,
+		there: { mtime: 3 },
 	});
+	const result = [['note.md', 'one 2 three\n\nthe end']];
+	expect(mine.written).toStrictEqual({ here: result, there: result });
 
-	// The newer local text becomes note.md everywhere; the remote text survives as a copy.
+	const theirs = await resolve({ ...texts, choice: 'there' });
+	// What Drive has already is that version.
+	expect(theirs.written).toStrictEqual({ here: [['note.md', texts.there]], there: [] });
+});
+
+test('without a common version, the chosen one replaces the other', async () => {
+	const texts = { here: 'vault', there: 'drive' };
+	const mine = await resolve({ ...texts, choice: 'here' });
+	expect(mine.asked[0].merged).toBe(false);
+	expect(mine.written).toStrictEqual({ here: [], there: [['note.md', 'vault']] });
+	const theirs = await resolve({ ...texts, choice: 'there' });
+	expect(theirs.written).toStrictEqual({ here: [['note.md', 'drive']], there: [] });
+});
+
+test('keep both saves the other version next to the note', async () => {
+	const { remote, written } = await resolve({ choice: 'both', here: 'vault', there: 'drive' });
 	expect(remote.calls.move).toStrictEqual([['note.md', 'note.conflict.md']]);
-	expect(uint8ArrayToText(remote.calls.write[0]?.[1])).toBe('local version');
-	expect(local.calls.write[0]?.[0]).toBe('note.conflict.md');
-	expect(uint8ArrayToText(local.calls.write[0]?.[1])).toBe('remote version');
+	expect(written).toStrictEqual({
+		here: [['note.conflict.md', 'drive']],
+		there: [['note.md', 'vault']],
+	});
 });
 
-test('resolver should stream remote fallback for large newer remote files', async () => {
-	const local = fs();
-	const remote = fs({ control: { readStream: () => stream(['remote wins']) } });
-	const resolver = smartMergeResolver(mergeOptions, db, () => 'namespace');
-	const remoteStat = file('large.md', { mtime: 10, size: 6 * 1024 ** 2, uid: 'remote-current' });
+test('a choice does not apply to a file that changed or went meanwhile', async () => {
+	for (const now of [{ here: 'here-2' }, { there: 'there-2' }, { here: 'gone' }]) {
+		const { held, written } = await resolve({ ...clash, choice: 'here', now });
+		expect(held).toBe(true);
+		expect(written).toStrictEqual({ here: [], there: [] });
+	}
+});
 
-	await resolver({
+test('a file too large to show is asked about without its contents, and streamed', async () => {
+	const { asked, local, remote } = await resolve({
+		choice: 'there',
 		key: 'large.md',
-		local: file('large.md', { mtime: 1, uid: 'local-old' }),
-		localFs: local.fs,
-		record,
-		remote: remoteStat,
-		remoteFs: remote.fs,
+		size: 6 * 1024 ** 2,
 	});
-
-	expect(remote.calls.readStream).toStrictEqual([['large.md', remoteStat]]);
-	expect(local.calls.writeStream).toStrictEqual([['large.md', remoteStat]]);
-	expect(await record.get('large.md')).toStrictEqual({
-		isDir: false,
-		local: 'stream-uid',
-		remote: 'remote-current',
-	});
+	expect(asked[0].here.data).toBeUndefined();
+	expect(asked[0].there.data).toBeUndefined();
+	expect(local.calls.writeStream.map(([key]) => key)).toStrictEqual(['large.md']);
+	expect(remote.calls.write).toStrictEqual([]);
 });

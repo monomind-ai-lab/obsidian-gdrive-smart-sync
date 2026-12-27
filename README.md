@@ -2,7 +2,7 @@
 
 <img src="docs/cover.png" alt="Smart Sync for Google Drive — one vault, all your devices. Obsidian ↔ Google Drive / GitHub." width="840">
 
-**One vault. All your devices.** Two-way sync between your Obsidian vault and your whole Google Drive folder, on desktop and mobile, with smart Markdown merging, conflict copies, and optional sync or backup to GitHub, with the history of every change.
+**One vault. All your devices.** Two-way sync between your Obsidian vault and your whole Google Drive folder, on desktop and mobile, with smart Markdown merging, no leftover conflict files, and optional sync or backup to GitHub, with the history of every change.
 
 Maintained by [Monomind AI Lab](https://github.com/monomind-ai-lab) · [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
@@ -12,7 +12,7 @@ Maintained by [Monomind AI Lab](https://github.com/monomind-ai-lab) · [![Licens
 
 Run **Smart Sync for Google Drive** in whichever mode fits your setup—without ever sacrificing full mobile vault sync:
 
-1. **Google Drive Only (Recommended for most users):** Your entire vault—Markdown notes, canvases, PDFs, and images—syncs across desktop, iOS, and Android through Google Drive, with smart Markdown merging, conflict copies, and external folder drops.
+1. **Google Drive Only (Recommended for most users):** Your entire vault—Markdown notes, canvases, PDFs, and images—syncs across desktop, iOS, and Android through Google Drive, with smart Markdown merging, no leftover conflict files, and external folder drops.
 2. **GitHub Only:** Best for text-first vaults and developer or agent workflows that want diffable Git commit history via the GitHub API without setting up Google Drive.
 3. **Google Drive + GitHub (Full Mirror):** Keep your **complete vault** in Google Drive for seamless desktop + mobile sync, while each sync also saves a copy to GitHub for off-site backup and full commit history. _(Nothing is stripped out of Google Drive, so iOS and Android stay fully self-contained.)_
 
@@ -34,7 +34,7 @@ GitHub modes also work with GitLab, Bitbucket, and Gitea, Forgejo or Codeberg.
 ## Highlights
 
 - **Sees every file.** It syncs the whole Drive folder with full Drive access, so anything that lands there—from an AI assistant, a script, a teammate or a backup job—comes into your vault on the next sync. Most Drive plugins only see files they created themselves.
-- **Nothing silently lost.** Conflicting edits are merged in three-way Smart Merge or kept side by side as `note.md` and `note.conflict.md`. A sync that would delete more than 50 files, or 5% of the vault, stops and asks. Vault deletions are confirmed in automatic syncs, and deleted files go to the trash on both sides.
+- **Nothing silently lost.** When a note was edited in two places, Smart merge combines both edits. Where they clash, only that file waits: you see both versions side by side and keep one, or both. No conflict files appear by themselves. A sync that would delete more than 50 files, or 5% of the vault, stops and asks. Vault deletions are confirmed in automatic syncs, and deleted files go to the trash on both sides.
 - **No markers in your notes.** No frontmatter, tags or sync markers are ever added to your files.
 - **Recovers on its own.** An interrupted sync picks up where it stopped; a failing file is skipped and named instead of blocking the rest; the last 30 syncs are listed in plain words.
 - **Private by design.** Your own Google Cloud OAuth client and your own GitHub token, kept in your device's secure storage; requests go only to the services you connect, plus a webhook URL if you set one. A public repository is refused unless you allow it. No telemetry, no analytics, no code downloaded at runtime.

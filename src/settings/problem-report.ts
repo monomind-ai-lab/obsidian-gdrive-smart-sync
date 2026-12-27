@@ -20,6 +20,8 @@ export function sanitizeSettings(settings: Settings): Record<string, unknown> {
 		);
 	const kept = copy.keptOnRemote as Record<string, string> | undefined;
 	if (kept) copy.keptOnRemote = `${Object.keys(kept).length} file(s)`;
+	const waiting = copy.waitingConflicts as object | undefined;
+	if (waiting) copy.waitingConflicts = `${Object.keys(waiting).length} file(s)`;
 	const skip = copy.skipState as { skipped?: Array<string> } | undefined;
 	if (skip) copy.skipState = `${skip.skipped?.length ?? 0} file(s) skipped`;
 	// Raw errors can name files; the report keeps results and counts.

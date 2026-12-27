@@ -4,6 +4,7 @@ import type { AddRibbonIcon } from '@/modules/observability';
 import type { Context as KernelContext, MergeSingleKey } from '@/shared/module-context';
 import Bootstrap from '@/modules/bootstrap';
 import BundledModules from '@/modules/bundled-modules';
+import Conflicts from '@/modules/conflicts';
 import EventBus from '@/modules/event-bus';
 import I18n from '@/modules/i18n';
 import Observability from '@/modules/observability';
@@ -28,6 +29,7 @@ const internalModules = [
 	Observability,
 	Scheduler,
 	ProgressModal,
+	Conflicts,
 	Webhooks,
 	Bootstrap,
 ] as const;

@@ -1,28 +1,43 @@
+import type { Events } from '@';
 import type { BaseTask, ConflictResolver, TaskFactory, TaskNames, TaskOptionsMap } from '@/sync';
-import type { Stat, StatsMap } from '@/types';
-import { taskMap } from '@/sync';
+import type { ConflictDesk } from '@/sync/conflict-desk';
+import type { SkipState } from '@/sync/skip-list';
+import type { RecordStatsMap, Stat, StatsMap, TogglableValue } from '@/types';
+import { UnusableNameError } from '@/fs/vault/request';
+import { getMessage } from '@/shared/error';
+import { convertMoves, taskMap } from '@/sync';
+import { countOutcome } from '@/sync/skip-list';
+import followRenames from '@/sync/utils/follow-renames';
+import type { Dispatch } from './event-bus';
 import type { Infras } from './registrar';
-import type { TaskInfo } from './sync';
+import type { RemoteLister, TaskInfo } from './sync';
 
-export function toMap(stats: Array<Stat>): StatsMap {
-	const res = new Map<string, Stat>();
-	for (const stat of stats) res.set(stat.key, stat);
-	return res;
+/** The files by key, without those over the size limit. */
+export function withinSize(
+	stats: Array<Stat>,
+	{ maxFileSize }: { maxFileSize: TogglableValue },
+): StatsMap {
+	const largest = maxFileSize.enabled ? maxFileSize.value : Infinity;
+	return new Map(
+		stats.filter((stat) => stat.isDir || stat.size <= largest).map((stat) => [stat.key, stat]),
+	);
 }
 
 export function createTaskFactory({
 	baseOptions,
 	translate,
 	resolver,
+	desk,
 }: {
 	baseOptions: Infras;
 	translate: (name: TaskNames) => string;
 	resolver: ConflictResolver;
+	desk: ConflictDesk;
 }): TaskFactory {
 	return (<N extends TaskNames>(name: N, options: TaskOptionsMap[N]) => {
 		const task =
 			name === 'resolveConflict'
-				? new taskMap[name]({ ...options, ...baseOptions, resolver } as never)
+				? new taskMap[name]({ ...options, ...baseOptions, desk, resolver } as never)
 				: new taskMap[name]({ ...options, ...baseOptions } as never);
 		task.prettyName = translate(name);
 		return task;
@@ -42,4 +57,81 @@ export function partition<T, U extends T>(
 export function toTaskInfo({ key, name, prettyName, local, remote }: BaseTask): TaskInfo {
 	const isDir = local?.isDir ?? remote?.isDir ?? false;
 	return { isDir, key, name, prettyName };
+}
+
+/** Runs every task at once and returns how many failed. Stops counting once cancelled. */
+export async function runTasks(
+	tasks: Array<BaseTask>,
+	{
+		desk,
+		dispatch,
+		isCancelled,
+		onSkipListed,
+		skipState,
+	}: {
+		desk: ConflictDesk;
+		isCancelled: () => boolean;
+		dispatch: Dispatch<Events>;
+		onSkipListed: (key: string) => void;
+		skipState: SkipState;
+	},
+) {
+	let failedCount = 0;
+	await Promise.all(
+		tasks.map(async (task) => {
+			try {
+				await task.exec();
+				countOutcome(skipState, task.key, true);
+				if (desk.isHeld(task.key)) dispatch('conflictHeld', task.key);
+				else dispatch('taskCompleted', toTaskInfo(task));
+			} catch (error) {
+				if (isCancelled()) return;
+				failedCount++;
+				const unusable = error instanceof UnusableNameError;
+				if (countOutcome(skipState, task.key, false, unusable)) {
+					dispatch('logSync', `Moved \`${task.key}\` to the skip list.`);
+					onSkipListed(task.key);
+				}
+				dispatch('taskFailed', { ...toTaskInfo(task), error: getMessage(error) });
+			}
+		}),
+	);
+	return failedCount;
+}
+
+/** Lists the remote folder, and makes it again when it was deleted. */
+export const listRemote =
+	(dispatch: Dispatch<Events>): RemoteLister =>
+	async ({ record, remoteFs, reporter }) => {
+		try {
+			return await remoteFs.list('/', reporter);
+		} catch (error) {
+			if (await remoteFs.exists('/')) throw error;
+			dispatch('logSync', 'Remote root deleted, recreating.');
+			await Promise.all([remoteFs.mkdir('/', true), record.clear()]);
+			return [];
+		}
+	};
+
+/** Turns deletions with a matching new file into moves, also when the file was edited too. */
+export function findMoves(
+	tasks: Array<BaseTask>,
+	translate: (name: TaskNames) => string,
+	{
+		localStats,
+		log,
+		records,
+		remoteStats,
+	}: {
+		localStats: StatsMap;
+		log: (line: string) => void;
+		records: RecordStatsMap;
+		remoteStats: StatsMap;
+	},
+) {
+	const stats = { localStats, records, remoteStats };
+	const moved = convertMoves(followRenames(tasks, translate, stats), translate, records);
+	const converted = tasks.length - moved.length;
+	if (converted) log(`Discovered and converted ${converted} move task(s).`);
+	return moved;
 }

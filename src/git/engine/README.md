@@ -16,5 +16,8 @@ What changed from upstream:
   (`holdUnpulled` in `sync.ts`).
 - Added to `SyncHost`: `accepts` and `acceptsSignature`, so this plugin's own file rules decide
   what syncs, and counts in `progress`.
+- Conflicts can be put off (`later`): the file stays as it is on both sides until the user chooses.
+  `conflictWaits` lets the host say so before anything is downloaded.
+- `splitFrontmatter` and `mergeFrontmatter` are exported, for this plugin's own merge.
 
 Everything that connects the engine to the rest of the plugin is one folder up.

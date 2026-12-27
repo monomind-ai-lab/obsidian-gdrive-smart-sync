@@ -18,7 +18,8 @@ const BASE = `
 body { margin: 0; padding: 16px; font: 15px/1.4 -apple-system, "Segoe UI", sans-serif;
   --size-4-1: 4px; --size-4-2: 8px; --size-4-3: 12px; --size-4-4: 16px; --radius-s: 6px;
   --font-ui-smaller: 12px; --font-monospace: ui-monospace, monospace; --font-interface: sans-serif;
-  --interactive-accent: #8b73ee; --text-on-accent: #fff; --text-warning: #e0a030; }
+  --interactive-accent: #8b73ee; --text-on-accent: #fff; --text-warning: #e0a030;
+  --color-orange-rgb: 233, 151, 63; --background-modifier-border: #8883; }
 body.theme-dark { background: #000; color: #dadada; --card: #1e1e1e; --muted: #999;
   --text-faint: #666; --background-secondary: #2a2a2a; --background-modifier-border-hover: #666; }
 body.theme-light { background: #f2f2f7; color: #222; --card: #fff; --muted: #777;
@@ -51,7 +52,20 @@ const choice = (checked: boolean, name: string, desc: string, extra: string) =>
 const STAR = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon lucide-star"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>`;
 
 /** Each fixture is one card of settings rows, as the plugin renders them. */
+/** One row of the screen that shows two versions of a file. */
+const versions = (...sides: Array<string>) =>
+	`<div class="smart-sync-version-row">${sides
+		.map(
+			(text, index) =>
+				`<div class="smart-sync-version${index ? ' is-there' : ''}"><div class="smart-sync-version-text">${text}</div></div>`,
+		)
+		.join('')}</div>`;
+
 const FIXTURES: Record<string, string> = {
+	'choose a version': `<div class="smart-sync-versions">${versions(
+		'We leave on <span class="is-changed">Friday</span>.',
+		'We leave on <span class="is-changed">Saturday</span>.',
+	)}</div>`,
 	conflicts: choice(
 		true,
 		'Rename and keep both',
@@ -65,12 +79,6 @@ const FIXTURES: Record<string, string> = {
 		'smart-sync-stacked-setting',
 	),
 	footer: `<div class="setting-item smart-sync-about"><div class="setting-item-info">Star on GitHub</div><div class="setting-item-control"><a class="smart-sync-star-button" href="#"><span class="smart-sync-star-icon">${STAR}</span><span>Star on GitHub</span></a><div class="smart-sync-about-version">Smart Sync 0.0.0</div></div></div>`,
-	'merge markers': row(
-		'"Ours" conflict markers',
-		'Markers around local changes in a merge conflict.',
-		'<input type="text" value="&lt;mark class=&quot;conflict ours&quot;&gt;"><input type="text" value="&lt;/mark&gt;">',
-		'smart-sync-togglable-value smart-sync-marker-setting',
-	),
 	'sync strategy': [
 		choice(
 			true,

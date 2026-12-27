@@ -81,6 +81,8 @@ export default class EventBus {
 					'error',
 				);
 			}),
+			on('conflictHeld', (key) => putSyncLog(`\`${key}\` waits for your choice.`)),
+			on('conflictChosen', ({ choice }) => putSyncLog(`Chosen: ${choice}.`)),
 			on('tasksConfirmed', (tasks) => putSyncLog(`Confirmed ${tasks.length} task(s).`)),
 			on('massChangeConfirmed', (approved) =>
 				putSyncLog(

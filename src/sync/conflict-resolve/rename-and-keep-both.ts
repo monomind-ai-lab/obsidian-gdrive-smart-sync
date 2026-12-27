@@ -1,3 +1,4 @@
+import type { Fs } from '@/fs/interface';
 import { uint8ArrayEquals } from '@/shared/binary';
 import { readWithSize, writeWithValue } from '@/utils/pipe';
 import type { ConflictResolverPayload } from '../tasks/interface';
@@ -10,7 +11,6 @@ export default async function renameAndKeepBothResolver({
 	remoteFs,
 	key,
 }: ConflictResolverPayload) {
-	const conflictKey = appendConflict(key);
 	const [localValue, remoteValue] = await Promise.all([
 		readWithSize(localFs, key, local),
 		readWithSize(remoteFs, key, remote),
@@ -26,6 +26,7 @@ export default async function renameAndKeepBothResolver({
 		return;
 	}
 
+	const conflictKey = await freeName(key, [localFs, remoteFs]);
 	if (local.mtime > remote.mtime) {
 		await remoteFs.move(key, conflictKey);
 		const [remoteCanonicalUid, localConflictUid] = await Promise.all([
@@ -65,7 +66,18 @@ export default async function renameAndKeepBothResolver({
 	}
 }
 
-function appendConflict(f: string) {
-	const i = f.lastIndexOf('.');
-	return i === -1 ? `${f}.conflict` : `${f.slice(0, i)}.conflict${f.slice(i)}`;
+/** The first name next to the file that neither side uses, so no earlier copy is replaced. */
+async function freeName(key: string, sides: Array<Fs>) {
+	const dot = key.lastIndexOf('.');
+	const end = dot > key.lastIndexOf('/') + 1 ? dot : key.length;
+	const nameAt = (count: number) =>
+		`${key.slice(0, end)}.conflict${count > 1 ? `-${count}` : ''}${key.slice(end)}`;
+	let count = 1;
+	const isTaken = async () => {
+		const found = await Promise.all(sides.map(async (side) => side.exists(nameAt(count))));
+		return found.includes(true);
+	};
+	// oxlint-disable-next-line no-await-in-loop : usually the first name is free.
+	while (await isTaken()) count += 1;
+	return nameAt(count);
 }

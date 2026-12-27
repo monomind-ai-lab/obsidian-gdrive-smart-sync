@@ -492,3 +492,36 @@ test('cleaning up a row whose button was never added is safe', () => {
 	const cleanup = tree(baseCtx())[15]?.().render?.(noButton as never) as unknown as () => void;
 	expect(() => cleanup()).not.toThrow();
 });
+
+test('files that need a choice have a row of their own, only while they wait', () => {
+	let chosen = 0;
+	const waitingConflicts: Record<string, unknown> = {};
+	const ctx = baseCtx({
+		chooseVersions: () => Promise.resolve(void chosen++),
+		settings: { lastSync: undefined, remoteFs: '', waitingConflicts },
+	});
+	const nameEl = createDiv();
+	const settingEl = createDiv();
+	const button = fakeButton();
+	const setting = {
+		addButton: (cb: (b: typeof button) => void) => cb(button),
+		nameEl,
+		setName: (name: string) => nameEl.setText(name),
+		settingEl,
+	};
+	const cleanup = tree(ctx)[16]?.().render?.(setting as never) as unknown as () => void;
+	expect(settingEl.style.display).toBe('none');
+	waitingConflicts['a.md'] = {};
+	ctx.trigger('syncTerminated');
+	expect(settingEl.style.display).not.toBe('none');
+	expect(nameEl.textContent).toBe('filesWaiting:1');
+	button.trigger();
+	expect(chosen).toBe(1);
+	delete waitingConflicts['a.md'];
+	ctx.trigger('syncTerminated');
+	expect(settingEl.style.display).toBe('none');
+	cleanup();
+	waitingConflicts['a.md'] = {};
+	ctx.trigger('syncTerminated');
+	expect(settingEl.style.display).toBe('none');
+});

@@ -1,4 +1,4 @@
-import type { StatsMap } from '@/types';
+import type { RecordStatsMap, StatsMap } from '@/types';
 import type { BaseTask, TaskFactory } from './index';
 import RemoveRemote from './tasks/remove-remote';
 
@@ -13,13 +13,15 @@ const version = (stat: { isDir: boolean; uid?: string }) => (stat.isDir ? '' : (
 /**
  * Hides kept files from the remote listing, so they are neither deleted nor downloaded
  * again. A mark is dropped when the file is gone from Drive, back in the vault, or changed
- * on Drive since it was kept (a new version is worth syncing). Returns whether any mark
- * was dropped.
+ * on Drive since it was kept (a new version is worth syncing). A file back in the vault is
+ * an edit of the kept one, not a second file with its name. Returns whether any mark was
+ * dropped.
  */
 export function hideKeptOnRemote(
 	kept: KeptOnRemote,
 	localStats: StatsMap,
 	remoteStats: StatsMap,
+	records: RecordStatsMap,
 ): boolean {
 	let changed = false;
 	for (const [key, keptVersion] of Object.entries(kept)) {
@@ -28,6 +30,8 @@ export function hideKeptOnRemote(
 			remoteStats.delete(key);
 			continue;
 		}
+		if (remote?.isDir === false && !records.has(key) && remote.uid === keptVersion)
+			records.set(key, { isDir: false, local: '', remote: keptVersion });
 		delete kept[key];
 		changed = true;
 	}

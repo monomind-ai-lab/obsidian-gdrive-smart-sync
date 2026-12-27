@@ -158,14 +158,6 @@ test('offers the three modes, and shows the repository only when one is used', (
 	expect(isShown(row('Conflicts').item)).toBe(true);
 });
 
-test('says when notes wait for a pull', () => {
-	const last = { at: Date.now(), skipped: 0 };
-	expect(setup({}, { ...last, waiting: 2 }).row('Connection').item.desc).toContain(
-		'2 notes changed both here and in the repository',
-	);
-	expect(setup({}, { ...last, waiting: 0 }).row('Connection').item.desc).not.toContain('both');
-});
-
 test('a pasted address picks the service and is saved in its short form', () => {
 	const { calls, row, settings } = setup({ repository: '' });
 	const { control, type } = row('Repository');

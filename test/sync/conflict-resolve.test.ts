@@ -1,5 +1,6 @@
 // What each version-replacing conflict strategy copies, and the record it leaves.
 
+import testDesk from '$/support/desk';
 import testKit from '$/support/test-kit';
 import { expect, test } from 'bun:test';
 import type { RecordStore } from '@/modules/storage';
@@ -20,6 +21,7 @@ function setup(localMtime: number, remoteMtime: number) {
 	return {
 		local,
 		payload: {
+			desk: testDesk().desk,
 			key: 'note.md',
 			local: file('note.md', { mtime: localMtime, uid: 'local-uid' }),
 			localFs: local.fs,
@@ -94,6 +96,7 @@ function setupVanished(localMtime: number, remoteMtime: number) {
 	return {
 		local,
 		payload: {
+			desk: testDesk().desk,
 			key: 'note.md',
 			local: file('note.md', { mtime: localMtime, uid: 'local-uid' }),
 			localFs: local.fs,

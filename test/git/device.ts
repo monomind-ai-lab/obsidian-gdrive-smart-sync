@@ -2,11 +2,13 @@
 
 import type { Events } from '@';
 import type { App } from 'obsidian';
+import testDesk from '$/support/desk';
 import translateWith from '$/support/translate';
 import type { GitSyncContext, LastGitSync } from '@/git/git-sync';
 import type { GitSettings } from '@/git/setting';
 import type { SyncEngineRequest } from '@/modules/sync-engine';
 import type { BaseTask } from '@/sync';
+import type { ConflictChoice, ConflictQuestion, WaitingConflicts } from '@/sync/conflict-desk';
 import core from '@/en';
 import GitSync from '@/git/git-sync';
 import en from '@/git/i18n';
@@ -19,7 +21,14 @@ export default function createDevice(settings: Partial<GitSettings> = {}) {
 	const events: Array<{ name: string; payload: unknown }> = [];
 	const saved: Array<LastGitSync> = [];
 	const questions: Array<unknown> = [];
-	const answers = { deletions: true, tasks: (tasks: Array<BaseTask>) => tasks };
+	const choices: Array<ConflictQuestion> = [];
+	const answers = {
+		/** What the user picks for a file that clashes; without it nobody is there to ask. */
+		conflict: undefined as undefined | ((question: ConflictQuestion) => ConflictChoice),
+		deletions: true,
+		tasks: (tasks: Array<BaseTask>) => tasks,
+	};
+	const waiting: WaitingConflicts = {};
 	const disposed = ref(false);
 	const rules = {
 		exclusionRules: [] as Array<never>,
@@ -60,8 +69,14 @@ export default function createDevice(settings: Partial<GitSettings> = {}) {
 		settings: gitSettings,
 		translate: translateWith({ ...core, ...en }),
 	} as unknown as GitSyncContext);
-	const run = async (options: SyncEngineRequest['options'] = {}, isCancelled = ref(false)) =>
-		(await sync.run({
+	const run = async (options: SyncEngineRequest['options'] = {}, isCancelled = ref(false)) => {
+		const { conflict } = answers;
+		const { asked, desk } = testDesk({
+			answer: conflict && ((question) => ({ choice: conflict(question), forAll: false })),
+			by: 'engine',
+			waiting,
+		});
+		const ended = (await sync.run({
 			confirmMassDeletion: (counts) => {
 				questions.push(counts);
 				return Promise.resolve(answers.deletions);
@@ -70,11 +85,17 @@ export default function createDevice(settings: Partial<GitSettings> = {}) {
 				questions.push(tasks.map(({ key, name }) => [name, key]));
 				return Promise.resolve(answers.tasks(tasks));
 			},
+			desk,
 			isCancelled,
 			options,
 		})) as { result: string; error?: string };
+		choices.push(...asked);
+		if (ended.result === 'completed' || ended.result === 'noop') desk.settle(options.only);
+		return ended;
+	};
 	return {
 		answers,
+		choices,
 		disposed,
 		events,
 		/** Names and paths of what the last syncs reported. */
@@ -93,5 +114,7 @@ export default function createDevice(settings: Partial<GitSettings> = {}) {
 		sync,
 		tokens,
 		vault,
+		/** Files that wait for the user's choice. */
+		waiting: () => Object.keys(waiting).toSorted(),
 	};
 }

@@ -1,6 +1,7 @@
 // What each sync task does to the two file systems and to the record of the last sync.
 // The decider picks the tasks; these are the ones that actually move data.
 
+import testDesk from '$/support/desk';
 import testKit from '$/support/test-kit';
 import { beforeEach, expect, test } from 'bun:test';
 import type { RecordStore } from '@/modules/storage';
@@ -195,6 +196,7 @@ test('a conflict hands both versions to the chosen resolver', async () => {
 
 	await new ResolveConflict({
 		...base(),
+		desk: testDesk().desk,
 		key: 'note.md',
 		local: localStat,
 		remote: remoteStat,

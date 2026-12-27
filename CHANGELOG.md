@@ -17,4 +17,12 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
 - First sync: files with the same size but different contents on the two sides
   are now treated as a conflict. Before, they were taken for the same file and
   the difference stayed unnoticed.
-- Removed: the donation link.
+- **Choose instead of cleaning up**: edits that clash no longer make a
+  `note.conflict.md` or put markers in the note. Only that file waits, and a
+  screen shows both versions so you can keep one, or both. Google Drive and
+  GitHub sync work the same way.
+- Smart merge no longer loses a final line break or indentation, or joins lines
+  that were added in the same place. It also merges notes that were only ever
+  downloaded, canvases, and _last modified_ properties.
+- A note renamed on one device and edited on another stays one note.
+- Removed: the donation link and the _Merge markers_ settings.

@@ -1,4 +1,5 @@
 import type { ButtonSpy } from '$/support/modal-spies';
+import testDesk from '$/support/desk';
 import {
 	ModalSpy,
 	NoticeSpy,
@@ -10,7 +11,7 @@ import {
 import ObsidianMock from '$/support/obsidian-mock';
 import testKit from '$/support/test-kit';
 import { beforeEach, expect, mock, test } from 'bun:test';
-import type { SyncStage } from '@/modules/observability';
+import type { SyncStage } from '@/modules/progress-view';
 import type { TaskInfo } from '@/modules/sync';
 import type { BaseTask } from '@/sync';
 import type { Progress } from '@/types';
@@ -246,6 +247,7 @@ function planned(): Array<BaseTask> {
 		new RemoveRemote({ ...options, key: 'gone/', remote: folder('gone/') }),
 		new ResolveConflict({
 			...options,
+			desk: testDesk().desk,
 			key: 'both.md',
 			local: file('both.md'),
 			remote: file('both.md'),

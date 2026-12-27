@@ -15,6 +15,7 @@ export function NoticeSpy(message: string) {
 }
 
 export class ModalSpy {
+	modalEl = document.createElement('div');
 	contentEl = document.createElement('div');
 	title = '';
 	closed = false;

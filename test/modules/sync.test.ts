@@ -10,10 +10,13 @@ import { beforeEach, expect, mock, test } from 'bun:test';
 import type { SyncOptions, SyncTerminateReason } from '@/modules/sync';
 import type { SyncEngineEntry, SyncEngineRequest } from '@/modules/sync-engine';
 import type { BaseTask, RemoveLocal } from '@/sync';
+import type { ConflictChoice, WaitingConflicts } from '@/sync/conflict-desk';
 import type { RecordStat } from '@/types';
 
 void mock.module('obsidian', () => ({ ...ObsidianMock, Notice: NoticeSpy }));
 const { default: Sync } = await import('@/modules/sync');
+const { openMemoryDB } = await import('@/shared/key-value-store');
+const { default: smartMergeResolver } = await import('@/smart-merge/resolver');
 const { bidirectionalDecider, keepLocalResolver } = await import('@/sync');
 const { ref } = await import('@/shared/reactive');
 const { TFile } = await import('obsidian');
@@ -85,7 +88,7 @@ function setup({ local = {}, remote = {}, synced = {}, settings = {}, engine }: 
 		dispatch,
 		getConflictResolver: () => keepLocalResolver,
 		getDecider: () => bidirectionalDecider,
-		getSyncEngine: () => engine,
+		getSyncEngine: () => (engine?.role() === 'off' ? undefined : engine),
 		initializeSync: () => ({
 			localFs: localFs.fs,
 			record: records.store,
@@ -102,6 +105,7 @@ function setup({ local = {}, remote = {}, synced = {}, settings = {}, engine }: 
 			args.length ? `${key} ${args.join(' ')}` : key,
 	} as never);
 	const state = {
+		conflictResolver: 'smartMerge',
 		exclusionRules: [],
 		inclusionRules: [],
 		keptOnRemote: {},
@@ -109,9 +113,12 @@ function setup({ local = {}, remote = {}, synced = {}, settings = {}, engine }: 
 		neverDeleteRemote: false,
 		noticeStatusOnMobile: true,
 		skipState: { failures: {}, skipped: [] },
+		waitingConflicts: {},
 		...settings,
 	} as {
 		keptOnRemote: Record<string, string>;
+		waitingConflicts: WaitingConflicts;
+		conflictResolver: string;
 		skipState: { failures: Record<string, number>; skipped: Array<string> };
 	};
 	Object.assign(sync, { settings: state });
@@ -797,4 +804,134 @@ test('nothing is pulled or copied when the backend fails before or after the pul
 	expect(requests).toHaveLength(1);
 	expect(await s.run('pull', { pull: true })).toStrictEqual(offline);
 	expect(requests).toHaveLength(1);
+});
+
+/** Two notes that clash, and one that does not. */
+function clashing(engine?: SyncEngineEntry) {
+	const s = setup({ engine, synced: { 'a.md': 'old', 'b.md': 'old', 'c.md': 'old' } });
+	for (const key of ['a.md', 'b.md']) {
+		s.localFs.put(key, `${key} here`);
+		s.remoteFs.put(key, `${key} on Drive`);
+	}
+	s.localFs.put('c.md', 'edited');
+	const db = openMemoryDB(`sync-conflicts-${Math.random()}`) as never;
+	const conflictResolver = smartMergeResolver(db, () => 'ns');
+	const run = (options: SyncOptions = {}) =>
+		s.run(options.choose ? 'choose' : 'manual', { conflictResolver, ...options });
+	const answer = (choice: ConflictChoice, forAll = false) =>
+		s.on('requestConflictChoice', () => s.dispatch('conflictChosen', { choice, forAll }));
+	const asked = () =>
+		(s.named('requestConflictChoice') as Array<{ key: string }>).map(({ key }) => key);
+	const waiting = () => Object.keys(s.settings.waitingConflicts).toSorted();
+	return { ...s, answer, asked, run, waiting };
+}
+
+test('files that clash wait, everything else syncs, and nobody is stopped', async () => {
+	const s = clashing();
+	expect(await s.run()).toStrictEqual({ result: 'completed' });
+	expect(s.waiting()).toStrictEqual(['a.md', 'b.md']);
+	expect(s.named('conflictHeld')).toStrictEqual(['a.md', 'b.md']);
+	expect((s.named('taskCompleted') as Array<{ key: string }>).map(({ key }) => key)).toEqual([
+		'c.md',
+	]);
+	expect(s.remoteFs.text('c.md')).toBe('edited');
+	expect([...s.localFs.files.keys(), ...s.remoteFs.files.keys()]).toHaveLength(6);
+	// The next sync does not even plan them, and a preview still shows them.
+	expect(await s.run()).toStrictEqual({ result: 'noop' });
+	expect(s.waiting()).toStrictEqual(['a.md', 'b.md']);
+	expect(s.named('executionStarted')).toHaveLength(1);
+	await s.run({ preview: true });
+	expect(keys(s.named('requestPreview')[0])).toStrictEqual([
+		'resolveConflict a.md',
+		'resolveConflict b.md',
+	]);
+	expect(s.waiting()).toStrictEqual(['a.md', 'b.md']);
+	expect(s.asked()).toStrictEqual([]);
+});
+
+test('choosing asks about each file, and one put off keeps waiting', async () => {
+	const s = clashing();
+	await s.run();
+	s.on('requestConflictChoice', ({ key }: { key: string }) =>
+		s.dispatch('conflictChosen', { choice: key === 'a.md' ? 'there' : 'later', forAll: false }),
+	);
+	await s.run({ choose: true });
+	expect(s.asked()).toStrictEqual(['a.md', 'b.md']);
+	expect(s.localFs.text('a.md')).toBe('a.md on Drive');
+	expect(s.waiting()).toStrictEqual(['b.md']);
+	expect(s.remoteFs.text('b.md')).toBe('b.md on Drive');
+	// Edited to match on another device.
+	s.remoteFs.put('b.md', 'b.md here');
+	await s.run();
+	expect(s.waiting()).toStrictEqual([]);
+});
+
+test('one answer goes for all, and syncing one note asks about that one only', async () => {
+	const all = clashing();
+	all.answer('here', true);
+	await all.run({ choose: true });
+	expect(all.asked()).toStrictEqual(['a.md']);
+	expect(all.remoteFs.text('b.md')).toBe('b.md here');
+	expect(all.waiting()).toStrictEqual([]);
+
+	const one = clashing();
+	await one.run();
+	one.answer('here');
+	await one.run({ choose: true, only: 'b.md' });
+	expect(one.asked()).toStrictEqual(['b.md']);
+	expect(one.waiting()).toStrictEqual(['a.md']);
+});
+
+test('stopping at a question ends the sync, and asks nothing more', async () => {
+	const s = clashing();
+	await s.run();
+	s.on('requestConflictChoice', () => s.dispatch('syncCanceled'));
+	expect(await s.run({ choose: true })).toStrictEqual({ result: 'cancelled' });
+	expect(s.asked()).toHaveLength(1);
+	expect(s.waiting()).toStrictEqual(['a.md', 'b.md']);
+});
+
+test('another conflict strategy settles what was waiting', async () => {
+	const s = clashing();
+	await s.run();
+	s.settings.conflictResolver = 'keepLocal';
+	await s.run({ conflictResolver: keepLocalResolver });
+	expect(s.waiting()).toStrictEqual([]);
+	expect(s.remoteFs.text('a.md')).toBe('a.md here');
+});
+
+test('an engine shares the list of waiting files, until it is turned off', async () => {
+	const asking: Array<boolean> = [];
+	const role: { current: 'after' | 'off' } = { current: 'after' };
+	const s = clashing({
+		...fakeEngine('after', ({ desk, options }) => {
+			asking.push(Boolean(options.choose));
+			if (!options.pull) desk.hold('git.md', 'pull');
+			return Promise.resolve({ result: 'noop' });
+		}).engine,
+		role: () => role.current,
+	});
+	await s.run();
+	expect(s.waiting()).toStrictEqual(['a.md', 'b.md', 'git.md']);
+	expect(s.settings.waitingConflicts['git.md'].by).toBe('engine');
+	s.answer('later');
+	await s.run({ choose: true, pull: true });
+	// Put off in the first round, a file is not asked about in the rounds that follow.
+	expect(s.asked()).toStrictEqual(['a.md', 'b.md']);
+	expect(asking).toStrictEqual([false, true, false]);
+	expect(s.waiting()).toStrictEqual(['a.md', 'b.md', 'git.md']);
+	role.current = 'off';
+	await s.run();
+	expect(s.waiting()).toStrictEqual(['a.md', 'b.md']);
+});
+
+test('a note renamed on Drive and edited here stays one note', async () => {
+	const s = setup({ synced: { 'old.md': 'text' } });
+	s.remoteFs.rename('old.md', 'new.md');
+	s.localFs.put('old.md', 'edited');
+	await s.run();
+	for (const side of [s.localFs, s.remoteFs])
+		expect([...side.files.keys()]).toStrictEqual(['new.md']);
+	expect(s.remoteFs.text('new.md')).toBe('edited');
+	expect(s.logs()).toContain('Discovered and converted 1 move task(s).');
 });

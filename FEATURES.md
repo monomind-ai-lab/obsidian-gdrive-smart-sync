@@ -39,9 +39,14 @@ Filter rules decide what is left out. Details:
 
 ## Nothing silently lost
 
-- Conflicting edits keep both versions (`note.md` and `note.conflict.md`), or
-  are merged with Smart merge. Strategies that replace a version are marked
-  with a warning.
+- Smart merge combines edits made in two places, with Google Drive and with
+  GitHub.
+- Where edits clash, only that file waits. You see both versions side by side,
+  with the differences marked, and keep one of them or both. Images are shown;
+  other files show their date and size.
+- No conflict files or markers appear by themselves, so there is nothing to
+  clean up.
+- Strategies that replace a version without asking are marked with a warning.
 - A sync that would delete more than 50 files, or 5% of the vault, stops and
   asks. _Keep them_ copies each file back.
 - Vault deletions are confirmed in automatic syncs, and deleted files go to

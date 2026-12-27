@@ -1,5 +1,6 @@
 // What the plugin tells the Git engine: which files sync, and the name a commit gives a device.
 
+import testDesk from '$/support/desk';
 import ObsidianMock from '$/support/obsidian-mock';
 import { afterEach, expect, test } from 'bun:test';
 import type { HostOptions } from '@/git/host';
@@ -26,6 +27,7 @@ const host = (options: { backup?: boolean; logs?: string; maxSize?: number } = {
 		app: { vault: { configDir: '.obsidian' } },
 		backup: options.backup ?? false,
 		branch: 'main',
+		desk: testDesk().desk,
 		repository: { host: 'github', name: 'notes', origin: 'https://github.com', owner: 'me' },
 		rules: {
 			exclusionRules: [{ expr: 'Private/**', options: { caseSensitive: false } }],
@@ -48,7 +50,7 @@ test("follows the plugin's own file rules and leaves its files out", () => {
 	expect(host().acceptsSignature?.()).not.toBe(host({ logs: 'Other/' }).acceptsSignature?.());
 });
 
-test('a backup never asks, and no file over 50 MB goes to a repository', async () => {
+test('a backup never asks about deletions, and no file over 50 MB goes to a repository', () => {
 	expect(host().settings).toMatchObject({
 		conflictStrategy: 'keep-both',
 		deleteGuardEnabled: true,
@@ -59,5 +61,4 @@ test('a backup never asks, and no file over 50 MB goes to a repository', async (
 	const backup = host({ backup: true });
 	expect(backup.backupMirror).toBe(true);
 	expect(backup.settings.deleteGuardEnabled).toBe(false);
-	expect(await backup.askConflict({} as never)).toBe('keep-both');
 });

@@ -356,13 +356,15 @@ test('a backup never replaces an edit in the repository that was not pulled', ()
 		await laptop.run();
 		expect(server.files()['Note.md']).toBe('edited there');
 		expect(laptop.vault.text('Note.md')).toBe('edited here');
-		expect(laptop.saved.at(-1)).toMatchObject({ skipped: 0, waiting: 1 });
-		// The pull keeps both, and the backup goes on.
+		expect(laptop.saved.at(-1)).toMatchObject({ skipped: 0 });
+		expect(laptop.waiting()).toEqual(['Note.md']);
+		// With both kept in the pull, the backup goes on.
+		laptop.answers.conflict = () => 'both';
 		await laptop.run({ pull: true });
 		expect(Object.values(laptop.notes()).toSorted()).toEqual(['edited here', 'edited there']);
 		await laptop.run();
 		expect(server.files()).toMatchObject(laptop.notes());
-		expect(laptop.saved.at(-1)).toMatchObject({ waiting: 0 });
+		expect(laptop.waiting()).toEqual([]);
 	}));
 
 test('a backup leaves a deletion in the repository until it is pulled', () =>
@@ -399,7 +401,7 @@ test('a note Drive brought in by itself is known, so an edit of it is backed up'
 		phone.vault.put('Note.md', 'two, and more on the same line');
 		await phone.run();
 		expect(server.files()['Note.md']).toBe('two, and more on the same line');
-		expect(phone.saved.at(-1)).toMatchObject({ waiting: 0 });
+		expect(phone.waiting()).toEqual([]);
 		// Nothing is noted, and nothing fails, before the setup is finished.
 		phone.tokens.current = '';
 		await phone.sync.noteFile('Note.md');
@@ -563,7 +565,7 @@ test('a pull brings in every change made there, deletions included', () =>
 		expect(await phone.run({ pull: true })).toEqual({ result: 'noop' });
 	}));
 
-test('a pull merges an edit there with one here, or keeps both, whatever the hidden setting', () =>
+test('a pull merges an edit there with one here, or asks, whatever the hidden setting', () =>
 	online(async () => {
 		const laptop = device({ conflicts: 'remote', mode: 'both' });
 		laptop.vault.put('Merge.md', 'a\nb\nc\nd\ne\n');
@@ -572,6 +574,7 @@ test('a pull merges an edit there with one here, or keeps both, whatever the hid
 		await server.push({ 'Clash.md': 'there', 'Merge.md': 'a\nb\nc\nd\nE\n' });
 		laptop.vault.put('Merge.md', 'A\nb\nc\nd\ne\n');
 		laptop.vault.put('Clash.md', 'here');
+		laptop.answers.conflict = () => 'both';
 		await laptop.run({ pull: true });
 		const notes = laptop.notes();
 		expect(notes['Merge.md']).toBe('A\nb\nc\nd\nE\n');
@@ -662,6 +665,7 @@ test('pulls and backups from two devices lose no edit and bring back no deletion
 			return Math.floor((seed / 2 ** 31) * limit);
 		};
 		const devices = [device({ mode: 'both' }), device({ mode: 'both' })];
+		for (const { answers } of devices) answers.conflict = () => 'both';
 		/* oxlint-disable no-await-in-loop : the rounds follow each other. */
 		for (const { run } of devices) await run();
 		/** Edits and deletions made on the website that no device pulled yet. */
@@ -741,4 +745,130 @@ test('attachments reach the repository and come back unchanged', () =>
 		await laptop.run();
 		await phone.run();
 		expect(phone.vault.files.get('Photo.png')?.data).toEqual(image);
+	}));
+
+const edited = async (texts: { here: string; there: string; start?: string }) => {
+	const laptop = device();
+	laptop.vault.put('Note.md', texts.start ?? 'start');
+	await laptop.run();
+	await server.push({ 'Note.md': texts.there, 'Other.md': 'other' });
+	laptop.vault.put('Note.md', texts.here);
+	return laptop;
+};
+
+test('a clash waits on both sides while everything else syncs, and is read only once', () =>
+	online(async () => {
+		const laptop = await edited({ here: 'here', there: 'there' });
+		await laptop.run();
+		expect(laptop.waiting()).toEqual(['Note.md']);
+		expect(laptop.notes()).toEqual({ 'Note.md': 'here', 'Other.md': 'other' });
+		expect(server.files()['Note.md']).toBe('there');
+		expect(laptop.saved.at(-1)).toMatchObject({ skipped: 0 });
+		// The next sync finds the same two versions and leaves them be.
+		expect(await laptop.run()).toEqual({ result: 'noop' });
+		expect(laptop.waiting()).toEqual(['Note.md']);
+		expect(laptop.choices).toEqual([]);
+		// An edit that ends the clash ends the waiting too.
+		laptop.vault.put('Note.md', 'there');
+		await laptop.run();
+		expect(laptop.waiting()).toEqual([]);
+	}));
+
+test.each([
+	['here', 'one 2 three\n\nthe end'],
+	['there', 'one II three\n\nthe end'],
+] as const)(
+	'the version chosen, %s, keeps the edits the other made elsewhere',
+	(choice, expected) =>
+		online(async () => {
+			const laptop = await edited({
+				here: 'one 2 three\n\nend',
+				start: 'one two three\n\nend',
+				there: 'one II three\n\nthe end',
+			});
+			laptop.answers.conflict = () => choice;
+			await laptop.run();
+			expect(laptop.choices).toHaveLength(1);
+			expect(laptop.choices[0]).toMatchObject({
+				key: 'Note.md',
+				merged: true,
+				service: 'GitHub',
+			});
+			expect(laptop.notes()['Note.md']).toBe(expected);
+			expect(server.files()['Note.md']).toBe(expected);
+			expect(laptop.waiting()).toEqual([]);
+		}),
+);
+
+test.each([
+	['here', 'h\0'],
+	['there', 't\0'],
+] as const)('a file that is not text is replaced whole by the version %s', (choice, expected) =>
+	online(async () => {
+		const laptop = await edited({ here: 'h\0', start: 's\0', there: 't\0' });
+		laptop.answers.conflict = () => choice;
+		await laptop.run();
+		expect(laptop.choices[0].merged).toBe(false);
+		expect(laptop.notes()['Note.md']).toBe(expected);
+		expect(server.files()['Note.md']).toBe(expected);
+	}),
+);
+
+test('a note renamed here and edited in both places clashes as one note', () =>
+	online(async () => {
+		const text = (last: string) =>
+			`${Array.from({ length: 20 }, (_, line) => `line ${line} stays\n`).join('')}${last}\n`;
+		const laptop = device();
+		laptop.vault.put('Old.md', text('start'));
+		await laptop.run();
+		await server.push({ 'Old.md': text('there') });
+		laptop.vault.files.delete('Old.md');
+		laptop.vault.put('New.md', text('here'));
+		await laptop.run();
+		expect(laptop.waiting()).toEqual(['New.md']);
+		expect(laptop.notes()).toEqual({ 'New.md': text('here') });
+		await laptop.run();
+		expect(laptop.waiting()).toEqual(['New.md']);
+		laptop.answers.conflict = () => 'there';
+		await laptop.run();
+		expect(laptop.notes()).toEqual({ 'New.md': text('there') });
+		expect(server.files()).toMatchObject({ 'New.md': text('there') });
+		expect(server.files()['Old.md']).toBeUndefined();
+		expect(laptop.waiting()).toEqual([]);
+	}));
+
+test('choosing pulls only the files that wait, without a review', () =>
+	online(async () => {
+		const laptop = device({ mode: 'both' });
+		laptop.vault.put('Note.md', 'start');
+		await laptop.run();
+		await server.push({ 'Note.md': 'there', 'Other.md': 'other' });
+		laptop.vault.put('Note.md', 'here');
+		await laptop.run();
+		laptop.answers.conflict = () => 'here';
+		await laptop.run({ choose: true, pull: true });
+		expect(laptop.questions).toEqual([]);
+		expect(laptop.notes()).toEqual({ 'Note.md': 'here' });
+		await laptop.run();
+		expect(laptop.waiting()).toEqual([]);
+		expect(server.files()).toMatchObject({ 'Note.md': 'here', 'Other.md': 'other' });
+		// Nothing waits any more, so there is nothing to bring in.
+		expect(await laptop.run({ choose: true, pull: true })).toEqual({ result: 'noop' });
+		expect(laptop.notes()).toEqual({ 'Note.md': 'here' });
+	}));
+
+test('an answer holds when the repository changes while the question is open', () =>
+	online(async () => {
+		const laptop = await edited({ here: 'h\0', start: 's\0', there: 't\0' });
+		let moved: Promise<unknown> | undefined;
+		laptop.answers.conflict = () => {
+			moved ??= server.push({ 'Late.md': 'late' });
+			return 'here';
+		};
+		await laptop.run();
+		await moved;
+		await laptop.run();
+		expect(laptop.choices).toHaveLength(1);
+		expect(server.files()).toMatchObject({ 'Late.md': 'late', 'Note.md': 'h\0' });
+		expect(laptop.notes()).toMatchObject({ 'Late.md': 'late', 'Note.md': 'h\0' });
 	}));

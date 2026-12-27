@@ -1,5 +1,6 @@
 import type { Ref } from '@/shared/reactive';
 import type { BaseTask } from '@/sync';
+import type { ConflictDesk } from '@/sync/conflict-desk';
 import type { MaybePromise } from '@/types';
 import type { SyncOptions, SyncTerminateReason } from './sync';
 
@@ -19,6 +20,8 @@ export type SyncEngineRequest = {
 	/** Both reject when the sync is cancelled while the question is open. */
 	confirmTasks: (tasks: Array<BaseTask>) => Promise<Array<BaseTask>>;
 	confirmMassDeletion: (counts: MassDeleteCounts) => Promise<boolean>;
+	/** Where files go that only the user can settle. */
+	desk: ConflictDesk;
 };
 
 /**
@@ -72,7 +75,8 @@ export async function followWithEngine({
 	runEngine: (options: SyncOptions) => Promise<SyncTerminateReason>;
 	syncRemoteFs: (options: SyncOptions) => Promise<SyncTerminateReason>;
 }): Promise<SyncTerminateReason> {
-	const { pull = false, ...rest } = options;
+	// What the user left for later in the first round is not asked again.
+	const { choose: _, pull = false, ...rest } = options;
 	let result = reason;
 	if (pull) {
 		const pulled = await runEngine(options);

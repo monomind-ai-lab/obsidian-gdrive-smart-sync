@@ -1,6 +1,7 @@
 import type { Fs } from '@/fs';
 import type { RecordStore } from '@/modules/storage';
 import type { FileStat, MaybePromise } from '@/types';
+import type { ConflictDesk } from '../conflict-desk';
 import type { TaskOptions } from '../decision/interface';
 
 export type BaseTaskOptions = {
@@ -29,6 +30,8 @@ export type ConflictResolverPayload = {
 	localFs: Fs;
 	remoteFs: Fs;
 	record: RecordStore;
+	/** Where a resolver leaves what only the user can settle. */
+	desk: ConflictDesk;
 };
 
 export type ConflictResolver = (payload: ConflictResolverPayload) => MaybePromise<void>;

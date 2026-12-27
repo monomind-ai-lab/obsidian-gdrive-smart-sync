@@ -35,7 +35,6 @@ export type GitTranslations = {
 	gitConnection: string;
 	gitConnectionNever: string;
 	gitConnectionLast: Snippet<{ time: string; skipped: number }>;
-	gitConnectionWaiting: Snippet<number>;
 	gitConnectionFailed: Snippet<{ time: string; error: string }>;
 	testGitConnection: string;
 	gitConnected: Snippet<{ url: string; isPrivate: boolean }>;
@@ -73,9 +72,9 @@ const en: GitTranslations = {
 	branchPlaceholder: 'Default branch',
 	createToken: 'Create token',
 	gitConflicts: 'Conflicts',
-	gitConflictsAuto: 'Merge, or keep both',
+	gitConflictsAuto: 'Smart merge',
 	gitConflictsDescription:
-		'When a note changed here and in the repository. Merge joins edits to different lines and keeps both versions of the rest.',
+		'When a note changed here and in the repository. Smart merge combines both edits, and lets you choose where they clash.',
 	gitConflictsKeepBoth: 'Keep both versions',
 	gitConflictsLocal: 'Keep the vault version',
 	gitConflictsRemote: 'Keep the repository version',
@@ -90,8 +89,6 @@ const en: GitTranslations = {
 			? `Last synced at ${time}. Left out ${skipped === 1 ? '1 file' : `${skipped} files`}, such as files over 50 MB; see the sync log.`
 			: `Last synced at ${time}.`,
 	gitConnectionNever: 'Not synced on this device yet.',
-	gitConnectionWaiting: (count) =>
-		` ${count === 1 ? '1 note' : `${count} notes`} changed both here and in the repository, and will be backed up after you pull.`,
 	gitService: 'Service',
 	gitServiceDescription:
 		'Where the repository is. The address of a self-hosted server goes in Repository.',

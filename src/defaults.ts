@@ -50,6 +50,7 @@ export function defaultSettings(configDir: string): Settings {
 		syncHistory: [],
 		syncOnFileOpen: true,
 		syncOnLeave: true,
+		waitingConflicts: {},
 		webhookOnFinish: '',
 		webhookOnStart: '',
 		webhookOnlyWhenChanged: true,
@@ -64,12 +65,14 @@ export function defaultSettings(configDir: string): Settings {
 export function resetSettings(settings: Settings, configDir: string) {
 	// Kept-on-Drive marks are state, not a preference: dropping them would download every
 	// kept file again.
-	const { modules, remoteFs, lastSync, keptOnRemote, syncHistory, lastExport } = settings;
+	const { modules, remoteFs, lastSync, keptOnRemote, syncHistory, lastExport, waitingConflicts } =
+		settings;
 	Object.assign(settings, defaultSettings(configDir), {
 		keptOnRemote,
 		modules,
 		remoteFs,
 		syncHistory,
+		waitingConflicts,
 	});
 	if (lastSync) settings.lastSync = lastSync;
 	if (lastExport) settings.lastExport = lastExport;

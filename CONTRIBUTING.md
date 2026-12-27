@@ -31,8 +31,8 @@ Everyone who lands a change is listed here.
 Some files carry copyright notices from the open source work they came from,
 all MIT licensed:
 
-- `src/smart-merge/diff3/`: the three-way merge, with notices for Tony
-  Garnock-Jones, LShift Ltd., Axosoft (GitKraken) and others.
+- `src/smart-merge/diff3/`: the comparison of two texts, with notices for
+  Tatsuhiko Kubo and Axosoft (GitKraken).
 - `src/git/engine/`: the Git engine, from Vault Sync for Git. It keeps the
   style of its author; see its [README](src/git/engine/README.md).
 - [NOTICE](NOTICE) carries the notice that covers the rest.

@@ -32,6 +32,19 @@ const en: Translations = {
 	checkConnection: 'Check connection',
 	checkConnectionFailed: 'Check connection failed',
 	checkConnectionSuccess: 'Check connection succeeded',
+	choose: 'Choose',
+	chooseForAll: 'Do the same for the other files that wait',
+	chooseVersion: (name) => `Choose a version of ${name}`,
+	chooseVersionIntro:
+		'This file changed in both places. The version you keep replaces the other one everywhere. Keep both files saves the other one next to it.',
+	chooseVersionMerged:
+		'Edits that do not clash are already in both versions, so none of them is lost.',
+	chooseVersionNoText:
+		'The contents of this file can’t be compared here. Its dates and sizes can help you choose.',
+	chooseVersions: 'Choose between versions',
+	chooseVersionsBusy: 'A sync is running. Choose again when it is done.',
+	chooseVersionsNeedsBidirectional: 'Set Sync strategy to Bidirectional before you choose.',
+	chooseVersionsStarted: 'Getting both versions.',
 	clear: 'Clear',
 	clearRecords: 'Clear records',
 	clearRecordsConfirm:
@@ -69,6 +82,7 @@ const en: Translations = {
 	customHeaders: 'Custom headers',
 	customHeadersDescription:
 		'Extra HTTP headers on every Drive request, in plain text or the OS keychain. Drive needs none.',
+	decideLater: 'Decide later',
 	deleteThem: 'Delete them',
 	deletions: 'Deletions',
 	development: 'Development',
@@ -121,6 +135,9 @@ const en: Translations = {
 		`Smart Sync: "${key}" failed three syncs in a row and is skipped now. Advanced → Development → Skipped files retries it.`,
 	fileSynced: 'Synced',
 	filesSkipped: (count) => `${pc(count, 'file', 'files')} skipped`,
+	filesWaiting: (count) => `${pc(count, 'file needs', 'files need')} your choice`,
+	filesWaitingDescription:
+		'Changed in two places, with edits that clash. Everything else keeps syncing.',
 	filterPlaceholder: 'E.g. temp.md, .trash/**/*',
 	filterRules: 'Filter rules',
 	forRepairs: 'For repairs: switch back after one sync',
@@ -151,6 +168,8 @@ const en: Translations = {
 		createFragment((frag) => {
 			frag.appendText('Glob patterns that sync even when an exclusion rule matches.');
 		}),
+	keepBothFiles: 'Keep both files',
+	keepHere: 'Keep this device’s',
 	keepLocal: 'Keep local',
 	keepLocalDescription: 'The vault version overwrites Drive.',
 	keepLocalWarning: 'The Drive version is replaced without asking.',
@@ -158,6 +177,7 @@ const en: Translations = {
 	keepRemoteDescription: 'The Drive version overwrites the vault.',
 	keepRemoteWarning: 'The vault version is replaced without asking.',
 	keepThem: 'Keep them',
+	keepThere: (service) => `Keep ${service}’s`,
 	lastExport: ({ path, time }) =>
 		`Last saved to "${path}" at ${time}. It syncs like any note; delete it once imported.`,
 	lastSync: 'Last sync',
@@ -208,6 +228,7 @@ const en: Translations = {
 	none: 'None',
 	notAnExport: 'This is not a Smart Sync settings export.',
 	nothingLost: 'Nothing lost',
+	nothingToChoose: 'Nothing is left to choose.',
 	noticeStatusOnMobile: 'Sync notices',
 	noticeStatusOnMobileDescription:
 		'Show sync progress as a notice on mobile, where there is no status bar, and a notice when Sync this file ends. Failures, skipped files and a nearly full Drive always show.',
@@ -319,6 +340,9 @@ const en: Translations = {
 			frag.createEl('a', { attr: { href: url, rel: 'noopener' }, text: "What's new" });
 		}),
 	upload: 'Upload',
+	versionEmpty: 'Not in this version',
+	versionHere: 'This device',
+	versionThere: 'Google Drive',
 	walkingRemote: 'Discovering remote files',
 	webhookOnFinish: 'After a sync',
 	webhookOnFinishDescription: 'POST the result here when a sync ends. Empty sends nothing.',

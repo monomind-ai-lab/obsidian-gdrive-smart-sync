@@ -20,7 +20,7 @@ export function registerSyncThisFile(ctx: {
 	const { app, translate: t, isIdle } = ctx;
 	const sync = async (file: TFile) => {
 		if (!isIdle()) return;
-		const result = await ctx.executeSync('file', { only: file.path });
+		const result = await ctx.executeSync('file', { choose: true, only: file.path });
 		const synced = result.result === 'completed' || result.result === 'noop';
 		if (synced && ctx.showSyncNotices()) new Notice(`${t('fileSynced')} ${file.path}`);
 	};

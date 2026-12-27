@@ -4,18 +4,11 @@ import { Notice } from 'obsidian';
 import type { Fs, ListReporter } from '@/fs';
 import type { Ref } from '@/shared/reactive';
 import type { BaseTask, ConflictResolver, Decider, TaskNames } from '@/sync';
+import type { ConflictQuestion, WaitingConflicts } from '@/sync/conflict-desk';
 import type { KeptOnRemote } from '@/sync/keep-on-remote';
 import type { SkipState } from '@/sync/skip-list';
-import type {
-	GlobMatchRule,
-	MaybePromise,
-	Progress,
-	Stat,
-	StatsMap,
-	TogglableValue,
-} from '@/types';
+import type { GlobMatchRule, MaybePromise, Progress, Stat, TogglableValue } from '@/types';
 import type { GlobMatchResult } from '@/utils/glob-match';
-import { UnusableNameError } from '@/fs/vault/request';
 import { getMessage } from '@/shared/error';
 import { ref } from '@/shared/reactive';
 import {
@@ -24,16 +17,16 @@ import {
 	Upload,
 	AddRecord,
 	RemoveRecord,
-	convertMoves,
 	syncCancelledError,
 } from '@/sync';
 import { leaveOutCaseCollisions } from '@/sync/case-collisions';
+import createConflictDesk, { forgetOthers } from '@/sync/conflict-desk';
 import { hideKeptOnRemote, keepOnRemote } from '@/sync/keep-on-remote';
 import { findMassChange, findMassDeletion, keepDeletedFiles } from '@/sync/mass-delete';
 import { narrowTo } from '@/sync/narrow';
 import { prepareReporter, sortTasks } from '@/sync/plan-helpers';
 import findSameSizeDifferences from '@/sync/same-size';
-import { countOutcome, withoutSkipped } from '@/sync/skip-list';
+import { withoutSkipped } from '@/sync/skip-list';
 import { prepareGlobMatch } from '@/utils/glob-match';
 import type { Dispatch, On } from './event-bus';
 import type { Snippet, Translate } from './i18n';
@@ -41,7 +34,14 @@ import type { Infras } from './registrar';
 import type { MassDeleteCounts, SyncEngineEntry } from './sync-engine';
 import { registerPreviewSync } from './preview-sync';
 import { engineFollows, followWithEngine } from './sync-engine';
-import { createTaskFactory, partition, toMap, toTaskInfo } from './sync-helpers';
+import {
+	createTaskFactory,
+	findMoves,
+	listRemote,
+	partition,
+	runTasks,
+	withinSize,
+} from './sync-helpers';
 import { registerSyncThisFile } from './sync-this-file';
 
 export type SyncTerminateReason =
@@ -66,8 +66,10 @@ export type SyncOptions = {
 	only?: string;
 	/** Plan only: show what would run, change nothing, record nothing. */
 	preview?: boolean;
-	/** Also bring in what changed in the copy a following engine makes; see `pullAndFollow`. */
+	/** Also bring in what changed in the copy a following engine makes; see `followWithEngine`. */
 	pull?: boolean;
+	/** The user is there to choose between versions; without it, such files are put aside. */
+	choose?: boolean;
 };
 
 export default class Sync {
@@ -120,6 +122,9 @@ export default class Sync {
 		requestConfirmTasks: Array<BaseTask>;
 		/** The plan of a preview, to show read-only; empty when everything is in sync. */
 		requestPreview: Array<BaseTask>;
+		requestConflictChoice: ConflictQuestion & { more: boolean };
+		/** A file that waits for the user's choice was left as it is on both sides. */
+		conflictHeld: string;
 		syncCanceled: undefined;
 		/**
 		 * The storage backend is done and the engine that follows it starts. It only reads the
@@ -147,23 +152,8 @@ export default class Sync {
 		exclusionRules: Array<GlobMatchRule>;
 		inclusionRules: Array<GlobMatchRule>;
 		noticeStatusOnMobile: boolean;
-	};
-
-	private readonly postProcess = (
-		stats: Array<Stat>,
-		pruner: (stats: Array<Stat>) => Array<Stat>,
-	) => {
-		const statsMap = toMap(pruner(stats));
-		const maxSize = this.settings.maxFileSize.enabled
-			? this.settings.maxFileSize.value
-			: Infinity;
-		const includedStats: StatsMap = new Map();
-		if (statsMap.size === 0) return includedStats;
-		for (const [path, stat] of statsMap) {
-			if (!stat.isDir && stat.size > maxSize) continue;
-			includedStats.set(path, stat);
-		}
-		return includedStats;
+		conflictResolver: string;
+		waitingConflicts: WaitingConflicts;
 	};
 
 	/** Dispatches a request and waits for its answer; a cancelled sync rejects. */
@@ -201,6 +191,16 @@ export default class Sync {
 	private readonly confirmDeletion = (tasks: Array<RemoveLocal>) =>
 		this.ask('requestConfirmDelete', tasks, 'deleteConfirmed');
 
+	private readonly openDesk = (by: 'backend' | 'engine', options: SyncOptions) =>
+		createConflictDesk({
+			ask: (question) => this.ask('requestConflictChoice', question, 'conflictChosen'),
+			by,
+			// Whoever pulls is there to answer.
+			isAsking: Boolean(options.choose || (options.pull && by === 'engine')),
+			strategy: this.settings.conflictResolver,
+			waiting: this.settings.waitingConflicts,
+		});
+
 	private readonly executeSync = async (
 		trigger: string,
 		options: SyncOptions = {},
@@ -213,8 +213,19 @@ export default class Sync {
 			ctx.dispatch('syncStarted', { isCancelled, trigger });
 			if (isCancelled()) throw syncCancelledError;
 			const engine = ctx.getSyncEngine();
-			const runEngine = (entry: SyncEngineEntry, next = options) =>
-				entry.run({ confirmMassDeletion, confirmTasks, isCancelled, options: next });
+			const role = engine?.role();
+			forgetOthers(this.settings.waitingConflicts, {
+				backend: role !== 'alone',
+				engine: role === 'alone' || role === 'after',
+			});
+			const runEngine = async (entry: SyncEngineEntry, next = options) => {
+				const desk = this.openDesk('engine', next);
+				const request = { confirmMassDeletion, confirmTasks, desk, isCancelled };
+				const ended = await entry.run({ ...request, options: next });
+				const done = ended.result === 'completed' || ended.result === 'noop';
+				if (done && !next.preview) desk.settle(next.only);
+				return ended;
+			};
 			if (engine?.role() === 'alone') reason = await runEngine(engine);
 			else {
 				reason = await this.syncRemoteFs(options, isCancelled);
@@ -250,7 +261,6 @@ export default class Sync {
 		const {
 			settings,
 			ctx,
-			postProcess,
 			confirmDeletion,
 			confirmMassChange,
 			confirmMassDeletion,
@@ -260,16 +270,7 @@ export default class Sync {
 		const { dispatch, initializeSync, getConflictResolver, translate, getDecider } = ctx;
 		const {
 			decider = getDecider(),
-			remoteLister = async ({ remoteFs, record, reporter }) => {
-				try {
-					return await remoteFs.list('/', reporter);
-				} catch (error) {
-					if (await remoteFs.exists('/')) throw error;
-					dispatch('logSync', 'Remote root deleted, recreating.');
-					await Promise.all([remoteFs.mkdir('/', true), record.clear()]);
-					return [];
-				}
-			},
+			remoteLister = listRemote(dispatch),
 			conflictResolver = getConflictResolver(),
 			detectMoves = true,
 			needConfirmDeletion = false,
@@ -281,7 +282,6 @@ export default class Sync {
 		// A preview works on a copy of the kept-on-Drive marks, so it changes nothing.
 		const kept = preview ? { ...settings.keptOnRemote } : settings.keptOnRemote;
 
-		let failedCount = 0;
 		let tasks: Array<BaseTask>;
 		const infras = initializeSync();
 		const { record, localFs } = infras;
@@ -303,9 +303,10 @@ export default class Sync {
 		]);
 		if (isCancelled()) throw syncCancelledError;
 		const records = new Map(await record.entries());
-		const localStats = postProcess(localList, localPruner);
-		const remoteStats = postProcess(remoteList, remotePruner);
-		if (hideKeptOnRemote(kept, localStats, remoteStats) && !preview) void ctx.saveSettings();
+		const localStats = withinSize(localPruner(localList), settings);
+		const remoteStats = withinSize(remotePruner(remoteList), settings);
+		if (hideKeptOnRemote(kept, localStats, remoteStats, records) && !preview)
+			void ctx.saveSettings();
 		if (options.only) narrowTo(options.only, { localStats, records, remoteStats });
 		for (const names of leaveOutCaseCollisions({ localStats, records, remoteStats }))
 			new Notice(translate('caseCollision', names.join(', ')), 15_000);
@@ -323,8 +324,10 @@ export default class Sync {
 			remoteStats,
 		});
 		if (isCancelled()) throw syncCancelledError;
+		const desk = this.openDesk('backend', options);
 		const taskFactory = createTaskFactory({
 			baseOptions: infras,
+			desk,
 			resolver: conflictResolver,
 			translate,
 		});
@@ -336,8 +339,10 @@ export default class Sync {
 			sameSizeDifferences,
 			taskFactory,
 		});
+		if (!preview) tasks = desk.leaveWaiting(tasks);
 		if (tasks.length === 0) {
 			if (preview) dispatch('requestPreview', []);
+			else desk.settle(options.only);
 			return { result: 'noop' };
 		}
 
@@ -351,13 +356,13 @@ export default class Sync {
 			}
 		}
 
-		if (detectMoves) {
-			const initialTasks = tasks.length;
-			tasks = convertMoves(tasks, translate, records);
-			const convertedTasks = initialTasks - tasks.length;
-			if (convertedTasks)
-				dispatch('logSync', `Discovered and converted ${convertedTasks} move task(s).`);
-		}
+		if (detectMoves)
+			tasks = findMoves(tasks, translate, {
+				localStats,
+				log: (line) => dispatch('logSync', line),
+				records,
+				remoteStats,
+			});
 
 		dispatch('logSync', `Planning finished with ${tasks.length} task(s).`);
 
@@ -429,31 +434,21 @@ export default class Sync {
 		const { run, skippedCount } = withoutSkipped(tasks, skipState.skipped);
 		if (skippedCount) dispatch('logSync', `Skipping ${skippedCount} file(s) on the skip list.`);
 		tasks = run;
-		if (tasks.length === 0) return { result: 'noop' };
+		if (tasks.length === 0) {
+			desk.settle(options.only);
+			return { result: 'noop' };
+		}
 
 		if (isCancelled()) throw syncCancelledError;
 		dispatch('executionStarted', tasks);
-		await Promise.all(
-			tasks.map(async (task) => {
-				try {
-					await task.exec();
-					countOutcome(skipState, task.key, true);
-					dispatch('taskCompleted', toTaskInfo(task));
-				} catch (error) {
-					if (isCancelled()) return;
-					failedCount++;
-					const unusable = error instanceof UnusableNameError;
-					if (countOutcome(skipState, task.key, false, unusable)) {
-						dispatch('logSync', `Moved \`${task.key}\` to the skip list.`);
-						new Notice(translate('fileSkipped', task.key));
-					}
-					dispatch('taskFailed', {
-						...toTaskInfo(task),
-						error: getMessage(error),
-					});
-				}
-			}),
-		);
+		const failedCount = await runTasks(tasks, {
+			desk,
+			dispatch,
+			isCancelled,
+			onSkipListed: (key) => new Notice(translate('fileSkipped', key)),
+			skipState,
+		});
+		if (!isCancelled()) desk.settle(options.only);
 		void ctx.saveSettings();
 
 		return isCancelled()

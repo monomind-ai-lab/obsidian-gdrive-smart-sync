@@ -22,25 +22,6 @@
 	border-color: var(--checkbox-color);
 }
 
-.conflict.ours,
-.conflict.theirs {
-	position: relative;
-	white-space: pre-wrap;
-	word-break: break-word;
-}
-
-.conflict.ours {
-	background-color: rgb(0, 255, 208);
-}
-
-.conflict.theirs {
-	background-color: rgb(0, 132, 255);
-}
-
-.conflict.deleted {
-	background-color: rgb(246, 5, 34);
-}
-
 @container (max-width: 500px) {
 	.smart-sync-togglable-value {
 		flex-direction: column;
@@ -50,18 +31,6 @@
 			input[type='text'] {
 				flex: 1;
 			}
-		}
-	}
-
-	/* Markers are long HTML tags; side by side they are cut off. */
-	.setting-item.smart-sync-marker-setting .setting-item-control {
-		flex-direction: column;
-		align-items: stretch;
-		gap: var(--size-4-2);
-		input[type='text'] {
-			flex: none;
-			width: 100%;
-			margin: 0;
 		}
 	}
 }
@@ -374,6 +343,101 @@ input[type='password'].smart-sync-invalid-input {
 
 .smart-sync-pre-wrap {
 	white-space: pre-wrap;
+}
+
+/* Choosing between two versions */
+.modal.smart-sync-choose-version {
+	--dialog-width: 900px;
+}
+
+.smart-sync-version-path {
+	margin-top: 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	overflow-wrap: anywhere;
+}
+
+.smart-sync-versions {
+	max-height: 50vh;
+	margin-bottom: 1rem;
+	overflow-y: auto;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 0.5rem;
+}
+
+.smart-sync-version-row {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+
+	& + & {
+		border-top: 1px solid var(--background-modifier-border);
+	}
+}
+
+.smart-sync-version {
+	padding: 0.5rem 0.75rem;
+
+	&.is-there {
+		border-left: 1px solid var(--background-modifier-border);
+	}
+
+	img {
+		display: block;
+		max-width: 100%;
+		max-height: 30vh;
+		margin-top: 0.5rem;
+	}
+}
+
+.smart-sync-version-name {
+	font-weight: var(--font-semibold);
+}
+
+.smart-sync-version-detail,
+.smart-sync-version-label,
+.smart-sync-version-empty {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.smart-sync-version-label {
+	display: none;
+}
+
+.smart-sync-version-text {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+
+	.is-changed {
+		border-radius: 0.2rem;
+		background: rgba(var(--color-orange-rgb), 0.25);
+	}
+}
+
+.smart-sync-version-buttons .setting-item-control {
+	flex-wrap: wrap;
+}
+
+/* Side by side, two versions are too narrow to read on a phone. */
+.is-phone {
+	.smart-sync-version-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.smart-sync-version.is-there {
+		border-left: 0;
+	}
+
+	.smart-sync-version-label {
+		display: block;
+	}
+
+	.setting-item.smart-sync-version-buttons,
+	.smart-sync-version-buttons .setting-item-control {
+		flex-direction: column;
+		align-items: stretch;
+		width: 100%;
+	}
 }
 
 /* Drive folder picker */

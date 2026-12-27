@@ -3,8 +3,17 @@ import type { BaseTask } from '@/sync';
 import type { Progress } from '@/types';
 import roundPercent from '@/utils/round-percent';
 import type { Translate } from './i18n';
-import type { SyncStage } from './observability';
 import type { TaskInfo } from './sync';
+
+export type SyncStage =
+	| 'none'
+	| 'walkingRemote'
+	| 'awaitingConfirmation'
+	| 'executing'
+	| 'completed'
+	| 'completedNoop'
+	| 'cancelled'
+	| 'failed';
 
 export type ProgressView = {
 	completed?: number;

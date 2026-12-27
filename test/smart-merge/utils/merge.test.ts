@@ -1,16 +1,31 @@
 import { test, expect } from 'bun:test';
 import type { MergeParams } from '@/smart-merge/utils/merge';
-import mergeOriginal from '@/smart-merge/utils/merge';
+import merge from '@/smart-merge/utils/merge';
 
-function merge(params: MergeParams): string {
-	return mergeOriginal(params, {
-		conflictAEnd: '</a>',
-		conflictAStart: '<a>',
-		conflictBEnd: '</b>',
-		conflictBStart: '<b>',
-		deletionEnd: '</del>',
-		deletionStart: '<del>',
-	});
+/**
+ * `marked` holds each clash as `<a>here</a><b>there</b>`, and a line that only one side kept as
+ * `<del>line</del>`. The merge gives one of the two, depending on whose text is preferred.
+ */
+function expectMerge(params: MergeParams, marked: string) {
+	const a = merge(params, 'a');
+	const b = merge(params, 'b');
+	const clashes = marked.match(/<a>|<del>/gu)?.length ?? 0;
+	expect(a.clashes > 0).toBe(clashes > 0);
+	expect(b.clashes).toBe(a.clashes);
+	const resolve = (keep: 'a' | 'b', keepsDeleted: boolean) =>
+		marked
+			.replaceAll(/<a>(?<a>[^]*?)<\/a><b>(?<b>[^]*?)<\/b>/gu, `$<${keep}>`)
+			.replaceAll(/<del>(?<line>[^]*?)<\/del>\n?/gu, keepsDeleted ? '$<line>' : '')
+			.replaceAll(/\s+/gu, ' ')
+			.trim();
+	const flat = (text: string) => text.replaceAll(/\s+/gu, ' ').trim();
+	if (!clashes) {
+		expect(a.text).toBe(marked);
+		return;
+	}
+	expect([resolve('a', true), resolve('a', false)]).toContain(flat(a.text));
+	expect([resolve('b', true), resolve('b', false)]).toContain(flat(b.text));
+	expect(a.text).not.toBe(b.text);
 }
 
 // --- Content identical ---
@@ -20,7 +35,7 @@ test('local and remote identical content succeeds and is marked identical', () =
 		b: 'line1\nline2\nline3',
 		o: 'line1\nline2',
 	};
-	expect(merge(params)).toBe('line1\nline2\nline3');
+	expectMerge(params, 'line1\nline2\nline3');
 });
 
 // --- Simple merge cases ---
@@ -30,7 +45,7 @@ test('local additions merge when remote is unchanged', () => {
 		b: 'a\nb',
 		o: 'a\nb',
 	};
-	expect(merge(params)).toBe('a\nb\nc');
+	expectMerge(params, 'a\nb\nc');
 });
 
 test('remote deletions merge when local is unchanged', () => {
@@ -39,7 +54,7 @@ test('remote deletions merge when local is unchanged', () => {
 		b: 'a\nc',
 		o: 'a\nb\nc',
 	};
-	expect(merge(params)).toBe('a\nc');
+	expectMerge(params, 'a\nc');
 });
 
 test('local edits merge when remote is unchanged', () => {
@@ -48,7 +63,7 @@ test('local edits merge when remote is unchanged', () => {
 		b: 'hello world',
 		o: 'hello world',
 	};
-	expect(merge(params)).toBe('hello universe');
+	expectMerge(params, 'hello universe');
 });
 
 test('non-overlapping concurrent edits merge', () => {
@@ -57,7 +72,7 @@ test('non-overlapping concurrent edits merge', () => {
 		b: 'line1\nline2\nline3\nline4-remote',
 		o: 'line1\nline2\nline3\nline4',
 	};
-	expect(merge(params)).toBe('line1-local\nline2\nline3\nline4-remote');
+	expectMerge(params, 'line1-local\nline2\nline3\nline4-remote');
 });
 
 test('local edits at start merge', () => {
@@ -66,7 +81,7 @@ test('local edits at start merge', () => {
 		b: 'original line',
 		o: 'original line',
 	};
-	expect(merge(params)).toBe('new first line\noriginal line');
+	expectMerge(params, 'new first line\noriginal line');
 });
 
 test('remote edits at end merge', () => {
@@ -75,7 +90,7 @@ test('remote edits at end merge', () => {
 		b: 'original line\nnew last line',
 		o: 'original line',
 	};
-	expect(merge(params)).toBe('original line\nnew last line');
+	expectMerge(params, 'original line\nnew last line');
 });
 
 test('conflicting edits show conflict', () => {
@@ -84,7 +99,8 @@ test('conflicting edits show conflict', () => {
 		b: 'common_prefix\nshared_line_remote_version\ncommon_suffix', // Remote also made a change
 		o: 'common_prefix\nshared_line_base\ncommon_suffix',
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		'common_prefix\nshared_line_<a>local</a><b>remote</b>_version\ncommon_suffix',
 	);
 });
@@ -95,7 +111,7 @@ test('conflicting edits can still merge', () => {
 		b: '第一行\n共同祖先被修改了\n第三行', // 远程仅修改
 		o: '第一行\n共同祖先\n第三行',
 	};
-	expect(merge(params)).toBe('第一行\n本地修改了共同祖先被修改了\n第三行\n本地新增行');
+	expectMerge(params, '第一行\n本地修改了共同祖先被修改了\n第三行\n本地新增行');
 });
 
 test('concurrent sentence edits merge', () => {
@@ -104,7 +120,7 @@ test('concurrent sentence edits merge', () => {
 		b: 'The cat sat on the rug.', // User B changes "mat" to "rug"
 		o: 'The cat sat on the mat.',
 	};
-	expect(merge(params)).toBe('The fluffy cat sat on the rug.');
+	expectMerge(params, 'The fluffy cat sat on the rug.');
 });
 
 test('edits at both ends of same line merge', () => {
@@ -113,7 +129,7 @@ test('edits at both ends of same line merge', () => {
 		b: 'This is a shared line of text. NEW_SUFFIX', // User B adds a suffix
 		o: 'This is a shared line of text.',
 	};
-	expect(merge(params)).toBe('NEW_PREFIX This is a shared line of text. NEW_SUFFIX');
+	expectMerge(params, 'NEW_PREFIX This is a shared line of text. NEW_SUFFIX');
 });
 
 test('complex interleaved edits merge', () => {
@@ -122,9 +138,7 @@ test('complex interleaved edits merge', () => {
 		b: 'Report for Q1: Revenue is up by 10%, not sales.',
 		o: 'Report for Q1: Sales are up by 10%.',
 	};
-	expect(merge(params)).toBe(
-		'Urgent Report for Q1: Revenue is significantly up by 10%, not sales.',
-	);
+	expectMerge(params, 'Urgent Report for Q1: Revenue is significantly up by 10%, not sales.');
 });
 
 test('long text with non-overlapping edits merge', () => {
@@ -147,7 +161,8 @@ The middle section of this paragraph will remain untouched by direct edits from 
 However, changes will occur at the beginning and at the very end of this paragraph.
 This setup helps verify if DMP can handle non-overlapping changes in a larger text body.`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`A new introductory sentence has been added locally.
 This is the first sentence of a long paragraph that serves as a base for testing.
 It contains multiple lines and ideas to simulate a real-world text block.
@@ -176,7 +191,8 @@ It has a few lines.
 Paragraph two, also in its initial state.
 This one also has some content.`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`Paragraph one, with local modifications.
 It has a few lines, and this is a local addition.
 
@@ -197,7 +213,8 @@ The deadline for this phase is strictly four months.`,
 We will achieve this by redesigning the interface and optimizing performance.
 The timeline for this phase is three months.`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`The project's main objective is to <a>revolutionize user interaction</a><b>improve customer satisfaction</b>.
 We will achieve this by <a>completely overhauling</a><b>simplifying</b> the <a>UI</a><b>navigation</b> and <a>boosting speed</a><b>ensuring stability</b>.
 The deadline for this critical phase is <a>two</a><b>strictly four</b> months.`,
@@ -231,15 +248,17 @@ This section is crucial for understanding.
 Paragraph C: Concluding remarks and future work.
 This summarizes the document.`,
 	};
-	expect(merge(params))
-		.toBe(`Paragraph A: Initial content for the first section, with local additions.
+	expectMerge(
+		params,
+		`Paragraph A: Initial content for the first section, with local additions.
 It discusses introductory concepts and some new insights, expanded with remote details.
 
 Paragraph B: Core concepts are detailed in this part, but locally rephrased for clarity.
 This section is <a>absolutely vital</a><b>fundamentally important</b> for comprehension.
 
 Paragraph C: Concluding remarks and future work, with an added action item.
-This summarizes the document and suggests next steps.`);
+This summarizes the document and suggests next steps.`,
+	);
 });
 
 test('long Chinese text with non-overlapping edits merge', () => {
@@ -262,7 +281,8 @@ test('long Chinese text with non-overlapping edits merge', () => {
 然而，段落的开头和末尾会发生更改。
 此设置有助于验证DMP是否能处理较长文本主体中的非重叠更改。`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`本地新增了一个引言句。
 这是一段用于测试的长中文段落的第一句话。
 它包含多行内容和若干观点，旨在模拟真实的文本块。
@@ -291,7 +311,8 @@ test('different Chinese paragraphs edited independently merge', () => {
 段落二，同样处于初始状态。
 这一个也有一些内容。`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`段落一，经过本地修改。
 它有几行文字，这是本地新增的内容。
 
@@ -312,9 +333,12 @@ test('large Chinese conflicting edits merge', () => {
 我们将通过重新设计界面和优化性能来实现这一目标。
 此阶段的时间表为三个月。`,
 	};
-	expect(merge(params)).toBe(`项目的主要目的是<a>革新用户交互</a><b>提高客户满意度</b>。
+	expectMerge(
+		params,
+		`项目的主要目的是<a>革新用户交互</a><b>提高客户满意度</b>。
 我们将通过<a>彻底改造用户界面并提升速度</a><b>简化导航和确保稳定性</b>来实现。
-这个关键阶段的截止日期严格限定为<a>两</a><b>四</b>个月。`);
+这个关键阶段的截止日期严格限定为<a>两</a><b>四</b>个月。`,
+	);
 });
 
 test('Chinese paragraph conflict fails overall merge', () => {
@@ -344,15 +368,17 @@ test('Chinese paragraph conflict fails overall merge', () => {
 段落丙：结论和未来工作。
 这总结了文档。`,
 	};
-	const result = merge(params);
-	expect(result).toBe(`段落甲：第一部分的初始内容，附带本地增补。
+	expectMerge(
+		params,
+		`段落甲：第一部分的初始内容，附带本地增补。
 它讨论了介绍性的概念和一些新的见解，并用远程细节进行了扩展。
 
 段落乙：核心概念在这一部分有详细说明，但本地为了清晰重新表述。
 这部分对于理解<a>绝对关键</a><b>具有根本的重要性</b>。
 
 段落丙：结论和未来工作，并增加了一个行动项。
-这总结了文档并建议了后续步骤。`);
+这总结了文档并建议了后续步骤。`,
+	);
 });
 
 // --- Markdown-specific test cases ---
@@ -371,7 +397,8 @@ This is the modified paragraph content by remote. It elaborates on the important
 
 This is the original paragraph content. It discusses important concepts.`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`# Section Title
 
 This is the modified paragraph content by remote. It elaborates on the important concepts with new details.
@@ -393,7 +420,8 @@ test('markdown list item edits merge', () => {
 - Second item: original text.
 - Third item: original text.`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`- First item: locally modified text.
 - Second item: remotely modified text.
 - Third item: original text.`,
@@ -406,8 +434,7 @@ test('markdown heading conflict merges', () => {
 		b: `## Remotely Revised Subheading`,
 		o: `## Original Subheading`,
 	};
-	const result = merge(params);
-	expect(result).toBe('## <a>Locally Updated</a><b>Remotely Revised</b> Subheading');
+	expectMerge(params, '## <a>Locally Updated</a><b>Remotely Revised</b> Subheading');
 });
 
 test('large markdown knowledge-base fragment with non-overlapping edits merge', () => {
@@ -460,7 +487,8 @@ This document outlines the system architecture. Key components include the API, 
 ### Data Flow
 Data flows from Frontend -> API Server -> Database.`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`# Main Topic: System Architecture
 
 ## Introduction
@@ -514,11 +542,12 @@ test('large markdown knowledge-base fragment with conflicting edits merge', () =
 - Use Prettier for formatting.
 - Write unit tests for all new features.`,
 	};
-	const result = merge(params);
-	expect(result).toBe(`# Project Alpha: Guidelines
+	expectMerge(
+		params,
+		`# Project Alpha: Guidelines
 
 ## Setup Instructions
-1. Ensure you have Docker installedfrom the new URL.
+1. Ensure you have Docker installed from the new URL.
 2. Run \`<a>yarn install</a><b>docker-compose up</b>\`.
 
 <del>3. Run \`yarn dev\`.</del>
@@ -526,7 +555,8 @@ test('large markdown knowledge-base fragment with conflicting edits merge', () =
 ## Coding Standards
 - Use ESLint and Prettier for formatting and linting.
 - Write unit tests for all new features.
-- All functions must have JSDoc comments.`);
+- All functions must have JSDoc comments.`,
+	);
 });
 
 test('Chinese markdown non-conflicting edits merge', () => {
@@ -544,7 +574,8 @@ test('Chinese markdown non-conflicting edits merge', () => {
 
 这是原始的段落内容。它讨论了重要的概念。`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`# 章节标题
 
 这是由远程修改的段落内容。它用新的细节阐述了重要的概念。
@@ -595,7 +626,8 @@ test('large Chinese markdown knowledge-base fragment with non-overlapping edits 
 - **前端：** 用户界面。
   - 使用React开发。`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`# 主题：系统架构
 
 ## 引言
@@ -646,10 +678,12 @@ test('large Chinese markdown knowledge-base fragment with conflicting edits merg
 - 使用 Prettier 进行格式化。
 - 为所有新功能编写单元测试。`,
 	};
-	expect(merge(params)).toBe(`# 项目甲：开发指南
+	expectMerge(
+		params,
+		`# 项目甲：开发指南
 
 ## 环境设置
-1. 从新的URL确保已安装 Docker。
+1. 从新的URL 确保已安装 Docker。
 2. 运行 \`<a>yarn install</a><b>docker-compose up</b>\`。
 
 <del>3. 运行 \`yarn dev\`。</del>
@@ -657,7 +691,8 @@ test('large Chinese markdown knowledge-base fragment with conflicting edits merg
 ##编码规范
 - 使用 ESLint 和 Prettier 进行格式化和代码检查。
 - 为所有新功能编写单元测试。
-- 所有函数必须有 JSDoc 注释。`);
+- 所有函数必须有 JSDoc 注释。`,
+	);
 });
 
 test('local inserts large text in the middle while remote makes a small tail edit', () => {
@@ -691,7 +726,8 @@ test('local inserts large text in the middle while remote makes a small tail edi
 
 这是文档的结束部分。`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`# 原始标题
 
 这是文档的初始段落。
@@ -771,7 +807,8 @@ function example() {
 
 这是结论部分。`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`# 文档标题
 
 ## 章节一：引言
@@ -833,7 +870,8 @@ ${longParagraph}
 
 最后一段。`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`# 原始文档 (远程修改了标题)
 
 第一段内容。
@@ -894,7 +932,8 @@ test('local large insertion and remote unrelated deletion merge', () => {
 
 这是核心论述部分。`,
 	};
-	expect(merge(params)).toBe(
+	expectMerge(
+		params,
 		`# 初始文档结构
 
 ## 第一节：引言
@@ -952,7 +991,9 @@ test('nearby large inserts at same location merge', () => {
 
 ## 议题二：后续计划`,
 	};
-	expect(merge(params)).toBe(`# 会议纪要
+	expectMerge(
+		params,
+		`# 会议纪要
 
 ## 议题一：项目进展
 
@@ -971,17 +1012,22 @@ test('nearby large inserts at same location merge', () => {
 钱七分析了反馈产生的原因，并提出了初步的改进方向。
 （此处省略数百字用户反馈详情及分析）
 
-## 议题二：后续计划`);
+## 议题二：后续计划`,
+	);
 });
 
 // --- Content edge cases ---
-test('concatenate completely different changes', () => {
+test('two texts written into an empty note both stay', () => {
 	const params: MergeParams = {
 		a: 'local',
 		b: 'remote',
 		o: '',
 	};
-	expect(merge(params)).toBe(`localremote`);
+	expectMerge(
+		params,
+		`local
+remote`,
+	);
 });
 
 test('empty base with identical local and remote content succeeds', () => {
@@ -991,19 +1037,92 @@ test('empty base with identical local and remote content succeeds', () => {
 		o: '',
 	};
 	// Local and remote are identical, so this is identical content.
-	expect(merge(params)).toBe(`same content`);
+	expectMerge(params, `same content`);
 });
 
-test('empty local content fails when base and remote still have content', () => {
+test('a side that removed every line does not remove what the other added', () => {
 	const params: MergeParams = {
 		a: '', // Local deleted everything
 		b: 'some base content\nshared line\nremote additions', // Remote kept base and added
 		o: 'some base content\nshared line',
 	};
-	expect(merge(params)).toBe('remote additions');
+	expectMerge(params, '\nremote additions');
 });
 
 test('all-empty content succeeds and is identical', () => {
 	const params: MergeParams = { a: '', b: '', o: '' };
-	expect(merge(params)).toBe('');
+	expectMerge(params, '');
+});
+
+test('additions in one place both stay, each on lines of its own', () => {
+	const day = '# Monday\n\n- first\n';
+	const at = (text: string) => `${day}${text}`;
+	expectMerge({ a: at('- phone\n'), b: at('- laptop\n'), o: day }, at('- phone\n- laptop\n'));
+	expectMerge(
+		{ a: at('- both\n- phone\n'), b: at('- both\n- laptop\n'), o: day },
+		at('- both\n- phone\n- laptop\n'),
+	);
+	expectMerge({ a: 'I like red.', b: 'I like blue.', o: 'I like.' }, 'I like red blue.');
+});
+
+test('indents, line breaks and the end of the file survive a merge', () => {
+	const o = '- a\n    - one two three\n\tcode  \nlast\n';
+	const a = '- a\n    - one 2 three\n\tcode  \nlast\n';
+	const b = '- a\n    - one two 3\n\tcode  \nlast\n';
+	expectMerge({ a, b, o }, '- a\n    - one 2 3\n\tcode  \nlast\n');
+	expectMerge({ a: 'x  \ny', b: 'x\ny', o: 'x\ny!' }, 'x  \ny');
+});
+
+test('a line that one side removed and the other edited is a clash', () => {
+	const params = { a: 'a\n', b: 'a\nb and c\n', o: 'a\nb\n' };
+	expect(merge(params, 'a')).toStrictEqual({ clashes: 1, text: 'a\n' });
+	expect(merge(params, 'b')).toStrictEqual({ clashes: 1, text: 'a\nb and c\n' });
+	const words = { a: 'one three', b: 'one two! three', o: 'one two three' };
+	expect(merge(words, 'a')).toStrictEqual({ clashes: 1, text: 'one three' });
+	expect(merge(words, 'b')).toStrictEqual({ clashes: 1, text: 'one two! three' });
+});
+
+test('a line of code is never put together from two edits', () => {
+	const code = (line: string) => `Text\n\`\`\`js\n${line}\n\`\`\`\n`;
+	const params = { a: code('let a = 2;'), b: code('var a = 1;'), o: code('let a = 1;') };
+	expect(merge(params, 'a')).toStrictEqual({ clashes: 1, text: params.a });
+	expect(merge(params, 'b')).toStrictEqual({ clashes: 1, text: params.b });
+});
+
+test('whatever is edited, nothing that was written disappears without a clash', () => {
+	let seed = 7;
+	const pick = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
+	for (let round = 0; round < 3000; round++) {
+		const o = Array.from({ length: 1 + pick(6) }, (_, line) =>
+			Array.from({ length: pick(5) }, (__, word) => `o${line}${word}`).join(' '),
+		);
+		const edit = (name: string) => {
+			const lines = [...o];
+			const added: Array<string> = [];
+			for (let count = 1 + pick(3); count > 0; count--) {
+				const at = pick(lines.length + 1);
+				const text = `${name}${count}`;
+				const kind = pick(4);
+				if (kind === 0) lines.splice(at, 0, text);
+				else if (kind === 1) lines.splice(at, 1);
+				else {
+					const words = (lines[at] ?? '').split(' ').filter(Boolean);
+					words.splice(pick(words.length + 1), kind === 2 ? 0 : 1, text);
+					lines.splice(at, 1, words.join(' '));
+				}
+				added.push(text);
+			}
+			const text = lines.join('\n');
+			return { added: added.filter((word) => text.includes(word)), text };
+		};
+		const [mine, theirs] = [edit('a'), edit('b')];
+		const params = { a: mine.text, b: theirs.text, o: o.join('\n') };
+		const { clashes, text } = merge(params, 'a');
+		const words = text.split(/\s+/u);
+		for (const word of mine.added) expect(words).toContain(word);
+		if (!clashes) for (const word of theirs.added) expect(words).toContain(word);
+		expect(merge(params, 'b').clashes).toBe(clashes);
+		// The order of the sides changes only the order of what both added in one place.
+		expect(merge({ a: params.b, b: params.a, o: params.o }, 'b').clashes).toBe(clashes);
+	}
 });

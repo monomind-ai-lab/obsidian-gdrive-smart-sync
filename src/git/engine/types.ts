@@ -116,7 +116,7 @@ export const emptyState = (repoKey = ""): SyncState => ({
 	dirty: false,
 });
 
-export type ConflictChoice = "local" | "remote" | "keep-both" | "markers" | { custom: string };
+export type ConflictChoice = "local" | "remote" | "keep-both" | "markers" | "later" | { custom: string };
 
 export interface ConflictInfo {
 	path: string;
@@ -129,6 +129,12 @@ export interface ConflictInfo {
 	markers?: boolean;
 	localText: string | null;
 	remoteText: string | null;
+	/** The version both sides started from, when it is known and is text. */
+	baseText?: string;
+	localData: ArrayBuffer;
+	remoteData: ArrayBuffer;
+	/** Tells these two versions apart from later ones. */
+	version: string;
 	localSize: number;
 	remoteSize: number;
 }

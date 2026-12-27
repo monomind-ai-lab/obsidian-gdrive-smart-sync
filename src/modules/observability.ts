@@ -17,17 +17,8 @@ import roundPercent from '@/utils/round-percent';
 import { formatTime } from '@/utils/unit-converter';
 import type { Dispatch, On } from './event-bus';
 import type { Snippet, Translate } from './i18n';
+import type { SyncStage } from './progress-view';
 import type { SyncTerminateReason, TaskInfo } from './sync';
-
-export type SyncStage =
-	| 'none'
-	| 'walkingRemote'
-	| 'awaitingConfirmation'
-	| 'executing'
-	| 'completed'
-	| 'completedNoop'
-	| 'cancelled'
-	| 'failed';
 
 const MOBILE_SYNC_NOTICE_HIDE_DELAY = 2000;
 
@@ -168,9 +159,17 @@ export default class Observability {
 		let completedTasks = 0;
 		let updateInterval: number | undefined;
 		let currentTrigger = '';
+		let stageBefore: SyncStage = 'executing';
 		let currentCounts = emptyCounts();
 		let noticeTimeout: number | undefined;
 		let mobileSyncNotice: Notice | undefined;
+
+		const awaitAnswer = () => {
+			stageBefore = syncStage();
+			syncStage('awaitingConfirmation');
+		};
+		const advance = (current?: TaskInfo) =>
+			executionProgress({ completed: ++completedTasks, current, total: totalSyncTasks });
 
 		setupCommands();
 		setupStatus();
@@ -194,10 +193,10 @@ export default class Observability {
 					mobileSyncNotice ??= new Notice(progressText(), 0);
 				}
 			}),
-			on('requestConfirmDelete', () => syncStage('awaitingConfirmation')),
-			on('requestConfirmTasks', () => syncStage('awaitingConfirmation')),
-			on('requestConfirmMassDelete', () => syncStage('awaitingConfirmation')),
-			on('requestConfirmMassChange', () => syncStage('awaitingConfirmation')),
+			on('requestConfirmDelete', awaitAnswer),
+			on('requestConfirmTasks', awaitAnswer),
+			on('requestConfirmMassDelete', awaitAnswer),
+			on('requestConfirmMassChange', awaitAnswer),
 			on('executionStarted', (tasks) => {
 				currentCounts = countTasks(tasks.map((task) => task.name));
 				totalSyncTasks = tasks.length;
@@ -208,14 +207,13 @@ export default class Observability {
 			on('engineFollowed', () => syncStage('walkingRemote')),
 			on('taskFailed', () => void currentCounts.failed++),
 			on('remoteWalkProgress', (progress) => walkProgress(progress)),
-			on('taskCompleted', (current) => {
-				completedTasks += 1;
-				executionProgress({
-					completed: completedTasks,
-					current,
-					total: totalSyncTasks,
-				});
+			on('requestConflictChoice', awaitAnswer),
+			on('conflictChosen', () => syncStage(stageBefore)),
+			on('conflictHeld', () => {
+				currentCounts.conflicts--;
+				advance();
 			}),
+			on('taskCompleted', advance),
 			on('syncTerminated', (reason) => {
 				const { result } = reason;
 				if (mobileSyncNotice)
@@ -230,19 +228,20 @@ export default class Observability {
 					(currentTrigger === 'fileOpen' && result === 'noop');
 				if (!quiet) {
 					this.lastSyncTime = Date.now();
-					this.settings.lastSync = {
+					const ended = {
 						at: this.lastSyncTime,
 						...(reason.result === 'failed' ? { error: reason.error } : {}),
 						result: reason.result,
+					};
+					this.settings.lastSync = {
+						...ended,
 						...(this.settings.skipState.skipped.length
 							? { skipped: this.settings.skipState.skipped.length }
 							: {}),
 					};
 					addToHistory(settings.syncHistory, {
-						at: this.lastSyncTime,
+						...ended,
 						counts: currentCounts,
-						...(reason.result === 'failed' ? { error: reason.error } : {}),
-						result: reason.result,
 						trigger: currentTrigger,
 					});
 					void ctx.saveSettings();

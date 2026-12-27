@@ -15,6 +15,7 @@ const DEVICE_STATE = new Set([
 	'keptOnRemote',
 	'syncHistory',
 	'lastExport',
+	'waitingConflicts',
 ]);
 
 /** Secrets by module id, then by name. */

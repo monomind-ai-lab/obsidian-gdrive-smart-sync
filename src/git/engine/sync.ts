@@ -42,6 +42,8 @@ export interface SyncHost {
 	log(msg: string): void;
 	saveState(): Promise<void>;
 	askConflict(info: ConflictInfo): Promise<ConflictChoice>;
+	/** Whether these two versions were put off before, so they need not be downloaded again. */
+	conflictWaits?(path: string, version: string): boolean;
 	confirmDeletes(local: string[], remote: string[]): Promise<DeleteGuardChoice>;
 	/** Live set of paths edited since the last sync (optional: without it every scan is full). */
 	localChanges?(): LocalChanges;
@@ -1426,6 +1428,12 @@ export class SyncEngine {
 		recordWrite: (path: string, sha: string, data?: ArrayBuffer) => Promise<void>,
 	): Promise<void> {
 		const localPath = d.side === "remote" ? d.from : d.path;
+		const version = `${d.local} ${d.remote}`;
+		const wait = () => {
+			addSkip(report, d.path, "needsChoice", { host: this.gh.label });
+			next[d.from] = d.base;
+		};
+		if (this.s.conflictStrategy === "ask" && this.host.conflictWaits?.(d.path, version)) return wait();
 		await this.assertUnchanged(localPath);
 		if (d.side === "remote") await this.assertUnchanged(d.path);
 		const baseText = asText(d.from, await this.blob(d.from, d.base));
@@ -1435,8 +1443,27 @@ export class SyncEngine {
 		const remoteText = asText(d.path, remoteData);
 		const res = baseText !== null && localText !== null && remoteText !== null ? merge3(baseText, localText, remoteText, { local: `this device (${device})`, remote: this.gh.label }) : null;
 
-		if (res?.clean) {
-			const merged = encodeText(res.text);
+		let merged = res?.clean ? encodeText(res.text) : null;
+		if (!merged && this.s.conflictStrategy === "ask") {
+			const choice = await this.host.askConflict({
+				path: d.path,
+				remoteLabel: this.gh.label,
+				localText,
+				remoteText,
+				baseText: baseText ?? undefined,
+				localData,
+				remoteData,
+				version,
+				localSize: localData.byteLength,
+				remoteSize: remoteData.byteLength,
+			});
+			if (choice === "later") return wait();
+			if (typeof choice === "object") merged = encodeText(choice.custom);
+			else if (choice === "local") merged = localData;
+			else if (choice === "remote") merged = remoteData;
+			await this.assertUnchanged(localPath);
+		}
+		if (merged) {
 			const sha = await this.codec.storedSha(d.path, merged);
 			// Write the merged file first; the old one is only removed once its content is safe elsewhere.
 			await this.assertUnchanged(d.path);
@@ -1493,6 +1520,13 @@ export class SyncEngine {
 		recordWrite: (path: string, sha: string, data?: ArrayBuffer) => Promise<void>,
 	): Promise<void> {
 		const host = this.host;
+		const version = `${d.local} ${d.remote}`;
+		const wait = () => {
+			addSkip(report, d.path, "needsChoice", { host: this.gh.label });
+			if (d.base) next[d.path] = d.base;
+			else delete next[d.path];
+		};
+		if (this.s.conflictStrategy === "ask" && host.conflictWaits?.(d.path, version)) return wait();
 		await this.assertUnchanged(d.path);
 		const localData = await this.io.read(d.path);
 		const remoteData = await this.blob(d.path, d.remote);
@@ -1559,11 +1593,16 @@ export class SyncEngine {
 				remoteLabel: this.gh.label,
 				localText,
 				remoteText,
+				baseText: d.base ? (asText(d.path, await this.blob(d.path, d.base)) ?? undefined) : undefined,
+				localData,
+				remoteData,
+				version,
 				localSize: localData.byteLength,
 				remoteSize: remoteData.byteLength,
 			});
+			if (choice === "later") return wait();
 			if (typeof choice === "object") {
-				// Hand-picked result from the per-change conflict view.
+				// Both edits combined, by the host or with the user's choice.
 				const merged = encodeText(choice.custom);
 				const sha = await this.codec.storedSha(d.path, merged);
 				await this.assertUnchanged(d.path);
@@ -1572,7 +1611,7 @@ export class SyncEngine {
 				await queueUpload(d.path, merged, sha);
 				this.retryBase[d.path] = d.remote;
 				report.merged.push(d.path);
-				host.log(`Conflict on ${d.path}: resolved change by change.`);
+				host.log(`Conflict on ${d.path}: combined both versions.`);
 				return;
 			}
 			strategy = choice;

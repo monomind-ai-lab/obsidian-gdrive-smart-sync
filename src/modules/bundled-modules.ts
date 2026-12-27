@@ -5,7 +5,7 @@ import SmartMerge from '@/smart-merge';
 import type { Dispatch } from './event-bus';
 
 export type ModuleInstance = {
-	moduleSettings: object;
+	moduleSettings?: object;
 	/** Resets the module's settings that Reset to defaults may change. */
 	resetSettings?: () => void;
 	/** Defaults a settings export may leave out; any other module setting always travels. */
@@ -54,9 +54,8 @@ export default class BundledModules {
 		for (const [id, ctor] of Object.entries(BUNDLED_MODULES)) {
 			__addModule__(ctor as never);
 			const instance: ModuleInstance = __getModule__(ctor as never);
-			const saved = modules[id];
-			if (saved) Object.assign(instance.moduleSettings, saved);
-			modules[id] = instance.moduleSettings;
+			if (instance.moduleSettings)
+				modules[id] = Object.assign(instance.moduleSettings, modules[id]);
 			allModules.add(ctor);
 			this.loadedModules.set(id, ctor);
 			dispatch('moduleLoaded', id);

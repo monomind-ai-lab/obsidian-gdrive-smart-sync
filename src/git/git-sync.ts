@@ -39,8 +39,6 @@ export type LastGitSync = {
 	at: number;
 	error?: string;
 	skipped: number;
-	/** Files a backup held back, because they also changed in the repository. */
-	waiting?: number;
 };
 
 export type GitSyncContext = {
@@ -84,16 +82,15 @@ class DescribedError extends Error {
 	override name = 'DescribedError';
 }
 
-/** The files a backup held back, apart from the rest it left out. */
-const countWaiting = ({ skipNotes = [] }: SyncReport) =>
-	skipNotes.filter(({ code }) => code === 'changedThere').length;
-
 const describe = (error: unknown, service: string) =>
 	error instanceof DescribedError ? error.message : localizeError(error, service);
 
-/** Files the engine left out, with the reason, except those it was told to leave out. */
+/** Not left out: deselected by the user, or waiting for the user's choice. */
+const HELD_BACK = new Set(['changedThere', 'deferred', 'needsChoice']);
+
+/** Files the engine left out, with the reason. */
 const leftOut = ({ skipNotes = [], skipped }: SyncReport) =>
-	skipped.filter((_, index) => skipNotes[index]?.code !== 'deferred');
+	skipped.filter((_, index) => !HELD_BACK.has(skipNotes[index]?.code));
 
 /**
  * Deletions the user declined: without a record of them, the next pass sees files that
@@ -150,7 +147,9 @@ export default class GitSync {
 		try {
 			const session = await this.open(request);
 			if (pulls) return await this.pull(session, request);
-			return mode === 'both' ? await this.backUp(session) : await this.sync(session, request);
+			return mode === 'both'
+				? await this.backUp(session, request)
+				: await this.sync(session, request);
 		} catch (error) {
 			if (
 				request.isCancelled() ||
@@ -255,6 +254,7 @@ export default class GitSync {
 					});
 					return agreed ? 'proceed' : 'skip';
 				},
+				desk: request.desk,
 				hadVersion: (path, sha) => had?.[path]?.includes(sha) ?? false,
 				isStopped: () => request.isCancelled() || ctx.isDisposed(),
 				log,
@@ -269,7 +269,8 @@ export default class GitSync {
 				repository,
 				rules: ctx.rules(),
 				saveState,
-				// The setting is hidden with a backup, so a pull uses the choice that loses nothing.
+				service: HOST_NAMES[repository.host],
+				// The setting is hidden with a backup, so a pull merges and asks.
 				settings: pulls ? { conflicts: 'auto' } : ctx.settings,
 				state,
 			}),
@@ -293,7 +294,10 @@ export default class GitSync {
 	};
 
 	/** Makes the repository a copy of the vault. Nothing in the vault changes. */
-	private readonly backUp = async ({ engine }: Session): Promise<SyncTerminateReason> => {
+	private readonly backUp = async (
+		{ engine }: Session,
+		{ desk }: SyncEngineRequest,
+	): Promise<SyncTerminateReason> => {
 		const { dispatch, rules, saveLast, translate } = this.ctx;
 		// Files deleted here but kept on Drive are kept in the backup too.
 		const defer = new Set(
@@ -310,8 +314,10 @@ export default class GitSync {
 			throw new DescribedError(`${task.key}: ${error}`);
 		}
 		await this.store().set(HAD_KEY, {});
-		const waiting = countWaiting(report);
-		saveLast({ at: Date.now(), skipped: skipped.length - waiting, waiting });
+		// These changed in the repository too. Only a pull may settle that, with the user there.
+		for (const { code, path } of report.skipNotes ?? [])
+			if (code === 'changedThere') desk.hold(path, 'pull');
+		saveLast({ at: Date.now(), skipped: skipped.length });
 		return { result: report.upToDate ? 'noop' : 'completed' };
 	};
 
@@ -356,7 +362,7 @@ export default class GitSync {
 	 */
 	private readonly pull = async (
 		{ approved, engine, state }: Session,
-		{ confirmTasks }: SyncEngineRequest,
+		{ confirmTasks, desk, options }: SyncEngineRequest,
 	): Promise<SyncTerminateReason> => {
 		const { rules, settings, translate } = this.ctx;
 		const service = HOST_NAMES[settings.host];
@@ -370,13 +376,17 @@ export default class GitSync {
 		const isKept = (path: string) =>
 			path in keptOnRemote && !(path in state.base) && !gone.has(path);
 		const incoming = toPlannedChanges(decisions, translate).filter(
-			(change) => isIncoming(change) && !isKept(change.key),
+			(change) =>
+				isIncoming(change) &&
+				!isKept(change.key) &&
+				// Choosing brings in only the files that wait for it, which needs no review.
+				(!options.choose || change.paths().some(desk.isKnown)),
 		);
 		if (!incoming.length) {
-			new Notice(translate('pullNothing', service));
+			if (!options.choose) new Notice(translate('pullNothing', service));
 			return { result: 'noop' };
 		}
-		const chosen = new Set(await confirmTasks(incoming));
+		const chosen = new Set(options.choose ? incoming : await confirmTasks(incoming));
 		const taken = incoming.filter((change) => chosen.has(change));
 		const only = new Set(taken.flatMap((change) => change.paths()));
 		if (!only.size) return { result: 'noop' };

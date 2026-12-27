@@ -30,6 +30,7 @@ const settings = {
 	skipState: { failures: {}, skipped: [] as Array<string> },
 	startupSync: { enabled: true, value: 1 },
 	syncOnLeave: true,
+	waitingConflicts: {},
 };
 
 function buildTab(engine?: { destination: () => string }) {
@@ -79,6 +80,7 @@ test('the main screen keeps daily settings and links to the sub-pages', () => {
 	// Grouped by purpose: how it syncs, deletions, then more pages, help and the footer.
 	expect(names(top)).toStrictEqual([
 		'lastSync',
+		'filesWaiting',
 		'backend',
 		'howItSyncs',
 		'deletions',

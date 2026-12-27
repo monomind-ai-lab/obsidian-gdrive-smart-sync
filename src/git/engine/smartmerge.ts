@@ -150,7 +150,7 @@ interface Doc {
 	body: string;
 }
 
-function splitFrontmatter(t: string): Doc {
+export function splitFrontmatter(t: string): Doc {
 	const m = /^---\r?\n([\s\S]*?\r?\n)?---[ \t]*(\r?\n|$)/.exec(t);
 	if (!m) return { fm: null, body: t };
 	return { fm: m[1] ?? "", body: t.slice(m[0].length) };
@@ -218,7 +218,7 @@ function mergeSets(b: string[], l: string[], r: string[]): string[] {
 	return out;
 }
 
-function mergeFrontmatter(b: string, l: string, r: string): string | null {
+export function mergeFrontmatter(b: string, l: string, r: string): string | null {
 	const B = entries(b);
 	const L = entries(l);
 	const R = entries(r);

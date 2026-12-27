@@ -76,7 +76,9 @@ test('the command syncs only the open note and says so', async () => {
 	expect(runs).toHaveLength(0);
 	command.checkCallback(false);
 	await flush();
-	expect(runs).toStrictEqual([{ options: { only: 'notes/a.md' }, trigger: 'file' }]);
+	expect(runs).toStrictEqual([
+		{ options: { choose: true, only: 'notes/a.md' }, trigger: 'file' },
+	]);
 	expect(notices).toStrictEqual(['fileSynced notes/a.md']);
 });
 

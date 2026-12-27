@@ -336,32 +336,57 @@ same edit. Only _Bidirectional_ produces conflicts. The strategy is also
 per-device, so if two devices resolve the same conflict differently the vault
 ends up with whatever each device decided.
 
-| Strategy                 | What happens to your two versions                                                                                                                                           | Anything lost?                                        |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| **Rename and keep both** | If the bytes are identical, nothing happens. Otherwise the version with the newer modified time keeps the name and the other is saved as `note.conflict.md`, on both sides. | No.                                                   |
-| **Smart merge**          | Three-way merge of the two versions against the copy from the last sync. Non-overlapping edits are combined; overlapping ones are kept side by side and marked in the text. | No, but the merged file needs a read-through.         |
-| **Latest survives**      | The version with the newer modified time is copied over the other one.                                                                                                      | Yes, the older version, without a prompt.             |
-| **Keep local**           | The vault version is uploaded over the Drive version.                                                                                                                       | Yes, the Drive version.                               |
-| **Keep remote**          | The Drive version is downloaded over the vault version.                                                                                                                     | Yes, the vault version.                               |
-| **Skip**                 | Nothing. The file is left alone on both sides and no record is written, so the next sync sees the same conflict again.                                                      | No, but the two sides stay out of sync until you act. |
+| Strategy                 | What happens to your two versions                                                                                                                                                              | Anything lost?                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **Rename and keep both** | For users who want a second file every time. The version with the newer modified time keeps the name and the other is saved as `note.conflict.md`, on both sides, or under the next free name. | No.                                                   |
+| **Smart merge**          | Combines the two versions, using the copy from the last sync. Non-overlapping edits are combined; where they clash, the file waits until you choose.                                           | No. The version you do not keep is replaced.          |
+| **Latest survives**      | The version with the newer modified time is copied over the other one.                                                                                                                         | Yes, the older version, without a prompt.             |
+| **Keep local**           | The vault version is uploaded over the Drive version.                                                                                                                                          | Yes, the Drive version.                               |
+| **Keep remote**          | The Drive version is downloaded over the vault version.                                                                                                                                        | Yes, the vault version.                               |
+| **Skip**                 | Nothing. The file is left alone on both sides and no record is written, so the next sync sees the same conflict again.                                                                         | No, but the two sides stay out of sync until you act. |
 
 Notes that matter in practice:
 
 - Modified times come from two different machines. A device with a wrong clock
   can make an old edit look newer, which is why _Latest survives_ is not the
   default.
-- **Smart merge** only works on `.md` and `.markdown` files and only with a
-  base to merge against. It keeps a copy of every synced markdown file while
-  it is the selected strategy, so it has no base for files synced before you
-  turned it on, and for those it falls back to _Rename and keep both_. Binary
-  files always fall back too.
-- Smart merge writes the overlapping parts wrapped in `<mark>` tags, which
-  render as highlights in Obsidian. The tags are set under _Merge markers_,
-  which shows below the options on the Conflict resolve strategy page while
-  Smart merge is selected.
+- Smart merge and _Rename and keep both_ do nothing when both versions have the
+  same contents.
+- **Smart merge** combines `.md`, `.markdown` and `.canvas` files. Properties are
+  merged by name, and of two _last modified_ properties the later one stays. It
+  needs the text from the last sync, which it keeps on the device for each of
+  these files while it is the selected strategy. Without it, and for every other
+  kind of file, any difference is yours to choose.
+- _Skip_ is the safe choice while you investigate: it never writes, but the
 - _Skip_ is the safe choice while you investigate: it never writes, but the
   conflict is reported on every sync until the strategy changes or one side
   stops differing.
+
+### Choosing between versions
+
+Smart merge never makes a second file or writes markers into a note. A file it
+cannot combine stays as it is on both sides, and everything else keeps syncing.
+
+- A notice that stays until you tap it says _1 file needs your choice_, also on
+  phones. The same line is at the top of the settings, and the command **Choose
+  between versions** does the same as its **Choose** button.
+- The screen shows this device's version and the other one, side by side or, on a
+  phone, below each other. Only the passages that differ are shown, with the
+  words marked. Edits that did not clash are already in both. Images are shown;
+  other files show their date and size.
+- **Keep this device's** or **Keep Google Drive's** replaces the other version
+  everywhere. **Keep both files** saves the other one next to it as
+  `note.conflict.md` (with GitHub, the name holds the device and the time).
+  **Decide later** changes nothing.
+- **Do the same for the other files that wait** answers the rest at once, which
+  helps on a first sync between two copies that differ.
+- Automatic syncs never open the screen. If a file changes while the screen is
+  open, the choice is not used and the file waits again.
+- What waits is remembered per device. It is settled as soon as the two sides are
+  the same again, for example after a choice on another device.
+
+With GitHub it works the same way. With both syncs on, choosing also pulls the
+files that wait from the repository.
 
 ## Settings
 
@@ -406,12 +431,12 @@ The main screen is grouped by purpose:
 
 ### General
 
-| Setting                   | Default       | Recommended   | What it does                                                                                                                                                                                                                                                                        |
-| ------------------------- | ------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Last sync                 | none          | none          | When this device last synced and how it ended, with a **Start sync** button that runs one now (greyed out while a sync is running).                                                                                                                                                 |
-| Storage backend           | Google Drive  | Google Drive  | The only backend, so the row is hidden. It appears once a second backend exists. The connection check is on the Google account page.                                                                                                                                                |
-| Sync strategy             | Bidirectional | Bidirectional | Which direction files move in. _Mirror local_ / _Mirror remote_ make one side an exact copy of the other and delete the rest, so keep them for repairs. See [Sync strategies](#sync-strategies).                                                                                    |
-| Conflict resolve strategy | Smart merge   | Smart merge   | What happens when both sides changed the same file. The default merges Markdown edits and keeps both versions of anything it cannot merge; _Latest survives_, _Keep local_ and _Keep remote_ silently discard one. See [Conflict resolve strategies](#conflict-resolve-strategies). |
+| Setting                   | Default       | Recommended   | What it does                                                                                                                                                                                                                                                          |
+| ------------------------- | ------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Last sync                 | none          | none          | When this device last synced and how it ended, with a **Start sync** button that runs one now (greyed out while a sync is running).                                                                                                                                   |
+| Storage backend           | Google Drive  | Google Drive  | The only backend, so the row is hidden. It appears once a second backend exists. The connection check is on the Google account page.                                                                                                                                  |
+| Sync strategy             | Bidirectional | Bidirectional | Which direction files move in. _Mirror local_ / _Mirror remote_ make one side an exact copy of the other and delete the rest, so keep them for repairs. See [Sync strategies](#sync-strategies).                                                                      |
+| Conflict resolve strategy | Smart merge   | Smart merge   | What happens when both sides changed the same file. The default merges edits to a note and lets you choose where they clash; _Latest survives_, _Keep local_ and _Keep remote_ silently discard one. See [Conflict resolve strategies](#conflict-resolve-strategies). |
 
 ### Google Drive
 
@@ -523,8 +548,8 @@ and the **Pull** button in the settings do this, in one sync:
 1. Drive syncs, so the vault is up to date before it is compared.
 2. You review what changed in the repository: new files, edits, moves and
    deletions. Anything you turn off stays out and is offered again next time.
-3. What you kept comes into the vault. Edits on both sides are merged; what
-   cannot be merged is kept twice. Deleted files go to the trash you chose in
+3. What you kept comes into the vault. Edits on both sides are merged; where
+   they clash, you [choose](#choosing-between-versions). Deleted files go to the trash you chose in
    Obsidian.
 4. Drive syncs again, so your other devices get it, and the repository gets
    its copy as usual.
@@ -541,17 +566,17 @@ With Google Drive and GitHub both on:
 
 | Situation                                                                                     | What happens                                                                                                                                                         | Handled    |
 | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| A note is edited in the vault and in the repository                                           | The copy of that note waits, and **Connection** in the settings says so. A pull merges both edits, or keeps two notes.                                               | Yes        |
+| A note is edited in the vault and in the repository                                           | The copy of that note waits, and _1 file needs your choice_ shows. **Choose**, or a pull, merges both edits and asks only where they clash.                          | Yes        |
 | A note is edited in the vault and deleted in the repository                                   | The edit wins: the note goes back to the repository.                                                                                                                 | Yes        |
 | A note is deleted in the vault and edited in the repository                                   | The review offers the edited note. Turned off, it stays deleted in the vault.                                                                                        | You decide |
-| A note is renamed on one side and edited on the other                                         | The copy waits. A pull gives one note with the new name and the edit, unless the two versions differ too much to be recognised.                                      | Yes        |
+| A note is renamed on one side and edited on the other                                         | The copy waits. **Choose**, or a pull, gives one note with the new name and the edit, unless the two versions differ too much to be recognised.                      | Yes        |
 | A deletion or rename is pulled while _Never delete on Drive_ is on (the default)              | It is gone from this vault. Drive and your other devices keep the file, or its old name, until you pull there too. With the switch off, Drive deletes it everywhere. | Partly     |
 | A file deleted in the repository, on a device that has no record of it there                  | A new device, or one whose sync records were cleared, takes it for a new file and uploads it again. Pull on another device first.                                    | No         |
-| A file is written again in the repository under the name of one that is still kept on Drive   | After the pull you can get two notes: the new one and the one Drive kept.                                                                                            | Partly     |
-| The same note is edited on two devices, and Drive merges it, before the first backup finishes | The copy can wait for a pull although nobody edited the repository. The pull merges it, or keeps two notes.                                                          | Partly     |
+| A file is written again in the repository under the name of one that is still kept on Drive   | The new file replaces the one Drive kept.                                                                                                                            | Yes        |
+| The same note is edited on two devices, and Drive merges it, before the first backup finishes | The copy can wait for a pull although nobody edited the repository. The pull merges it, or asks.                                                                     | Partly     |
 | Another device syncs while you pull                                                           | Drive settles it like any two edits, with your conflict strategy.                                                                                                    | Yes        |
 | Files over 50 MB, hidden files and filtered files                                             | They are on Drive only, so the repository is not a complete copy.                                                                                                    | By design  |
-| One device uses GitHub mode and another Google Drive and GitHub                               | The same change arrives twice, by two ways, which can give conflict copies. Use the same mode on every device.                                                       | No         |
+| One device uses GitHub mode and another Google Drive and GitHub                               | The same change arrives twice, by two ways, so you can be asked to choose for nothing. Use the same mode on every device.                                            | No         |
 | Another tool, such as Obsidian Git or the Google Drive app, syncs the same vault folder       | Smart Sync cannot see it and may take its half-finished changes for edits. Turn the other tool off.                                                                  | No         |
 
 ### Set up a repository
@@ -576,16 +601,16 @@ a message about the token until you enter a new one.
 
 ### Settings
 
-| Setting                   | Default        | What it does                                                                                                                                                      |
-| ------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Service                   | GitHub         | The kind of server. Public services are recognised from the address.                                                                                              |
-| Repository                | none           | Its `https` address, or `owner/name`.                                                                                                                             |
-| Access token              | none           | In the device's secure storage, one per server. It travels in a settings export only with the sign-ins included.                                                  |
-| Branch                    | default branch | Another branch of the repository; it is created if it does not exist.                                                                                             |
-| Conflicts                 | Merge          | GitHub mode only. Edits to different lines are merged, and what cannot be merged is kept twice. Or always keep both, the vault version or the repository version. |
-| Allow a public repository | off            | Off, a sync with a public repository fails before anything is sent. Checked once each time Obsidian starts, and when these settings change.                       |
-| Pull                      | none           | With both only. See [Pull with both](#pull-with-both).                                                                                                            |
-| Connection                | none           | How the last sync with the repository went and how many files were left out. **Test** checks the token and whether the repository is private.                     |
+| Setting                   | Default        | What it does                                                                                                                                  |
+| ------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Service                   | GitHub         | The kind of server. Public services are recognised from the address.                                                                          |
+| Repository                | none           | Its `https` address, or `owner/name`.                                                                                                         |
+| Access token              | none           | In the device's secure storage, one per server. It travels in a settings export only with the sign-ins included.                              |
+| Branch                    | default branch | Another branch of the repository; it is created if it does not exist.                                                                         |
+| Conflicts                 | Smart merge    | GitHub mode only. Both edits are combined, and you choose where they clash. Or always keep both, the vault version or the repository version. |
+| Allow a public repository | off            | Off, a sync with a public repository fails before anything is sent. Checked once each time Obsidian starts, and when these settings change.   |
+| Pull                      | none           | With both only. See [Pull with both](#pull-with-both).                                                                                        |
+| Connection                | none           | How the last sync with the repository went and how many files were left out. **Test** checks the token and whether the repository is private. |
 
 ### What to expect
 
@@ -614,7 +639,7 @@ a message about the token until you enter a new one.
 ## Sync behavior
 
 - **Conflicts:** Smart merge by default (`smartMerge`): Markdown edits are
-  merged, and anything it cannot merge keeps both versions; the alternatives
+  merged, and a file whose edits clash waits for your choice; the alternatives
   are described under
   [Conflict resolve strategies](#conflict-resolve-strategies).
 - **Deletes:** remote deletions require confirmation during automatic sync
@@ -799,7 +824,7 @@ real devices:
   Drive_, the Google Drive group, the sub-page entries, the Help row and the
   version footer all show; labels (Match, Speed) sit next to their names.
 - **Strategy pages**: pick every option twice; each row keeps one radio, the
-  entry value and warning follow, _Merge markers_ shows only with Smart merge.
+  entry value and warning follow.
 - **Google account**: client ID and secret save on blur; Connect with an empty
   field shows a notice and focuses it; a malformed or `drive.file` token is
   rejected; a good token shows _Connected as_; **Forget on this device**
@@ -808,7 +833,8 @@ real devices:
 - **Sync**: a manual sync shows the confirm dialog (file tree, **Select all**,
   dimmed deselected rows) and progress; a note created in Obsidian reaches
   Drive; a file added to the Drive folder by another app reaches the vault;
-  edits on both sides end merged or as a kept copy.
+  edits to different lines on both sides end merged; edits to the same line show
+  _1 file needs your choice_, and each button of the screen does what it says.
 - **Safety**: deleting 60 files in `test-files` triggers the mass-deletion
   question; _Keep them_ brings them back. Last sync shows a readable error
   when offline.

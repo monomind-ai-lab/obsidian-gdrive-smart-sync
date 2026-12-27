@@ -5,7 +5,7 @@ import type { GlobMatchRule, TogglableValue } from '@/types';
 import { prepareGlobMatch } from '@/utils/glob-match';
 import untilTrue from '@/utils/until-true';
 import type { Dispatch } from './event-bus';
-import type { SyncStage } from './observability';
+import type { SyncStage } from './progress-view';
 import type { SyncOptions, SyncTerminateReason } from './sync';
 
 const LEAVE_SYNC_COOLDOWN = 60_000;
