@@ -2,22 +2,19 @@
 
 ## Install
 
-Install Smart Sync from the
-[Obsidian Community directory](https://community.obsidian.md/plugins/gdrive-smart-sync),
-or in Obsidian: **Settings → Community plugins → Browse**, search for
-**Smart Sync**, then **Install** and **Enable**. Obsidian keeps it updated.
-
-### Pre-releases with BRAT
-
-Pre-releases (versions such as `0.5.0-beta.1`) are published on GitHub only.
-To try one, use [BRAT](https://github.com/TfTHacker/obsidian42-brat):
+Smart Sync is not in Obsidian's community directory. Install it with
+[BRAT](https://github.com/TfTHacker/obsidian42-brat), which also keeps it updated:
 
 1. Install and enable BRAT from Community plugins.
 2. BRAT → **Add beta plugin** → `https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync`.
-3. Enable **Smart Sync** in Community plugins.
+3. Enable **Smart Sync for Google Drive** in Community plugins.
 
-BRAT installs the files attached to the latest GitHub release, pre-releases
-included, and can keep them updated.
+BRAT installs the files attached to the latest GitHub release. Versions such as
+`0.5.0-beta.1` are pre-releases.
+
+Without BRAT, download `main.js`, `manifest.json` and `styles.css` from the
+[latest release](https://github.com/monomind-ai-lab/obsidian-gdrive-smart-sync/releases/latest)
+into `.obsidian/plugins/gdrive-smart-sync/` in your vault, and enable the plugin.
 
 ## Setup
 

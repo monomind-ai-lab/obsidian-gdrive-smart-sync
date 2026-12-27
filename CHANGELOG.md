@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file. The Google
 Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
 [its changelog](https://github.com/mmayadag/drive-bridge/blob/main/CHANGELOG.md).
 
-## v0.1.0 - Unreleased
+## v0.1.0 - 2026-12-28
 
 The first version of Smart Sync, made from Drive Bridge 0.5.7 and the engine of
 Vault Sync for Git 1.8.0. This is an early version: keep a separate backup of your
