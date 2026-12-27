@@ -24,8 +24,8 @@ _Sync this file_ syncs just the open note, from its header or the file menu.
 A manual sync can list every planned change for you to confirm first, and
 undo any one of them: keep the other side's version, or bring a deleted file
 back.
-On a large Drive, _Changes only_ asks Drive what changed instead of listing
-everything each time, with a full scan once a day to be safe.
+Each sync lists the vault's folder on Drive. For a large vault, _Changes only_ asks
+Drive what changed instead, with a full scan once a day to be safe.
 Details: [Sync strategies](TECHNICAL.md#sync-strategies),
 [Sync behavior](TECHNICAL.md#sync-behavior).
 

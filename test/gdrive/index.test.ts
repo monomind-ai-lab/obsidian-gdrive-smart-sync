@@ -179,18 +179,18 @@ test('importing a refresh token without a client reports an invalid token', asyn
 	expect(requests).toHaveLength(0);
 });
 
-test('a fresh install asks Drive only for changes; its first sync is a full scan (fs.test)', () => {
+test('a fresh install lists the whole vault folder at every sync', () => {
 	const { gdrive } = setup();
-	expect(gdrive.moduleSettings.remoteScan).toBe('changes');
+	expect(gdrive.moduleSettings.remoteScan).toBe('full');
 });
 
-test('resetSettings restores trash and changes-only scans but keeps the account and folder', () => {
+test('resetSettings restores trash and full scans but keeps the account and folder', () => {
 	const { gdrive } = setup();
 	Object.assign(gdrive.moduleSettings, {
 		accountEmail: 'me@test',
 		baseDirectory: 'Notes/',
 		clientId: 'client',
-		remoteScan: 'full',
+		remoteScan: 'changes',
 		useTrash: false,
 		userId: 'perm-1',
 	});
@@ -199,7 +199,7 @@ test('resetSettings restores trash and changes-only scans but keeps the account 
 		accountEmail: 'me@test',
 		baseDirectory: 'Notes/',
 		clientId: 'client',
-		remoteScan: 'changes',
+		remoteScan: 'full',
 		useTrash: true,
 		userId: 'perm-1',
 	});

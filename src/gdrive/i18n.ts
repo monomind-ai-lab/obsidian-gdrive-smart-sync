@@ -109,7 +109,7 @@ const en: GdriveTranslations = {
 	remoteScan: 'Drive scan',
 	remoteScanChanges: 'Changes only',
 	remoteScanDescription:
-		'Changes only asks Drive what changed since the last sync, much faster on a large vault. It still lists the whole vault folder once a day and whenever Drive cannot say what changed.',
+		'Full scan lists the vault folder at every sync. Changes only asks Drive what changed since the last sync, which is faster on a large vault but not yet tested as much. It still does a full scan once a day.',
 	remoteScanFull: 'Full scan',
 	setUpAnotherDevice: 'Set up another device',
 	setUpAnotherDeviceDescription:

@@ -44,7 +44,8 @@ vault, and read the known limits below.
 
 - Tested on two Macs that sync small vaults by hand with Google Drive's **Full scan**. Not
   yet tested on real phones, on Windows, with very large vaults, or with a connection that
-  drops during a sync. The default **Changes only** scan is tested only in simulations.
+  drops during a sync. **Full scan** is the default; the other setting,
+  **Changes only**, is tested only in simulations.
 - If you delete a folder in Google Drive itself, only the latest edits in it are
   protected: those of a device's last sync, or of about the last 10 minutes. Everything
   is in Drive's trash for 30 days.

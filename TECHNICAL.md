@@ -469,7 +469,7 @@ The main screen is grouped by purpose:
 | Set up another device | —             | —                    | On the Google account page once connected, with the client on this device: **Export settings**, to import with _Set up from another device_.                                                                                                                                                                                                                                                                                                                          |
 | Base directory        | vault name    | same on every device | Drive folder that holds the vault. The folder button next to it browses your Drive and can create a folder. Every device syncing this vault must use the same one.                                                                                                                                                                                                                                                                                                    |
 | Delete to trash       | on            | on                   | Deletions go to Drive's trash (kept 30 days) instead of being permanent.                                                                                                                                                                                                                                                                                                                                                                                              |
-| Drive scan            | Changes only  | Changes only         | How the Drive side is listed each sync. See _Drive scan_ under [Sync behavior](#sync-behavior).                                                                                                                                                                                                                                                                                                                                                                       |
+| Drive scan            | Full scan     | Full scan            | How the Drive side is listed each sync. See _Drive scan_ under [Sync behavior](#sync-behavior).                                                                                                                                                                                                                                                                                                                                                                       |
 
 ### Features
 
@@ -727,10 +727,12 @@ a message about the token until you enter a new one.
   adopts the tag it finds; a folder already tagged for a different vault, or
   found only in the trash, fails the sync with a clear message rather than
   being taken over or recreated.
-- **Drive scan:** _Full scan_ lists the whole vault folder each sync, up to
+- **Drive scan:** _Full scan_, the default, lists the whole vault folder each sync, up to
   50 folders per request; the rest of your Drive is never listed.
   _Changes only_ keeps that list on the device (IndexedDB, with a Drive
-  changes token) and asks Drive only what changed since. A folder new to the
+  changes token) and asks Drive only what changed since. Google answers
+  that for the whole account, names included; the plugin keeps only what is in the
+  vault's folder. A folder new to the
   list, such as one restored from the trash, is listed with its contents. It
   falls back to a full scan on the first sync, once a day, for another
   account or folder, and whenever Drive rejects the token or a changes page fails.

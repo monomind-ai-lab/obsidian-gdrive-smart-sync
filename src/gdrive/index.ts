@@ -44,7 +44,7 @@ export type GdriveSettings = {
 
 /** What Reset to defaults puts back; everything else ties the device to its Drive. */
 const PREFERENCES: Pick<GdriveSettings, 'remoteScan' | 'useTrash'> = {
-	remoteScan: 'changes',
+	remoteScan: 'full',
 	useTrash: true,
 };
 
