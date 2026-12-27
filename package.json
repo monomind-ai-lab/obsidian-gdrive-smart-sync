@@ -24,17 +24,17 @@
 		"visual": "bun scripts/visual-check.ts"
 	},
 	"devDependencies": {
-		"@obsidian-typings/obsidian-public-latest": "^6.37.0",
-		"@types/bun": "^1.4.2",
+		"@obsidian-typings/obsidian-public-latest": "^6.69.0",
+		"@types/bun": "^1.5.0",
 		"@types/jsdom": "^30.0.0",
 		"esbuild": "^0.28.2",
-		"fake-indexeddb": "^6.2.5",
-		"jsdom": "^30.1.1",
-		"obsidian": "^1.13.1",
-		"oxfmt": "^0.70.0",
-		"oxlint": "^1.85.0",
-		"oxlint-tsgolint": "^7.0.2002",
-		"typescript": "^7.0.2"
+		"fake-indexeddb": "^6.2.9",
+		"jsdom": "^31.3.0",
+		"obsidian": "^1.16.0",
+		"oxfmt": "^0.84.0",
+		"oxlint": "^1.99.0",
+		"oxlint-tsgolint": "^7.1.2000",
+		"typescript": "^7.1.2"
 	},
 	"overrides": {
 		"moment": "^2.31.0"
