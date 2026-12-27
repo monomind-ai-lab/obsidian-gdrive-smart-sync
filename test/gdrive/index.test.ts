@@ -247,6 +247,21 @@ test('the backend builds a Drive file system that logs through the event bus', (
 	gdrive.dispose();
 });
 
+test('listing a folder on Drive reports its progress, and an account counts as connected once signed in', async () => {
+	const { gdrive, logs, remoteFs, secrets } = setup();
+	Object.assign(gdrive.moduleSettings, { remoteScan: 'full', userId: 'perm-1' });
+	gdrive.start();
+	const entry = remoteFs.get('gdrive');
+	expect(entry?.isConnected?.()).toBe(false);
+	secrets.set(REFRESH_ID, 'token');
+	expect(entry?.isConnected?.()).toBe(true);
+	const answer = { json: () => ({ files: [] }), status: 200 };
+	const fs = entry?.instantiate((() => Promise.resolve(answer)) as never);
+	expect(await fs?.list('/', () => 'advance')).toStrictEqual([]);
+	expect(logs).toContainEqual(['remoteWalkProgress', expect.anything()]);
+	gdrive.dispose();
+});
+
 test('the folder wrapper only scopes a Drive file system', () => {
 	const { gdrive, remoteFs, wrappers } = setup();
 	gdrive.start();

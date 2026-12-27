@@ -559,3 +559,13 @@ test('a sync that leaves files waiting for a choice does not claim all is in syn
 	expect(settings.lastSync?.result).toBe('completed');
 	expect(settings.syncHistory[0].result).toBe('completed');
 });
+
+test('a note held for a choice counts as handled, and is left out of the conflicts', () => {
+	const { emit, settings } = setup();
+	emit('syncStarted', { trigger: 'manual' });
+	emit('executionStarted', [{ name: 'resolveConflict' }, { name: 'resolveConflict' }]);
+	emit('conflictHeld', 'a.md');
+	emit('taskCompleted', { key: 'b.md' });
+	emit('syncTerminated', { result: 'completed' });
+	expect(settings.syncHistory.at(-1)?.counts).toMatchObject({ conflicts: 1, failed: 0 });
+});

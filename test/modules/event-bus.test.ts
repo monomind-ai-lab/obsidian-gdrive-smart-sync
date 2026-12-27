@@ -142,3 +142,13 @@ test('dispose does nothing extra when already idle', () => {
 
 	expect(cancelled).toBe(false);
 });
+
+test('the log says which notes wait for a choice, and what was chosen', () => {
+	const { bus, dispatch } = setup();
+	dispatch('syncStarted', { trigger: 'manual' });
+	dispatch('conflictHeld', 'note.md');
+	dispatch('conflictChosen', { choice: 'both' });
+	const logs = bus.root.getLogs();
+	expect(logs).toContain('`note.md` waits for your choice.');
+	expect(logs).toContain('Chosen: both.');
+});

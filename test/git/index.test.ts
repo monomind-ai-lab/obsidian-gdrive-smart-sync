@@ -260,3 +260,16 @@ test('the Push and Pull buttons do what the commands do, and syncs wait for them
 		['push', { push: true }],
 	]);
 });
+
+test('how a sync went is kept on this device, with the time of the last push', async () => {
+	const { app, engine } = setup();
+	app.saveLocalStorage('gdrive-smart-sync-git-last', { at: 1, pushedAt: 1, skipped: 0 });
+	expect(await engine.run({ isCancelled: () => false, options: {} } as never)).toEqual({
+		error: en.repositoryMissing,
+		result: 'failed',
+	});
+	expect(app.loadLocalStorage('gdrive-smart-sync-git-last')).toMatchObject({
+		error: en.repositoryMissing,
+		pushedAt: 1,
+	});
+});
