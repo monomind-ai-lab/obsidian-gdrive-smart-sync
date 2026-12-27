@@ -102,10 +102,14 @@ export default class GitHubServer {
 			const shas = [url.searchParams.get('sha') ?? ''];
 			for (const sha of shas) shas.push(...(this.commits.get(sha)?.parents ?? []));
 			return json(
-				shas.map((sha) => ({
-					commit: { tree: { sha: this.commits.get(sha)?.tree } },
-					sha,
-				})),
+				shas.map((sha) => {
+					const { message, parents, tree } = this.commits.get(sha) ?? {};
+					return {
+						commit: { message, tree: { sha: tree } },
+						parents: parents?.map((parent) => ({ sha: parent })),
+						sha,
+					};
+				}),
 			);
 		}
 		const { id = '', kind } =

@@ -44,13 +44,22 @@ export type GitTranslations = {
 	pull: string;
 	pullDeletesOnDrive: string;
 	pullDeletesOnDriveDescription: string;
-	pullStarted: Snippet<string>;
-	pullBusy: string;
+	pullStarted: Snippet<{ service: string; withDrive: boolean }>;
+	gitBusy: string;
 	pullNeedsBidirectional: string;
 	pullNothing: Snippet<string>;
 	pulled: Snippet<{ count: number; service: string }>;
 	pullFailed: Snippet<{ service: string; reason: string }>;
-	backupFailed: Snippet<{ service: string; reason: string }>;
+	push: string;
+	pushCommand: string;
+	pushTo: Snippet<string>;
+	pushDescription: Snippet<{ service: string; time?: string }>;
+	pushStarted: Snippet<{ service: string; withDrive: boolean }>;
+	pushed: Snippet<{ count: number; service: string }>;
+	pushHeld: Snippet<{ count: number; service: string }>;
+	pushFailed: Snippet<{ service: string; reason: string }>;
+	gitAutomatic: Snippet<string>;
+	gitAutomaticDescription: Snippet<{ service: string; withDrive: boolean }>;
 };
 
 const TOKEN_STEPS = {
@@ -68,11 +77,16 @@ const en: GitTranslations = {
 	allowPublic: 'Allow a public repository',
 	allowPublicDescription:
 		'Off, sync refuses a public repository. On, anyone on the internet can read your notes, including old versions.',
-	backupFailed: ({ reason, service }) => `${service} backup failed: ${reason}`,
 	branch: 'Branch',
 	branchDescription: 'Leave empty for the default branch of the repository.',
 	branchPlaceholder: 'Default branch',
 	createToken: 'Create token',
+	gitAutomatic: (service) => `Sync with ${service} automatically`,
+	gitAutomaticDescription: ({ service, withDrive }) =>
+		withDrive
+			? `Off, only Push and Pull touch ${service}. On, each sync with Google Drive also pushes. Google Drive syncs the same either way.`
+			: `Off, ${service} syncs only when you push, pull or start a sync. On, the times in Automatic sync apply.`,
+	gitBusy: 'A sync is running. Try again when it is done.',
 	gitConflicts: 'Conflicts',
 	gitConflictsAuto: 'Smart merge',
 	gitConflictsDescription:
@@ -97,7 +111,7 @@ const en: GitTranslations = {
 	gitServiceGitea: 'Gitea, Forgejo or Codeberg',
 	modeBoth: 'Google Drive and GitHub',
 	modeBothDescription:
-		'Google Drive syncs your devices. After each sync, a private repository gets a copy with its history. Changes made in the repository come into the vault when you pull them.',
+		'Google Drive syncs your devices. Push saves a copy with its history to a private repository when you want it, and Pull brings in what changed there.',
 	modeDrive: 'Google Drive (recommended)',
 	modeDriveDescription: 'Syncs every kind of file between your devices.',
 	modeGit: 'GitHub',
@@ -106,7 +120,6 @@ const en: GitTranslations = {
 	publicRefused: (url) =>
 		`${url} is public, so anyone could read your notes. Make it private, or turn on Allow a public repository.`,
 	pull: 'Pull',
-	pullBusy: 'A sync is running. Pull again when it is done.',
 	pullCommand: 'Pull changes from the repository',
 	pullDeletesOnDrive: 'Pulled deletions also apply to Google Drive',
 	pullDeletesOnDriveDescription:
@@ -117,9 +130,28 @@ const en: GitTranslations = {
 	pullFrom: (service) => `Pull from ${service}`,
 	pullNeedsBidirectional: 'Set Sync strategy to Bidirectional before you pull.',
 	pullNothing: (service) => `Nothing new on ${service}.`,
-	pullStarted: (service) => `Syncing with Google Drive, then pulling from ${service}.`,
+	pullStarted: ({ service, withDrive }) =>
+		withDrive
+			? `Syncing with Google Drive, then pulling from ${service}.`
+			: `Pulling from ${service}.`,
 	pulled: ({ count, service }) =>
 		`Pulled ${count === 1 ? '1 change' : `${count} changes`} from ${service}.`,
+	push: 'Push',
+	pushCommand: 'Push changes to the repository',
+	pushDescription: ({ service, time }) =>
+		`Saves everything that changed in the vault to ${service}, as one commit. ${time ? `Last push from this device: ${time}.` : 'Not pushed from this device yet.'}`,
+	pushFailed: ({ reason, service }) => `Push to ${service} failed: ${reason}`,
+	pushHeld: ({ count, service }) =>
+		`${count === 1 ? '1 file' : `${count} files`} changed on ${service} too and stayed as they are there. Pull first, then push again.`,
+	pushStarted: ({ service, withDrive }) =>
+		withDrive
+			? `Syncing with Google Drive, then pushing to ${service}.`
+			: `Pushing to ${service}.`,
+	pushTo: (service) => `Push to ${service}`,
+	pushed: ({ count, service }) =>
+		count
+			? `Pushed ${count === 1 ? '1 change' : `${count} changes`} to ${service}.`
+			: `Nothing new to push to ${service}.`,
 	repository: 'Repository',
 	repositoryDescription:
 		'Its address, such as https://github.com/you/notes. Use a private repository for this vault only, the same one on every device.',

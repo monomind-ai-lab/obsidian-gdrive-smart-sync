@@ -119,9 +119,10 @@ export default function headSettings(
 					setting.setDesc(describeLastSync(lastSync, translate));
 					// The sentence replaces the raw error; keep the original one step away.
 					setting.descEl.setAttr('title', lastSync?.error ?? '');
+					const engine = getSyncEngine();
 					const destination = [
 						usesRemoteFs() && remoteFsRegistry.get(settings.remoteFs)?.destination?.(),
-						getSyncEngine()?.destination(),
+						(!usesRemoteFs() || !engine?.isManual?.()) && engine?.destination(),
 					]
 						.filter(Boolean)
 						.join(' + ');

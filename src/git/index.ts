@@ -13,7 +13,7 @@ import type { Repository } from './repository';
 import type { GitSettings } from './setting';
 import GitSync from './git-sync';
 import en from './i18n';
-import { pullCommand, pullFromHost } from './pull';
+import { pullCommand, pullFromHost, pushCommand, pushToHost } from './pull';
 import { HOST_NAMES } from './repository';
 import gitSetting from './setting';
 
@@ -21,7 +21,8 @@ const TOKEN_ID = 'gdrive-smart-sync-git-token';
 const LAST_SYNC_KEY = 'gdrive-smart-sync-git-last';
 
 /** What Reset to defaults puts back; the rest ties the device to its repository. */
-const PREFERENCES: Pick<GitSettings, 'conflicts' | 'pullDeletesOnDrive'> = {
+const PREFERENCES: Pick<GitSettings, 'automatic' | 'conflicts' | 'pullDeletesOnDrive'> = {
+	automatic: false,
 	conflicts: 'auto',
 	pullDeletesOnDrive: true,
 };
@@ -57,7 +58,11 @@ export default class Git {
 			indexedDB,
 			isDisposed: () => this.disposed,
 			rules: () => this.settings,
-			saveLast: (last) => app.saveLocalStorage(LAST_SYNC_KEY, last),
+			saveLast: (last) =>
+				app.saveLocalStorage(LAST_SYNC_KEY, {
+					pushedAt: this.getLast()?.pushedAt,
+					...last,
+				}),
 			scope: this.scope,
 			settings: this.moduleSettings,
 			translate,
@@ -74,6 +79,9 @@ export default class Git {
 		repository: '',
 		...PREFERENCES,
 	};
+
+	private readonly getLast = () =>
+		(this.ctx.app.loadLocalStorage(LAST_SYNC_KEY) as LastGitSync | null) ?? undefined;
 
 	readonly resetSettings = () => Object.assign(this.moduleSettings, PREFERENCES);
 
@@ -114,7 +122,8 @@ export default class Git {
 
 	readonly start = () => {
 		this.ctx.addCommand(pullCommand(this.pullContext));
-		const { app, registerSetting, registerSyncEngine } = this.ctx;
+		this.ctx.addCommand(pushCommand(this.pullContext));
+		const { registerSetting, registerSyncEngine } = this.ctx;
 		const { moduleSettings, sync } = this;
 		this.cleanup.push(
 			registerSyncEngine('git', {
@@ -125,7 +134,7 @@ export default class Git {
 					const { host, name, owner } = repository;
 					return `${HOST_NAMES[host]} · ${owner}/${name}`;
 				},
-				noteFile: sync.noteFile,
+				isManual: () => !moduleSettings.automatic,
 				role: () =>
 					moduleSettings.mode === 'drive'
 						? 'off'
@@ -139,11 +148,11 @@ export default class Git {
 					...(this.ctx as Context),
 					check: sync.test,
 					forgetChecks: sync.forgetChecks,
-					getLast: () =>
-						(app.loadLocalStorage(LAST_SYNC_KEY) as LastGitSync | null) ?? undefined,
+					getLast: this.getLast,
 					getRepository: sync.repository,
 					getToken: this.getToken,
 					pull: () => pullFromHost(this.pullContext()),
+					push: () => pushToHost(this.pullContext()),
 					setToken: this.setToken,
 					settings: moduleSettings,
 				}),

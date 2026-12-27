@@ -38,6 +38,8 @@ export type ConflictDesk = {
 	stillWaits: (key: string, version: string) => boolean;
 	/** The tasks without the conflicts that still wait. */
 	leaveWaiting: (tasks: Array<BaseTask>) => Array<BaseTask>;
+	/** Files the other sync put aside. */
+	waitingElsewhere: () => Array<string>;
 	/** Saves what waits now; `only` when just that file was looked at. */
 	settle: (only?: string) => void;
 };
@@ -120,5 +122,6 @@ export default function createConflictDesk({
 			for (const [key, version] of held) waiting[key] = { by, strategy, version };
 		},
 		stillWaits,
+		waitingElsewhere: () => Object.keys(waiting).filter((key) => waiting[key].by !== by),
 	};
 }

@@ -96,7 +96,11 @@ test('Reset to defaults keeps the mode and the repository', () => {
 		mode: 'both',
 		repository: 'https://github.com/me/notes',
 	});
-	expect(git.transferDefaults).toEqual({ conflicts: 'auto', pullDeletesOnDrive: true });
+	expect(git.transferDefaults).toEqual({
+		automatic: false,
+		conflicts: 'auto',
+		pullDeletesOnDrive: true,
+	});
 });
 
 test('its settings show how the last sync on this device went', () => {
@@ -110,24 +114,48 @@ test('its settings show how the last sync on this device went', () => {
 	expect(items.find(({ name }) => name === 'Connection')?.desc).toContain('Offline');
 });
 
-test('the pull command is there only with both syncs, and never beside another sync', () => {
+test('Push and Pull are there while a repository is used, and never beside another sync', () => {
 	const { commands, git, isIdle, runs } = setup();
-	const [{ checkCallback }] = commands;
-	expect(checkCallback?.(true)).toBe(false);
-	git.moduleSettings.mode = 'git';
-	expect(checkCallback?.(true)).toBe(false);
+	const [pull, push] = commands.map(({ checkCallback }) => checkCallback);
+	expect(commands.map(({ id }) => id)).toEqual(['pull-from-repository', 'push-to-repository']);
+	expect([pull?.(true), push?.(true)]).toEqual([false, false]);
 	git.moduleSettings.mode = 'both';
-	expect(checkCallback?.(true)).toBe(true);
+	expect([pull?.(true), push?.(true)]).toEqual([true, true]);
 	expect(runs).toHaveLength(0);
-	checkCallback?.(false);
-	expect(runs).toEqual([['pull', { needConfirmDeletion: true, pull: true }]]);
+	pull?.(false);
+	push?.(false);
+	expect(runs.splice(0)).toEqual([
+		['pull', { needConfirmDeletion: true, pull: true }],
+		['push', { needConfirmDeletion: true, push: true }],
+	]);
 	isIdle(false);
-	checkCallback?.(false);
+	pull?.(false);
+	push?.(false);
 	isIdle(true);
-	// A mirror strategy would undo what was pulled.
+	// A mirror strategy would undo what was pulled. Without Drive there is no strategy.
 	Object.assign(git.settings, { decider: 'mirrorRemote' });
-	checkCallback?.(false);
+	pull?.(false);
+	expect(runs).toHaveLength(0);
+	git.moduleSettings.mode = 'git';
+	pull?.(false);
 	expect(runs).toHaveLength(1);
+});
+
+test('GitHub waits for the user unless that is turned off, and remembers the last push', () => {
+	const { app, engine, git, settings } = setup();
+	expect(engine.isManual?.()).toBe(true);
+	git.moduleSettings.automatic = true;
+	expect(engine.isManual?.()).toBe(false);
+	const describe = () => {
+		const { apply } = settings[0] as unknown as {
+			apply: Record<number, (self: unknown) => { items: Array<SettingDefinition> }>;
+		};
+		const { items } = apply[560](apply[560]);
+		return items.find(({ name }) => name === 'Push to GitHub')?.desc;
+	};
+	expect(describe()).toContain('Not pushed from this device yet.');
+	app.saveLocalStorage('gdrive-smart-sync-git-last', { at: 2, pushedAt: 1, skipped: 0 });
+	expect(describe()).toContain('Last push from this device');
 });
 
 test('the settings page works with this device: its token, last sync and pull', () => {

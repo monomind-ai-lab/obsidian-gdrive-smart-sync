@@ -224,7 +224,7 @@ export class FakeGitHub {
 		this.refs.set(branch, c);
 	}
 	async history(head: string, count: number) {
-		return [...this.ancestors(head)].slice(0, count).map((sha) => ({ sha, tree: this.commits.get(sha)!.tree }));
+		return [...this.ancestors(head)].slice(0, count).map((sha) => ({ sha, tree: this.commits.get(sha)!.tree, message: this.commits.get(sha)!.message, parent: this.commits.get(sha)!.parents[0] }));
 	}
 	async versionsAt(tree: string, paths: ReadonlySet<string>) {
 		return new Map([...this.trees.get(tree)!].filter(([p]) => paths.has(p)).map(([p, e]) => [p, e.sha]));

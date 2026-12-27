@@ -14,12 +14,12 @@ Run **Smart Sync for Google Drive** in whichever mode fits your setup—without 
 
 1. **Google Drive Only (Recommended for most users):** Your entire vault—Markdown notes, canvases, PDFs, and images—syncs across desktop, iOS, and Android through Google Drive, with smart Markdown merging, no leftover conflict files, and external folder drops.
 2. **GitHub Only:** Best for text-first vaults and developer or agent workflows that want diffable Git commit history via the GitHub API without setting up Google Drive.
-3. **Google Drive + GitHub (Full Mirror):** Keep your **complete vault** in Google Drive for seamless desktop + mobile sync, while each sync also saves a copy to GitHub for off-site backup and full commit history. _(Nothing is stripped out of Google Drive, so iOS and Android stay fully self-contained.)_
+3. **Google Drive + GitHub (Full Mirror):** Keep your **complete vault** in Google Drive for seamless desktop + mobile sync, and press **Push** when you want to save a copy to GitHub, for off-site backup and full commit history. _(Nothing is stripped out of Google Drive, so iOS and Android stay fully self-contained.)_
 
 GitHub modes also work with GitLab, Bitbucket, and Gitea, Forgejo or Codeberg.
 
 > [!NOTE]
-> With both, the copy to GitHub is automatic, and the way back is yours to start: **Pull changes from the repository** brings in everything that changed on GitHub, deletions included, after you review it. Until then, the copy leaves those changes alone. See [where the two can conflict](TECHNICAL.md#where-the-two-can-conflict). If you mostly edit on GitHub, choose **GitHub Only**, which syncs both ways by itself.
+> GitHub syncs when you say so: **Push** saves what changed in the vault as one commit, and **Pull** brings in what changed on GitHub, deletions included, after you review it. A push never overwrites a change on GitHub that you did not pull yet. Prefer it to happen by itself? Turn on **Sync with GitHub automatically**. See [where the two can conflict](TECHNICAL.md#where-the-two-can-conflict).
 
 ## Backend comparison: Google Drive vs. GitHub vs. both
 

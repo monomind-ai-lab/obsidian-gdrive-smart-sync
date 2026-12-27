@@ -69,6 +69,8 @@ export type SyncOptions = {
 	preview?: boolean;
 	/** Also bring in what changed in the copy a following engine makes; see `followWithEngine`. */
 	pull?: boolean;
+	/** Also copy the vault to what a following engine syncs with, or only that without a backend. */
+	push?: boolean;
 	/** The user is there to choose between versions; without it, such files are put aside. */
 	choose?: boolean;
 };
@@ -241,11 +243,10 @@ export default class Sync {
 			if (engine?.role() === 'alone') reason = await runEngine(engine);
 			else {
 				reason = await this.syncRemoteFs(options, isCancelled);
-				if (options.only && engine?.role() === 'after' && reason.result === 'completed')
-					await engine.noteFile?.(options.only);
-				if (engine && engineFollows(reason, options))
+				if (engine && engineFollows(reason, options, engine))
 					reason = await followWithEngine({
 						follow: () => ctx.dispatch('engineFollowed'),
+						isManual: engine.isManual?.() ?? false,
 						options,
 						reason,
 						runEngine: (next) => runEngine(engine, next),

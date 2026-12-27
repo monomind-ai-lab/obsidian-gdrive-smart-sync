@@ -7,6 +7,7 @@ import untilTrue from '@/utils/until-true';
 import type { Dispatch } from './event-bus';
 import type { SyncStage } from './progress-view';
 import type { SyncOptions, SyncTerminateReason } from './sync';
+import type { SyncEngineEntry } from './sync-engine';
 
 const LEAVE_SYNC_COOLDOWN = 60_000;
 /** Opening notes asks Drive at most this often, and the same note at most every two minutes. */
@@ -38,6 +39,7 @@ export default class Scheduler {
 			reduceTriggers: (triggers: Array<string>) => { trigger: string; options?: SyncOptions };
 			app: App;
 			isIdle: Ref<boolean>;
+			getSyncEngine: () => SyncEngineEntry | undefined;
 			dispatch: Dispatch<Events>;
 			saveSettings: () => Promise<void>;
 		},
@@ -68,6 +70,8 @@ export default class Scheduler {
 			);
 			return Promise.resolve({ result: 'cancelled' });
 		}
+		// Nothing else syncs the vault, and this engine waits for the user.
+		if (automatic && this.isManual()) return Promise.resolve({ result: 'cancelled' });
 		if (
 			!navigator.onLine &&
 			this.settings.avoidAutoSyncWhenOffline &&
@@ -85,6 +89,11 @@ export default class Scheduler {
 			this.pendingRequests.push({ resolve, trigger });
 			void this.scheduleFlush();
 		});
+	};
+
+	private readonly isManual = () => {
+		const engine = this.ctx.getSyncEngine();
+		return engine?.role() === 'alone' && Boolean(engine.isManual?.());
 	};
 
 	start = () => {
@@ -187,7 +196,7 @@ export default class Scheduler {
 		if (!file || !settings.syncOnFileOpen || settings.automaticSyncPaused) return;
 		// Only a browser that says it is offline stops it; not knowing is not offline.
 		const { onLine } = navigator as { onLine?: boolean };
-		if (onLine === false || !this.ctx.isIdle()) return;
+		if (onLine === false || !this.ctx.isIdle() || this.isManual()) return;
 		const match = prepareGlobMatch(settings.inclusionRules, settings.exclusionRules);
 		if (match(file.path) === 'exclude') return;
 		const now = Date.now();

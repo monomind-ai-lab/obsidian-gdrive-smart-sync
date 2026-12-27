@@ -1,6 +1,7 @@
 // What the sync engine needs from a git host. Implemented for GitHub (Git Data API), Gitea/Forgejo
 // (ChangeFiles API), GitLab (Commits API) and Bitbucket. Paths here are repository paths (after any codec).
 
+import type { PastCommit } from "./history.ts";
 import { RemoteError, SyncError } from "./errors.ts";
 
 export interface TreeEntry {
@@ -83,8 +84,8 @@ export interface Remote {
 	/** Atomic multi-file commit on top of `parent`. Throws NotFastForward if the host refuses. */
 	commit(req: CommitRequest): Promise<CommitResult>;
 	compare(base: string, head: string): Promise<Relation>;
-	/** The newest `count` (at most 100) commits `head` contains, itself first, each with its `getCommitTree`. */
-	history(head: string, count: number): Promise<{ sha: string; tree: string }[]>;
+	/** The newest `count` (at most 100) commits `head` contains, itself first, see `PastCommit`. */
+	history(head: string, count: number): Promise<PastCommit[]>;
 	/** The versions of `paths` in an older tree. Paths it doesn't have are left out. */
 	versionsAt(tree: string, paths: ReadonlySet<string>): Promise<Map<string, string>>;
 

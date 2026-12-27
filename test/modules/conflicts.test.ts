@@ -41,11 +41,13 @@ type Listener = (payload?: unknown) => void;
 const file = (by: 'backend' | 'engine' = 'backend') => ({ by, strategy: 's', version: 'v' });
 
 function setup({
+	manual = false,
 	role,
 	settings = {},
 	sync = () => {},
 	waiting = {},
 }: {
+	manual?: boolean;
 	role?: string;
 	settings?: Record<string, unknown>;
 	/** What happens while the sync for choosing runs. */
@@ -75,7 +77,7 @@ function setup({
 			dispatch('syncTerminated', result.current);
 			return Promise.resolve(result.current);
 		},
-		getSyncEngine: () => role && { role: () => role },
+		getSyncEngine: () => role && { isManual: () => manual, role: () => role },
 		isIdle,
 		on: (event: string, listener: Listener) => {
 			const set = listeners.get(event) ?? new Set();
@@ -209,6 +211,15 @@ test('files a backup held back are pulled in to choose, never under a mirror str
 	const alone = setup({ role: 'alone', waiting });
 	await alone.module.root.chooseVersions();
 	expect(alone.runs).toStrictEqual([['choose', { choose: true }]]);
+	// Without Drive there is no strategy, and choosing must not push the rest of the vault.
+	const manual = setup({
+		manual: true,
+		role: 'alone',
+		settings: { decider: 'mirrorLocal' },
+		waiting,
+	});
+	await manual.module.root.chooseVersions();
+	expect(manual.runs).toStrictEqual([['choose', { choose: true, pull: true }]]);
 	const drive = setup({ role: 'after', waiting: { 'a.md': file() } });
 	await drive.module.root.chooseVersions();
 	expect(drive.runs).toStrictEqual([['choose', { choose: true }]]);

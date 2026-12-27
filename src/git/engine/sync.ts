@@ -28,7 +28,8 @@ import type {
 import { asText, conflictCopyPath, encodeText, errMsg, gitBlobSha, isHiddenPath, pool, portableNameProblem, sleep } from "./util.ts";
 import { parsePointer } from "./lfs.ts";
 import { configPatterns } from "./scope-config.ts";
-import { foundInHistory } from "./history.ts";
+import { askHistory, SHARED_TRAILER } from "./history.ts";
+import type { Question } from "./history.ts";
 import { t } from "./i18n.ts";
 import { addSkip, localizeError, SyncError } from "./errors.ts";
 import type { ErrCode, ErrParams, SkipCode, SkipNote, SkipSink } from "./errors.ts";
@@ -71,13 +72,8 @@ export interface SyncHost {
 	 * waits there for a pull; see `holdUnpulled`.
 	 */
 	backupMirror?: boolean;
-	/** Whether the vault had this version of the file since the last push, so its version here is newer. */
-	hadVersion?(path: string, sha: string): boolean;
-	/**
-	 * Without a record of a file that is missing in the repository: look in its history whether it was
-	 * deleted there, instead of taking it for new. Such a deletion then reaches this device.
-	 */
-	findDeletions?: boolean;
+	/** Google Drive syncs this vault too, so what other devices push reaches it that way. */
+	shared?: boolean;
 	/** Lines of the vault's .gitignore (read by the host before each sync). */
 	gitignorePatterns?(): string[];
 	/** Path/content transforms (encryption, folder mapping, LFS). Defaults to none. */
@@ -612,7 +608,7 @@ export class SyncEngine {
 
 	/** Commit trailer: the device, and this plugin's version (the status panel warns about mixed versions). */
 	private trailer(device: string): string {
-		return `Device: ${device}` + (this.host.pluginVersion ? `\nPlugin: ${this.host.pluginVersion}` : "");
+		return `Device: ${device}` + (this.host.pluginVersion ? `\nPlugin: ${this.host.pluginVersion}` : "") + (this.host.shared ? `\n${SHARED_TRAILER}` : "");
 	}
 	/** Commit author from settings, when both name and email are set. */
 	private author(): { name: string; email: string } | undefined {
@@ -949,7 +945,7 @@ export class SyncEngine {
 			}
 		}
 		const win = head ? { seen: winBad, kept: winKept } : undefined;
-		if (head && !rewritten) base = await this.recoverBase(base, { head, since: state.head }, { localShas, remoteShas, remote, skipPaths });
+		if (head && !rewritten) base = await this.recoverBase(base, { head, since: state.head }, { localShas, remoteShas, remote, skipPaths, scope });
 		if (opts.only) {
 			// "Sync current file": every other path keeps its baseline and is left for a later sync.
 			for (const p of new Set([...localShas.keys(), ...remoteShas.keys(), ...Object.keys(base)])) if (!opts.only.has(p)) skipPaths.add(p);
@@ -963,30 +959,32 @@ export class SyncEngine {
 	}
 
 	/**
-	 * Adds the files whose version here is an earlier one of the repository to `base`: only the
-	 * repository changed them, so there is nothing to ask and nothing to upload.
+	 * Corrects `base` with what the repository's history tells (see `askHistory`), so a change is only
+	 * asked about, held back or undone when both sides really changed.
 	 */
 	private async recoverBase(
 		base: Record<string, string>,
 		at: { head: string; since: string | null | undefined },
-		ctx: { localShas: Map<string, string>; remoteShas: Map<string, string>; remote: Map<string, RemoteEntry>; skipPaths: Set<string> },
+		ctx: { localShas: Map<string, string>; remoteShas: Map<string, string>; remote: Map<string, RemoteEntry>; skipPaths: Set<string>; scope: (p: string) => boolean },
 	): Promise<Record<string, string>> {
-		// By repository path, which can spell a name in another Unicode form than this device.
-		const wanted = new Map<string, string>();
+		const questions: Question[] = [];
 		const vaultPaths = new Map<string, string>();
-		for (const [p, sha] of ctx.localShas) {
+		for (const p of new Set([...ctx.localShas.keys(), ...Object.keys(base)])) {
+			const here = ctx.localShas.get(p);
 			const there = ctx.remoteShas.get(p);
-			if (ctx.skipPaths.has(p) || sha === there || sha === base[p]) continue;
-			if (there ? there === base[p] : !this.host.findDeletions) continue;
-			for (const raw of there ? [ctx.remote.get(p)?.raw ?? p] : [p, p.normalize("NFC")]) {
-				wanted.set(raw, sha);
-				vaultPaths.set(raw, p);
-			}
+			if (ctx.skipPaths.has(p) || !ctx.scope(p) || here === there || (base[p] && there === base[p])) continue;
+			if (!this.host.shared && !(here && there && here !== base[p])) continue;
+			// The repository can spell a name in another Unicode form than this device.
+			const path = ctx.remote.get(p)?.raw ?? p;
+			questions.push({ path, alias: there ? undefined : p.normalize("NFC"), here, there });
+			vaultPaths.set(path, p);
 		}
-		const found = await foundInHistory(this.gh, at.head, at.since, wanted);
-		if (!found.size) return base;
 		const next = { ...base };
-		for (const raw of found) next[vaultPaths.get(raw)!] = wanted.get(raw)!;
+		for (const [path, version] of await askHistory(this.gh, at.head, at.since, questions)) {
+			const p = vaultPaths.get(path)!;
+			if (version) next[p] = version;
+			else delete next[p];
+		}
 		return next;
 	}
 
@@ -1380,7 +1378,7 @@ export class SyncEngine {
 		const { base, localShas, remoteShas } = ctx;
 		const held = new Set<string>();
 		for (const d of decisions) {
-			if (d.kind !== "upload" || !d.keepRemote || this.host.hadVersion?.(d.path, d.keepRemote)) continue;
+			if (d.kind !== "upload" || !d.keepRemote) continue;
 			if (!(await this.includes(d.path, base[d.path], d.keepRemote))) held.add(d.path);
 		}
 		// Renamed on one side and edited on the other: a pull can only tell while neither half is uploaded.

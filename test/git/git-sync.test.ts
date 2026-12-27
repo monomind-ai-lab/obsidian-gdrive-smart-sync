@@ -433,15 +433,113 @@ test('a note Drive brought in by itself is known, so an edit of it is backed up'
 		await laptop.run();
 		// Opening the note on the phone downloads only that note, and no backup follows.
 		phone.vault.put('Note.md', 'two');
-		await phone.sync.noteFile('Note.md');
-		await phone.sync.noteFile('Missing.md');
 		phone.vault.put('Note.md', 'two, and more on the same line');
 		await phone.run();
 		expect(server.files()['Note.md']).toBe('two, and more on the same line');
 		expect(phone.waiting()).toEqual([]);
-		// Nothing is noted, and nothing fails, before the setup is finished.
-		phone.tokens.current = '';
-		await phone.sync.noteFile('Note.md');
+	}));
+
+test('devices that push now and then never ask about what Drive already settled', () =>
+	online(async () => {
+		const [laptop, phone] = [device({ mode: 'both' }), device({ mode: 'both' })];
+		laptop.vault.put('Note.md', 'v1');
+		laptop.vault.put('Old.md', 'old');
+		await laptop.run({ push: true });
+		share(laptop, phone);
+		await phone.run({ push: true });
+		laptop.vault.put('Note.md', 'v2 from the laptop');
+		await laptop.run({ push: true });
+		// The laptop goes on without a push; Drive brings the phone only the last version.
+		laptop.vault.put('Note.md', 'v3 from the laptop');
+		laptop.vault.files.delete('Old.md');
+		share(laptop, phone);
+		phone.vault.put('Note.md', 'v4 from the phone');
+		await phone.run({ pull: true });
+		expect(phone.questions).toEqual([]);
+		expect(phone.notes()).toEqual({ 'Note.md': 'v4 from the phone' });
+		await phone.run({ push: true });
+		expect(server.files()).toMatchObject({ 'Note.md': 'v4 from the phone' });
+		expect(server.files()['Old.md']).toBeUndefined();
+		// The laptop did not push v3, and Drive has not brought it v4: its pull must not ask either.
+		await laptop.run({ pull: true });
+		expect(laptop.questions).toEqual([]);
+		// Restored on the phone after the laptop pushed the deletion, the note is new again.
+		share(phone, laptop);
+		await laptop.run({ push: true });
+		phone.vault.put('Old.md', 'old');
+		await phone.run({ pull: true });
+		expect(phone.notes()['Old.md']).toBe('old');
+		await phone.run({ push: true });
+		expect(server.files()['Old.md']).toBe('old');
+		expect([...laptop.choices, ...phone.choices]).toEqual([]);
+	}));
+
+test('an edit made on the website waits for a pull, whatever devices pushed before it', () =>
+	online(async () => {
+		const [laptop, phone] = [device({ mode: 'both' }), device({ mode: 'both' })];
+		laptop.vault.put('Note.md', 'title\n\none\n\ntwo\n');
+		await laptop.run({ push: true });
+		share(laptop, phone);
+		await phone.run({ push: true });
+		laptop.vault.put('Note.md', 'title\n\none, laptop\n\ntwo\n');
+		await laptop.run({ push: true });
+		await server.push({ 'Note.md': 'title\n\none, laptop\n\ntwo, website\n' });
+		share(laptop, phone);
+		phone.vault.put('Note.md', 'title, phone\n\none, laptop\n\ntwo\n');
+		await phone.run({ push: true });
+		expect(server.files()['Note.md']).toContain('two, website');
+		expect(server.files()['Note.md']).not.toContain('title, phone');
+		expect(phone.waiting()).toEqual(['Note.md']);
+		await phone.run({ pull: true });
+		// Without knowing what the laptop pushed, the two edits of "one" would clash here.
+		expect(phone.choices).toEqual([]);
+		const merged = 'title, phone\n\none, laptop\n\ntwo, website\n';
+		expect(phone.notes()['Note.md']).toBe(merged);
+		await phone.run({ push: true });
+		expect(server.files()['Note.md']).toBe(merged);
+		expect(phone.waiting()).toEqual([]);
+	}));
+
+test('what waits for a choice between the vault and Drive is not pushed', () =>
+	online(async () => {
+		const laptop = device({ mode: 'both' });
+		laptop.vault.put('Clash.md', 'one');
+		await laptop.run({ push: true });
+		laptop.vault.put('Clash.md', 'here');
+		laptop.vault.put('New.md', 'new');
+		laptop.waitFor('Clash.md');
+		await laptop.run({ push: true });
+		expect(server.files()).toMatchObject({ 'Clash.md': 'one', 'New.md': 'new' });
+	}));
+
+test('in GitHub mode, Push and Pull each go one way', () =>
+	online(async () => {
+		const [laptop, phone] = [device(), device()];
+		laptop.vault.put('Both.md', 'one');
+		laptop.vault.put('Mine.md', 'mine');
+		await laptop.run({ push: true });
+		await phone.run({ pull: true });
+		expect(phone.notes()).toMatchObject({ 'Both.md': 'one', 'Mine.md': 'mine' });
+		await server.push({ 'Both.md': 'there', 'There.md': 'new there' });
+		laptop.vault.put('Both.md', 'here');
+		laptop.vault.put('Here.md', 'new here');
+		laptop.vault.files.delete('Mine.md');
+		expect(await laptop.run({ push: true })).toEqual({ result: 'completed' });
+		expect(server.files()).toMatchObject({
+			'Both.md': 'there',
+			'Here.md': 'new here',
+			'There.md': 'new there',
+		});
+		expect(server.files()['Mine.md']).toBeUndefined();
+		expect(laptop.notes()['There.md']).toBeUndefined();
+		expect(laptop.waiting()).toEqual(['Both.md']);
+		laptop.vault.put('Later.md', 'not pushed yet');
+		laptop.answers.conflict = () => 'here';
+		await laptop.run({ pull: true });
+		expect(laptop.notes()).toMatchObject({ 'Both.md': 'here', 'There.md': 'new there' });
+		expect(server.files()['Later.md']).toBeUndefined();
+		expect(laptop.waiting()).toEqual([]);
+		expect(laptop.passedOn).toEqual([]);
 	}));
 
 test('a note renamed on one side and edited on the other becomes one note', () =>
@@ -641,7 +739,7 @@ test('a failed backup says so, and the next one catches up', () =>
 				: Response.json({ message: 'Repository was archived' }, { status: 403 });
 		const { error, result } = await laptop.run();
 		expect(result).toBe('failed');
-		expect(error).toStartWith('GitHub backup failed: ');
+		expect(error).toStartWith('Push to GitHub failed: ');
 		expect(laptop.saved.at(-1)?.error).toBeDefined();
 		server.fault = undefined;
 		expect((await laptop.run()).result).toBe('completed');

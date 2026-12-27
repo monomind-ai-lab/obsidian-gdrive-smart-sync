@@ -34,7 +34,7 @@ export type HostOptions = {
 	branch: string;
 	/** True while the repository is only a backup, and never changes the vault. */
 	backup: boolean;
-	/** True when another storage syncs the vault too, and may bring in files deleted here. */
+	/** True when Google Drive syncs the vault too. */
 	shared: boolean;
 	remote: Remote;
 	codec: Codec;
@@ -46,7 +46,6 @@ export type HostOptions = {
 	service: string;
 	isStopped: () => boolean;
 	confirmDeletes: SyncHost['confirmDeletes'];
-	hadVersion: NonNullable<SyncHost['hadVersion']>;
 	progress: NonNullable<SyncHost['progress']>;
 };
 
@@ -79,9 +78,7 @@ export function createHost(options: HostOptions): SyncHost {
 		confirmDeletes: options.confirmDeletes,
 		conflictWaits: options.desk.stillWaits,
 		deviceName,
-		findDeletions: options.shared,
 		gh: remote,
-		hadVersion: options.hadVersion,
 		isUnloaded: options.isStopped,
 		log: options.log,
 		progress: options.progress,
@@ -91,7 +88,7 @@ export function createHost(options: HostOptions): SyncHost {
 			branch: options.branch,
 			conflictStrategy: settings.conflicts === 'auto' ? 'ask' : settings.conflicts,
 			// The plugin asks about deletions itself. A backup follows a sync that already asked.
-			deleteGuardEnabled: !backup,
+			deleteGuardEnabled: !(backup && options.shared),
 			deleteGuardMin: 0,
 			deleteGuardPercent: 0,
 			excludePatterns: '',
@@ -100,6 +97,7 @@ export function createHost(options: HostOptions): SyncHost {
 			owner: repository.owner,
 			repo: repository.name,
 		},
+		shared: options.shared,
 		state: options.state,
 		stateFilePath: `${app.vault.configDir}/plugins/gdrive-smart-sync/sync-state.json`,
 		windows: Platform.isWin,

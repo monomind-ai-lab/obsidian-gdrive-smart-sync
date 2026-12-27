@@ -8,6 +8,7 @@
 // Commits use POST /src (multipart): many files in one commit, with `parents` set to the commit we
 // based our changes on so a concurrent push from another device is rejected instead of overwritten.
 
+import type { PastCommit } from "./history.ts";
 import { buildMultipart, compareByWalking, header, httpRequest, obsidianTransport, sameOrigin } from "./http.ts";
 import type { HttpResponse, Transport } from "./http.ts";
 import type { HostConfig } from "./gitea.ts";
@@ -450,9 +451,9 @@ export class Bitbucket implements Remote {
 		return "diverged";
 	}
 
-	async history(head: string, count: number): Promise<{ sha: string; tree: string }[]> {
+	async history(head: string, count: number): Promise<PastCommit[]> {
 		const res = await this.json<BbPage<BbCommit>>("GET", `${this.repoPath}/commits/${head}?pagelen=${count}`);
-		return (res.values ?? []).map((c) => ({ sha: c.hash, tree: c.hash }));
+		return (res.values ?? []).map((c) => ({ sha: c.hash, tree: c.hash, message: c.message ?? "", parent: c.parents?.[0]?.hash }));
 	}
 
 	/**

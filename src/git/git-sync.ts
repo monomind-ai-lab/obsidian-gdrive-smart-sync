@@ -38,6 +38,8 @@ export type GitDB = DatabaseAsync<Record<`git-${string}`, unknown>>;
 export type LastGitSync = {
 	at: number;
 	error?: string;
+	/** When this device last pushed; kept from before when left out. */
+	pushedAt?: number;
 	skipped: number;
 };
 
@@ -72,8 +74,6 @@ type Session = {
  */
 const stateKey = ({ origin }: Repository) => `state ${origin}`;
 
-/** Versions the vault had since the last backup, by path: "noteFile" adds them. */
-const HAD_KEY = 'had';
 /** Paths whose deletion or move was pulled. One of them in the repository is a new file. */
 const goneKey = ({ origin }: Repository) => `gone ${origin}`;
 
@@ -122,32 +122,15 @@ export default class GitSync {
 
 	readonly clearRecords = () => this.store().clear();
 
-	/** Remembers the version of a file that Drive just synced on its own. */
-	readonly noteFile = async (path: string) => {
-		const { app, getToken } = this.ctx;
-		const repository = this.repository();
-		// Without a finished setup there is no backup this could matter to.
-		if (!repository || !getToken(repository)) return;
-		if (!(await app.vault.adapter.exists(path))) return;
-		const layers = [new LfsLayer(this.connect().remote, 0, undefined, this.lfs.patterns)];
-		const sha = await new Codec(layers).storedSha(
-			path,
-			await app.vault.adapter.readBinary(path),
-		);
-		const store = this.store();
-		const had = ((await store.get(HAD_KEY)) as Record<string, Array<string>> | undefined) ?? {};
-		await store.set(HAD_KEY, { ...had, [path]: [...(had[path] ?? []), sha] });
-	};
-
 	readonly run = async (request: SyncEngineRequest): Promise<SyncTerminateReason> => {
 		const { ctx } = this;
 		const { mode } = ctx.settings;
-		const pulls = mode === 'both' && Boolean(request.options.pull);
+		const { pull: pulls, push: pushes } = request.options;
 		const service = HOST_NAMES[this.repository()?.host ?? ctx.settings.host];
 		try {
 			const session = await this.open(request);
 			if (pulls) return await this.pull(session, request);
-			return mode === 'both'
+			return pushes || mode === 'both'
 				? await this.backUp(session, request)
 				: await this.sync(session, request);
 		} catch (error) {
@@ -161,8 +144,8 @@ export default class GitSync {
 			ctx.saveLast({ at: Date.now(), error: reason, skipped: 0 });
 			return {
 				error:
-					mode === 'both'
-						? ctx.translate(pulls ? 'pullFailed' : 'backupFailed', { reason, service })
+					pulls || pushes || mode === 'both'
+						? ctx.translate(pulls ? 'pullFailed' : 'pushFailed', { reason, service })
 						: reason,
 				result: 'failed',
 			};
@@ -222,19 +205,19 @@ export default class GitSync {
 		const { ctx } = this;
 		const { remote, repository } = this.connect();
 		const { branch } = await this.check();
-		const pulls = ctx.settings.mode === 'both' && Boolean(request.options.pull);
+		const { pull: pulls, push: pushes } = request.options;
+		const shared = ctx.settings.mode === 'both';
 		const patterns = await this.lfsPatterns(remote, branch);
 		const store = this.store();
 		const state =
 			((await store.get(stateKey(repository))) as SyncState | undefined) ?? emptyState();
 		const saveState = () => store.set(stateKey(repository), state);
-		const had = (await store.get(HAD_KEY)) as Record<string, Array<string>> | undefined;
 		const approved = new Set<string>();
 		const log = (line: string) => ctx.dispatch('logSync', line);
 		const engine = new SyncEngine(
 			createHost({
 				app: ctx.app,
-				backup: ctx.settings.mode === 'both' && !pulls,
+				backup: !pulls && (shared || Boolean(pushes)),
 				branch,
 				codec: new Codec([new LfsLayer(remote, 0, undefined, patterns)]),
 				confirmDeletes: async (local, removed) => {
@@ -255,7 +238,6 @@ export default class GitSync {
 					return agreed ? 'proceed' : 'skip';
 				},
 				desk: request.desk,
-				hadVersion: (path, sha) => had?.[path]?.includes(sha) ?? false,
 				isStopped: () => request.isCancelled() || ctx.isDisposed(),
 				log,
 				// The count is shown next to the label, so it is left out of the text.
@@ -270,9 +252,9 @@ export default class GitSync {
 				rules: ctx.rules(),
 				saveState,
 				service: HOST_NAMES[repository.host],
-				// The setting is hidden with a backup, so a pull merges and asks.
-				settings: pulls ? { conflicts: 'auto' } : ctx.settings,
-				shared: ctx.settings.mode === 'both',
+				// The setting is hidden with both, so a pull merges and asks.
+				settings: shared ? { conflicts: 'auto' } : ctx.settings,
+				shared,
 				state,
 			}),
 		);
@@ -294,15 +276,21 @@ export default class GitSync {
 		return this.lfs.patterns;
 	};
 
-	/** Makes the repository a copy of the vault. Nothing in the vault changes. */
+	/** Copies the vault's changes to the repository. Nothing in the vault changes. */
 	private readonly backUp = async (
 		{ engine }: Session,
-		{ desk }: SyncEngineRequest,
+		{ desk, options }: SyncEngineRequest,
 	): Promise<SyncTerminateReason> => {
-		const { dispatch, rules, saveLast, translate } = this.ctx;
-		// Files deleted here but kept on Drive are kept in the backup too.
+		const { dispatch, rules, saveLast, settings, translate } = this.ctx;
 		const defer = new Set(
-			Object.keys(rules().keptOnRemote).filter((key) => !key.endsWith('/')),
+			settings.mode === 'both'
+				? [
+						// Files deleted here but kept on Drive are kept in the repository too.
+						...Object.keys(rules().keptOnRemote).filter((key) => !key.endsWith('/')),
+						// Of these, Drive has a version that is not in the vault yet.
+						...desk.waitingElsewhere(),
+					]
+				: [],
 		);
 		const report = await engine.run('push', { defer });
 		const { failures, tasks } = reportedChanges(report, translate);
@@ -314,11 +302,22 @@ export default class GitSync {
 			const [{ error, task }] = failures;
 			throw new DescribedError(`${task.key}: ${error}`);
 		}
-		await this.store().set(HAD_KEY, {});
 		// These changed in the repository too. Only a pull may settle that, with the user there.
-		for (const { code, path } of report.skipNotes ?? [])
-			if (code === 'changedThere') desk.hold(path, 'pull');
-		saveLast({ at: Date.now(), skipped: skipped.length });
+		const held = (report.skipNotes ?? []).filter(({ code }) => code === 'changedThere');
+		for (const { path } of held) desk.hold(path, 'pull');
+		if (options.push) {
+			const service = HOST_NAMES[settings.host];
+			const pushed = translate('pushed', { count: tasks.length, service });
+			const waits = translate('pushHeld', { count: held.length, service });
+			new Notice(
+				[(tasks.length || !held.length) && pushed, held.length && waits]
+					.filter(Boolean)
+					.join(' '),
+				held.length ? 10_000 : undefined,
+			);
+		}
+		const at = Date.now();
+		saveLast({ at, pushedAt: at, skipped: skipped.length });
 		return { result: report.upToDate ? 'noop' : 'completed' };
 	};
 
@@ -354,7 +353,7 @@ export default class GitSync {
 		}
 		const skipped = leftOut(report);
 		for (const line of skipped) dispatch('logSync', `Left out ${line}.`);
-		return this.announce(changes, skipped.length);
+		return this.announce(changes, skipped.length, true);
 	};
 
 	/**
@@ -373,7 +372,7 @@ export default class GitSync {
 		const gone = new Set((await store.get(key)) as Array<string> | undefined);
 		// Files deleted here but kept on Drive are still in the repository. Without a record of
 		// them they look new, but only one whose deletion was pulled before really is.
-		const { keptOnRemote } = rules();
+		const keptOnRemote = settings.mode === 'both' ? rules().keptOnRemote : {};
 		const isKept = (path: string) =>
 			path in keptOnRemote && !(path in state.base) && !gone.has(path);
 		const incoming = toPlannedChanges(decisions, translate).filter(
@@ -402,7 +401,8 @@ export default class GitSync {
 		const left = taken.flatMap(({ key: path, name, options: { oldKey } }) =>
 			name === 'removeLocal' ? [path] : oldKey === undefined ? [] : [oldKey],
 		);
-		if (left.length && settings.pullDeletesOnDrive) await passOnDeletions(left);
+		if (left.length && settings.mode === 'both' && settings.pullDeletesOnDrive)
+			await passOnDeletions(left);
 		const report = await engine.run('sync', { only });
 		const changes = reportedChanges(report, translate);
 		const reason = this.announce([changes], leftOut(report).length);
@@ -414,6 +414,7 @@ export default class GitSync {
 	private readonly announce = (
 		changes: Array<ReturnType<typeof reportedChanges>>,
 		skipped: number,
+		pushed = false,
 	): SyncTerminateReason => {
 		const { dispatch, saveLast } = this.ctx;
 		const tasks: Array<PlannedChange> = changes.flatMap((change) => change.tasks);
@@ -425,7 +426,8 @@ export default class GitSync {
 		const error = failures.length
 			? `Execution of ${failures.length} sync task(s) failed.`
 			: undefined;
-		saveLast({ at: Date.now(), error, skipped });
+		const at = Date.now();
+		saveLast({ at, error, skipped, ...(pushed && !error && { pushedAt: at }) });
 		if (error) return { error, result: 'failed' };
 		return { result: count ? 'completed' : 'noop' };
 	};

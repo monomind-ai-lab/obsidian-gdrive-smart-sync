@@ -40,6 +40,7 @@ export default function createDevice(settings: Partial<GitSettings> = {}) {
 	};
 	const gitSettings: GitSettings = {
 		allowPublic: false,
+		automatic: true,
 		branch: '',
 		conflicts: 'auto',
 		host: 'github',
@@ -119,6 +120,10 @@ export default function createDevice(settings: Partial<GitSettings> = {}) {
 		sync,
 		tokens,
 		vault,
+		/** Makes a file wait for a choice between the vault and Google Drive. */
+		waitFor: (key: string) => {
+			waiting[key] = { by: 'backend', strategy: 'smartMerge', version: '1 2' };
+		},
 		/** Files that wait for the user's choice. */
 		waiting: () => Object.keys(waiting).toSorted(),
 	};

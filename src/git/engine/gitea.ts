@@ -1,6 +1,7 @@
 // Gitea / Forgejo (including Codeberg) via API v1. Commits use the ChangeFiles endpoint
 // (POST /repos/{owner}/{repo}/contents), which writes many files in one atomic commit.
 
+import type { PastCommit } from "./history.ts";
 import { b64decode, b64encode, compareByWalking, header, httpRequest, lengthMatches, obsidianTransport } from "./http.ts";
 import type { HttpResponse, Transport } from "./http.ts";
 import { NotFastForward } from "./remote.ts";
@@ -202,11 +203,11 @@ export class Gitea implements Remote {
 		return { shas: commits.map((c) => c.sha), more: hasMore === undefined ? undefined : hasMore === "true", commits };
 	}
 
-	async history(head: string, count: number): Promise<{ sha: string; tree: string }[]> {
-		const out: { sha: string; tree: string }[] = [];
+	async history(head: string, count: number): Promise<PastCommit[]> {
+		const out: PastCommit[] = [];
 		for (let page = 1; out.length < count; page++) {
 			const { commits, more } = await this.commitPage(head, page);
-			for (const c of commits) out.push({ sha: c.sha, tree: c.commit?.tree?.sha ?? c.sha });
+			for (const c of commits) out.push({ sha: c.sha, tree: c.commit?.tree?.sha ?? c.sha, message: c.commit?.message ?? "", parent: c.parents?.[0]?.sha });
 			if (!commits.length || more === false) break;
 		}
 		return out.slice(0, count);

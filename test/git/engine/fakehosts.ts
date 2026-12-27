@@ -146,7 +146,7 @@ export function giteaTransport(repo: FakeRepo) {
 			const filtered = filePath ? all.filter((s) => { const c = repo.commits.get(s)!; const p = c.parents[0] ? repo.commits.get(c.parents[0])!.files.get(filePath) : undefined; return c.files.get(filePath) !== p; }) : all;
 			const limit = Number(q.get("limit") ?? 30);
 			const page = Number(q.get("page") ?? 1);
-			return ok(filtered.slice((page - 1) * limit, page * limit).map((s) => ({ sha: s, commit: { tree: { sha: `t${s}` }, message: repo.commits.get(s)!.message, author: { name: "me", date: repo.commits.get(s)!.date } } })));
+			return ok(filtered.slice((page - 1) * limit, page * limit).map((s) => ({ sha: s, commit: { tree: { sha: `t${s}` }, message: repo.commits.get(s)!.message, author: { name: "me", date: repo.commits.get(s)!.date } }, parents: repo.commits.get(s)!.parents.map((sha) => ({ sha })) })));
 		}
 		if ((m = /^\/repos\/me\/vault\/raw\/(.+)$/.exec(path))) {
 			const c = repo.commits.get(q.get("ref")!);
@@ -242,7 +242,7 @@ export function gitlabTransport(repo: FakeRepo, calls = { head: 0 }) {
 		}
 		if (rest === "commits") {
 			const all = repo.history(repo.head(q.get("ref_name")!) ?? q.get("ref_name")!);
-			return ok(all.slice(0, Number(q.get("per_page") ?? 30)).map((s) => ({ id: s, message: repo.commits.get(s)!.message, author_name: "me", authored_date: repo.commits.get(s)!.date })));
+			return ok(all.slice(0, Number(q.get("per_page") ?? 30)).map((s) => ({ id: s, parent_ids: repo.commits.get(s)!.parents, message: repo.commits.get(s)!.message, author_name: "me", authored_date: repo.commits.get(s)!.date })));
 		}
 		if ((m = /^commits\/(\w+)\/diff$/.exec(rest))) {
 			const c = repo.commits.get(m[1])!;
@@ -390,7 +390,7 @@ export function bitbucketTransport(repo: FakeRepo, opts: { noLocation?: boolean;
 			const all = repo.history(head);
 			const fp = q.get("path");
 			const list = fp ? all.filter((sha) => { const c = repo.commits.get(sha)!; const par = c.parents[0] ? repo.commits.get(c.parents[0])!.files.get(fp) : undefined; return c.files.get(fp) !== par; }) : all;
-			return ok({ values: list.slice(0, Number(q.get("pagelen") ?? 30)).map((sha) => ({ hash: sha, message: repo.commits.get(sha)!.message, date: repo.commits.get(sha)!.date, author: { raw: "me" } })) });
+			return ok({ values: list.slice(0, Number(q.get("pagelen") ?? 30)).map((sha) => ({ hash: sha, parents: repo.commits.get(sha)!.parents.map((hash) => ({ hash })), message: repo.commits.get(sha)!.message, date: repo.commits.get(sha)!.date, author: { raw: "me" } })) });
 		}
 		return err(404, `fake bitbucket: no route ${req.method} ${path}`);
 	};

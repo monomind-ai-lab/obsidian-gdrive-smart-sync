@@ -55,7 +55,7 @@ const flush = () =>
 		real.setTimeout(resolve, 0);
 	});
 
-function scheduler(settings: Record<string, unknown> = {}) {
+function scheduler(settings: Record<string, unknown> = {}, engine?: object) {
 	const logs: Array<string> = [];
 	const runs: Array<{ trigger: string; options?: unknown }> = [];
 	const isIdle = ref(true);
@@ -79,6 +79,7 @@ function scheduler(settings: Record<string, unknown> = {}) {
 			isIdle(true);
 			return Promise.resolve({ result: 'completed' });
 		},
+		getSyncEngine: () => engine,
 		isIdle,
 		reduceTriggers: (triggers: Array<string>) => ({ trigger: triggers.join('+') }),
 		registerEvent: () => {},
@@ -112,6 +113,18 @@ test('a paused device skips automatic syncs but runs manual ones', async () => {
 	expect(logs[0]).toContain('paused');
 	expect(await instance.root.requestSync('manual')).toStrictEqual({ result: 'completed' });
 	expect(runs.map(({ trigger }) => trigger)).toStrictEqual(['manual']);
+});
+
+test('an engine that syncs alone and waits for the user gets no automatic syncs', async () => {
+	const engine = { isManual: () => true, role: () => 'alone' };
+	const { instance, runs } = scheduler({}, engine);
+	expect(await instance.root.requestSync('interval')).toStrictEqual({ result: 'cancelled' });
+	await instance.root.requestSync('manual');
+	expect(runs.map(({ trigger }) => trigger)).toStrictEqual(['manual']);
+	// Beside Drive it only skips its own part, which is not up to the scheduler.
+	engine.role = () => 'after';
+	await instance.root.requestSync('interval');
+	expect(runs).toHaveLength(2);
 });
 
 test('resuming lets automatic syncs run again', async () => {

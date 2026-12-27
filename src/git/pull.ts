@@ -25,31 +25,59 @@ export type PullContext = {
 };
 
 /**
- * Brings changes made in the repository into the vault while it is a backup of Google Drive.
- * Runs directly rather than through the scheduler, which would merge it with a waiting sync.
+ * Brings changes made in the repository into the vault. Like a push, it runs directly rather
+ * than through the scheduler, which would merge it with a waiting sync.
  */
 export function pullFromHost(ctx: PullContext) {
 	const { executeSync, gitSettings, isIdle, settings, translate } = ctx;
-	if (!isIdle()) return void new Notice(translate('pullBusy'));
+	if (!isIdle()) return void new Notice(translate('gitBusy'));
+	const withDrive = gitSettings.mode === 'both';
 	// A mirror would delete or overwrite what was just pulled.
-	if (settings.decider !== 'bidirectional')
+	if (withDrive && settings.decider !== 'bidirectional')
 		return void new Notice(translate('pullNeedsBidirectional'), 8000);
-	new Notice(translate('pullStarted', HOST_NAMES[gitSettings.host]));
+	new Notice(translate('pullStarted', { service: HOST_NAMES[gitSettings.host], withDrive }));
 	void executeSync('pull', {
 		needConfirmDeletion: settings.confirmDeleteInAutoSync,
 		pull: true,
 	});
 }
 
-/** The command, offered only while the repository is a backup; otherwise every sync pulls. */
-export const pullCommand = (getContext: () => PullContext): Command => ({
+/** Copies the vault's changes to the repository. What changed on both sides waits for a pull. */
+export function pushToHost({ executeSync, gitSettings, isIdle, settings, translate }: PullContext) {
+	if (!isIdle()) return void new Notice(translate('gitBusy'));
+	const withDrive = gitSettings.mode === 'both';
+	new Notice(translate('pushStarted', { service: HOST_NAMES[gitSettings.host], withDrive }));
+	void executeSync('push', {
+		needConfirmDeletion: settings.confirmDeleteInAutoSync,
+		push: true,
+	});
+}
+
+/** A command that is offered only while a repository is used. */
+const gitCommand = (
+	getContext: () => PullContext,
+	run: (ctx: PullContext) => void,
+	command: Pick<Command, 'icon' | 'id' | 'name'>,
+): Command => ({
+	...command,
 	checkCallback: (checking) => {
 		const ctx = getContext();
-		if (ctx.gitSettings.mode !== 'both') return false;
-		if (!checking) pullFromHost(ctx);
+		if (ctx.gitSettings.mode === 'drive') return false;
+		if (!checking) run(ctx);
 		return true;
 	},
-	icon: 'git-pull-request-arrow',
-	id: 'pull-from-repository',
-	name: getContext().translate('pullCommand'),
 });
+
+export const pullCommand = (getContext: () => PullContext) =>
+	gitCommand(getContext, pullFromHost, {
+		icon: 'git-pull-request-arrow',
+		id: 'pull-from-repository',
+		name: getContext().translate('pullCommand'),
+	});
+
+export const pushCommand = (getContext: () => PullContext) =>
+	gitCommand(getContext, pushToHost, {
+		icon: 'upload-cloud',
+		id: 'push-to-repository',
+		name: getContext().translate('pushCommand'),
+	});

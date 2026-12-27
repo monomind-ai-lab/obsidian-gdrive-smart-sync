@@ -22,7 +22,9 @@ test('a commit names the kind of device, never its own name', () => {
 	expect(on({ isIosApp: true, isTablet: true })).toBe('iPad');
 });
 
-const host = (options: { backup?: boolean; logs?: string; maxSize?: number } = {}) =>
+const host = (
+	options: { backup?: boolean; shared?: boolean; logs?: string; maxSize?: number } = {},
+) =>
 	createHost({
 		app: { vault: { configDir: '.obsidian' } },
 		backup: options.backup ?? false,
@@ -36,6 +38,7 @@ const host = (options: { backup?: boolean; logs?: string; maxSize?: number } = {
 			maxFileSize: { enabled: options.maxSize !== undefined, value: options.maxSize ?? 0 },
 		},
 		settings: { conflicts: 'keep-both' },
+		shared: options.shared ?? false,
 	} as unknown as HostOptions);
 
 test("follows the plugin's own file rules and leaves its files out", () => {
@@ -50,7 +53,7 @@ test("follows the plugin's own file rules and leaves its files out", () => {
 	expect(host().acceptsSignature?.()).not.toBe(host({ logs: 'Other/' }).acceptsSignature?.());
 });
 
-test('a backup never asks about deletions, and no file over 50 MB goes to a repository', () => {
+test('a copy beside Google Drive never asks about deletions, and no file over 50 MB goes to a repository', () => {
 	expect(host().settings).toMatchObject({
 		conflictStrategy: 'keep-both',
 		deleteGuardEnabled: true,
@@ -60,5 +63,8 @@ test('a backup never asks about deletions, and no file over 50 MB goes to a repo
 	expect(host({ maxSize: 1024 ** 3 }).settings.maxFileSizeMB).toBe(50);
 	const backup = host({ backup: true });
 	expect(backup.backupMirror).toBe(true);
-	expect(backup.settings.deleteGuardEnabled).toBe(false);
+	expect(backup.settings.deleteGuardEnabled).toBe(true);
+	const copy = host({ backup: true, shared: true });
+	expect(copy.settings.deleteGuardEnabled).toBe(false);
+	expect([backup.shared, copy.shared]).toEqual([false, true]);
 });

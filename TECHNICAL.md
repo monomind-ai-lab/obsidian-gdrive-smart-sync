@@ -530,31 +530,46 @@ trust; the payload carries the vault name, not its contents.
 
 **Where it syncs** picks one of three modes. Use the same one on every device.
 
-| Mode                    | What happens                                                                                                                                                           |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google Drive            | Drive syncs your devices. No Git host is contacted.                                                                                                                    |
-| GitHub                  | A repository syncs your devices, both ways. Google is not contacted.                                                                                                   |
-| Google Drive and GitHub | Drive syncs your devices. After a full sync, the vault is copied to the repository. Changes made in the repository come in only when you [pull](#pull-with-both) them. |
+| Mode                    | What happens                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Google Drive            | Drive syncs your devices. No Git host is contacted.                                                                                  |
+| GitHub                  | A repository syncs your devices, both ways, when you push, pull or start a sync. Google is not contacted.                            |
+| Google Drive and GitHub | Drive syncs your devices. The repository gets a copy when you push, and what changed there comes in when you [pull](#push-and-pull). |
 
 The two never write to the vault by themselves in the same mode: two engines
 that each think a file was deleted or edited by the other would undo each
 other's work.
 
-### Pull with both
+### Push and Pull
 
-With Google Drive and GitHub, the command **Pull changes from the repository**
-and the **Pull** button in the settings do this, in one sync:
+GitHub waits for you. Both are buttons in the settings and commands, so they can
+have a hotkey: **Push changes to the repository** and **Pull changes from the
+repository**.
 
-1. Drive syncs, so the vault is up to date before it is compared.
+**Push** saves everything that changed in the vault as one commit. With Google
+Drive on, Drive syncs first, so the commit has what your other devices changed
+too. What changed in the repository and was not pulled yet stays as it is there;
+the notice says how many files that are.
+
+**Pull** works like this:
+
+1. With Google Drive on, Drive syncs first, so the vault is up to date before it
+   is compared.
 2. You review what changed in the repository: new files, edits, moves and
    deletions. Anything you turn off stays out and is offered again next time.
 3. What you kept comes into the vault. Edits on both sides are merged; where
    they clash, you [choose](#choosing-between-versions). Deleted files go to the trash you chose in
    Obsidian.
-4. Drive syncs again, so your other devices get it, and the repository gets
-   its copy as usual.
+4. With Google Drive on, Drive syncs again, so your other devices get it. The
+   result goes to the repository with your next push.
 
-What a pull deletes or renames goes from Drive as well, even while _Never delete
+With GitHub alone, **Start sync** does both at once.
+
+**Sync with GitHub automatically** is off. On, each sync with Google Drive also
+pushes, and with GitHub alone the times under [Automatic sync](#features) apply.
+Pulling next to Google Drive always stays yours to start.
+
+With Google Drive on, what a pull deletes or renames goes from Drive as well, even while _Never delete
 on Drive_ is on: you reviewed it, and the file would otherwise stay on Drive and
 on your other devices under its old name. A folder goes with its last file, but
 only when nothing else is in it on Drive. A file that changed on Drive meanwhile
@@ -563,30 +578,27 @@ follow _Never delete on Drive_. A pull that deletes many files asks once more
 before Drive follows. With _Delete to trash_ on (the default), Drive keeps
 deleted files in its trash for 30 days.
 
-The automatic copy never replaces a change in the repository that you did not
-pull yet. The Sync strategy has to be **Bidirectional**: a mirror would undo
+The Sync strategy has to be **Bidirectional**: a mirror would undo
 the pull.
-
-In GitHub mode every sync pulls and pushes, so there is no separate command.
 
 ### Where the two can conflict
 
 With Google Drive and GitHub both on:
 
-| Situation                                                                                     | What happens                                                                                                                                                                                           | Handled    |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
-| A note is edited in the vault and in the repository                                           | The copy of that note waits, and _1 file needs your choice_ shows. **Choose**, or a pull, merges both edits and asks only where they clash.                                                            | Yes        |
-| A note is edited in the vault and deleted in the repository                                   | The edit wins: the note goes back to the repository.                                                                                                                                                   | Yes        |
-| A note is deleted in the vault and edited in the repository                                   | The review offers the edited note. Turned off, it stays deleted in the vault.                                                                                                                          | You decide |
-| A note is renamed on one side and edited on the other                                         | The copy waits. **Choose**, or a pull, gives one note with the new name and the edit, unless the two versions differ too much to be recognised.                                                        | Yes        |
-| A deletion or rename is pulled                                                                | It applies to Drive and your other devices too, also while _Never delete on Drive_ is on. **Pulled deletions also apply to Google Drive** turns that off.                                              | Yes        |
-| A file deleted or changed in the repository, on a device that has no record of it there       | The device looks for its version in the last 100 commits. Found, the change counts as made in the repository, and the next pull offers it. An older version is taken for a new file, or you are asked. | Partly     |
-| A file is written again in the repository under the name of one that is still kept on Drive   | The new file replaces the one Drive kept.                                                                                                                                                              | Yes        |
-| The same note is edited on two devices, and Drive merges it, before the first backup finishes | The copy can wait for a pull although nobody edited the repository. The pull merges it, or asks.                                                                                                       | Partly     |
-| Another device syncs while you pull                                                           | Drive settles it like any two edits, with your conflict strategy.                                                                                                                                      | Yes        |
-| Files over 50 MB, hidden files and filtered files                                             | They are on Drive only, so the repository is not a complete copy.                                                                                                                                      | By design  |
-| One device uses GitHub mode and another Google Drive and GitHub                               | The same change arrives twice, by two ways, so you can be asked to choose for nothing. Use the same mode on every device.                                                                              | No         |
-| Another tool, such as Obsidian Git or the Google Drive app, syncs the same vault folder       | Smart Sync cannot see it and may take its half-finished changes for edits. Turn the other tool off.                                                                                                    | No         |
+| Situation                                                                                   | What happens                                                                                                                                                                                                         | Handled    |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| A note is edited in the vault and in the repository                                         | A push leaves that note out and says so. A pull merges both edits and asks only where they clash.                                                                                                                    | Yes        |
+| A note is edited in the vault and deleted in the repository                                 | The edit wins: the note goes back to the repository.                                                                                                                                                                 | Yes        |
+| A note is deleted in the vault and edited in the repository                                 | The review offers the edited note. Turned off, it stays deleted in the vault.                                                                                                                                        | You decide |
+| A note is renamed on one side and edited on the other                                       | A push leaves it out. A pull gives one note with the new name and the edit, unless the two versions differ too much to be recognised.                                                                                | Yes        |
+| A deletion or rename is pulled                                                              | It applies to Drive and your other devices too, also while _Never delete on Drive_ is on. **Pulled deletions also apply to Google Drive** turns that off.                                                            | Yes        |
+| A file deleted or changed in the repository, on a device that has no record of it there     | The device looks in the last 100 commits for what all devices last had. Found, the change counts as made in the repository, and the next pull offers it. Further back, it is taken for a new file, or you are asked. | Partly     |
+| A file is written again in the repository under the name of one that is still kept on Drive | The new file replaces the one Drive kept.                                                                                                                                                                            | Yes        |
+| The same note is edited on two devices, and Drive merges it, before the first push finishes | A push can leave the note out although nobody edited the repository. The pull merges it, or asks.                                                                                                                    | Partly     |
+| Another device syncs while you pull                                                         | Drive settles it like any two edits, with your conflict strategy.                                                                                                                                                    | Yes        |
+| Files over 50 MB, hidden files and filtered files                                           | They are on Drive only, so the repository is not a complete copy.                                                                                                                                                    | By design  |
+| One device uses GitHub mode and another Google Drive and GitHub                             | The same change arrives twice, by two ways, so you can be asked to choose for nothing. Use the same mode on every device.                                                                                            | No         |
+| Another tool, such as Obsidian Git or the Google Drive app, syncs the same vault folder     | Smart Sync cannot see it and may take its half-finished changes for edits. Turn the other tool off.                                                                                                                  | No         |
 
 ### Set up a repository
 
@@ -618,8 +630,10 @@ a message about the token until you enter a new one.
 | Branch                                      | default branch | Another branch of the repository; it is created if it does not exist.                                                                         |
 | Conflicts                                   | Smart merge    | GitHub mode only. Both edits are combined, and you choose where they clash. Or always keep both, the vault version or the repository version. |
 | Allow a public repository                   | off            | Off, a sync with a public repository fails before anything is sent. Checked once each time Obsidian starts, and when these settings change.   |
-| Pull                                        | none           | With both only. See [Pull with both](#pull-with-both).                                                                                        |
+| Push                                        | none           | See [Push and Pull](#push-and-pull). Shows when this device last pushed.                                                                      |
+| Pull                                        | none           | See [Push and Pull](#push-and-pull).                                                                                                          |
 | Pulled deletions also apply to Google Drive | on             | With both only. What a pull deletes or renames goes from Drive too, even while _Never delete on Drive_ is on.                                 |
+| Sync with GitHub automatically              | off            | See [Push and Pull](#push-and-pull).                                                                                                          |
 | Connection                                  | none           | How the last sync with the repository went and how many files were left out. **Test** checks the token and whether the repository is private. |
 
 ### What to expect
@@ -635,9 +649,9 @@ a message about the token until you enter a new one.
 - As a backup, the copy follows the vault without asking again. A file you deleted
   while _Never delete on Drive_ is on stays in the repository as well.
 - As a backup, what was edited, added or deleted in the repository stays as it is
-  until you [pull](#pull-with-both).
-- If a backup fails, Last sync says _GitHub backup failed_ with the reason. The
-  Drive sync before it is not affected, and the next backup catches up.
+  until you [pull](#push-and-pull).
+- If a push fails, Last sync says _Push to GitHub failed_ with the reason. The
+  Drive sync before it is not affected, and the next push catches up.
 - A file deleted from the vault stays in the history of the repository. To remove
   it for good, rewrite the history or delete the repository.
 - An empty repository first gets a `.gitattributes` file, which keeps Git
@@ -656,7 +670,7 @@ a message about the token until you enter a new one.
   (`confirmDeleteInAutoSync`).
 - **Never delete on Drive:** on by default. With this switch on (main screen,
   under Deletions), nothing you delete in the vault is deleted on Drive; only
-  what you [pull](#pull-with-both) from a repository is. A file or folder you
+  what you [pull](#push-and-pull) from a repository is. A file or folder you
   rename or move is renamed on Drive too, once its contents match the synced
   version. One you rename and also edit before the next sync goes up as a new
   note, and the old one stays on Drive. A deleted file stays on Drive and is marked as kept on this device, so later syncs neither

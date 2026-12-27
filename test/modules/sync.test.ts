@@ -791,15 +791,17 @@ test('an engine that follows waits for a whole, finished sync', async () => {
 	expect(requests).toHaveLength(0);
 });
 
-test('an engine that follows hears of a file synced on its own', async () => {
+test('a manual engine only runs for a push or a pull, and a pull does not push', async () => {
 	const { engine, requests } = fakeEngine('after');
-	const noted: Array<string> = [];
-	engine.noteFile = (path) => Promise.resolve(void noted.push(path));
+	engine.isManual = () => true;
 	const s = setup({ engine, local: { 'a.md': 'a' } });
-	await s.run('file', { only: 'a.md' });
-	await s.run('file', { only: 'a.md' });
-	expect(noted).toStrictEqual(['a.md']);
+	await s.run('interval');
+	expect([...s.remoteFs.files.keys()]).toStrictEqual(['a.md']);
 	expect(requests).toHaveLength(0);
+	await s.run('push', { push: true });
+	expect(requests.map(({ options }) => options)).toStrictEqual([{ push: true }]);
+	await s.run('pull', { pull: true });
+	expect(requests.map(({ options }) => options).slice(1)).toStrictEqual([{ pull: true }]);
 });
 
 test('a failure of the engine that follows fails the sync, and a throw is reported', async () => {

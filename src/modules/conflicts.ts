@@ -94,12 +94,14 @@ export default class Conflicts {
 		const { ctx, settings } = this;
 		const { executeSync, getSyncEngine, isIdle, translate } = ctx;
 		if (!isIdle()) return void new Notice(translate('chooseVersionsBusy'));
-		// A backup may only change the vault during a pull.
+		// A copy may only change the vault during a pull, and a manual sync does nothing else.
+		const engine = getSyncEngine();
+		const isAfter = engine?.role() === 'after';
 		const pull =
-			getSyncEngine()?.role() === 'after' &&
+			(isAfter || Boolean(engine?.isManual?.())) &&
 			Object.values(settings.waitingConflicts).some(({ by }) => by === 'engine');
 		// A mirror would overwrite what was just chosen.
-		if (pull && settings.decider !== 'bidirectional')
+		if (pull && isAfter && settings.decider !== 'bidirectional')
 			return void new Notice(translate('chooseVersionsNeedsBidirectional'), 8000);
 		this.reminder?.hide();
 		new Notice(translate('chooseVersionsStarted'));

@@ -1,6 +1,7 @@
 // Minimal GitHub REST client built on Obsidian's requestUrl, which works on desktop and
 // mobile and is not subject to CORS. No git binary, no isomorphic-git.
 
+import type { PastCommit } from "./history.ts";
 import { arrayBufferToBase64, requestUrl } from "obsidian";
 import type { RequestUrlResponse } from "obsidian";
 import { webBase } from "./auth.ts";
@@ -274,9 +275,9 @@ export class GitHub implements Remote {
 		return res.status === 404 ? "missing" : (res.json as { status: Relation }).status;
 	}
 
-	async history(head: string, count: number): Promise<{ sha: string; tree: string }[]> {
-		const list = await this.json<{ sha: string; commit: GhCommit }[]>("GET", `${this.repoPath}/commits?sha=${head}&per_page=${count}`);
-		return list.map((c) => ({ sha: c.sha, tree: c.commit.tree.sha }));
+	async history(head: string, count: number): Promise<PastCommit[]> {
+		const list = await this.json<{ sha: string; commit: GhCommit & { message: string }; parents: GhSha[] }[]>("GET", `${this.repoPath}/commits?sha=${head}&per_page=${count}`);
+		return list.map((c) => ({ sha: c.sha, tree: c.commit.tree.sha, message: c.commit.message, parent: c.parents[0]?.sha }));
 	}
 
 	async versionsAt(tree: string, paths: ReadonlySet<string>): Promise<Map<string, string>> {

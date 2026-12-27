@@ -1,6 +1,7 @@
 // GitLab (gitlab.com or self-managed) via API v4. Commits use POST /projects/:id/repository/commits,
 // which writes many files in one atomic commit.
 
+import type { PastCommit } from "./history.ts";
 import { b64encode, header, httpRequest, lengthMatches, obsidianTransport } from "./http.ts";
 import type { HttpResponse, Transport } from "./http.ts";
 import type { HostConfig } from "./gitea.ts";
@@ -140,9 +141,9 @@ export class GitLab implements Remote {
 		for (const e of out) if (e.type === "blob") e.size = this.sizes.get(e.sha);
 		return out;
 	}
-	async history(head: string, count: number): Promise<{ sha: string; tree: string }[]> {
+	async history(head: string, count: number): Promise<PastCommit[]> {
 		const list = await this.json<GlCommit[]>("GET", `${this.project}/repository/commits?ref_name=${head}&per_page=${count}`);
-		return list.map((c) => ({ sha: c.id, tree: c.id }));
+		return list.map((c) => ({ sha: c.id, tree: c.id, message: c.message ?? "", parent: c.parent_ids?.[0] }));
 	}
 	async versionsAt(tree: string, paths: ReadonlySet<string>): Promise<Map<string, string>> {
 		return new Map((await this.listEntries(tree)).filter((e) => e.type === "blob" && paths.has(e.path)).map((e) => [e.path, e.sha]));

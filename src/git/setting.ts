@@ -17,6 +17,8 @@ export type GitSettings = {
 	/** What the vault syncs with: Google Drive, a Git host, or Drive with a backup on the host. */
 	mode: 'drive' | 'git' | 'both';
 	host: GitHost;
+	/** Off, the host is only contacted when the user starts it: a push, a pull or a sync. */
+	automatic: boolean;
 	/** Its web address, or what the user typed while that is not one yet. */
 	repository: string;
 	/** Empty for the default branch of the repository. */
@@ -42,6 +44,7 @@ export default function gitSetting(ctx: {
 	setToken: (repository: Repository, token: string) => void;
 	getLast: () => LastGitSync | undefined;
 	pull: () => void;
+	push: () => void;
 	check: () => Promise<{ isPrivate?: boolean }>;
 	/** Settings the check of the repository depends on have changed. */
 	forgetChecks: () => void;
@@ -248,8 +251,36 @@ export default function gitSetting(ctx: {
 		render: (setting) => {
 			setting.addButton((button) => button.setButtonText(t('pull')).onClick(ctx.pull));
 		},
-		// Without Drive, every sync pulls.
-		visible: () => settings.mode === 'both',
+	}));
+
+	const push = s(() => {
+		const pushedAt = ctx.getLast()?.pushedAt;
+		return {
+			desc: t('pushDescription', {
+				service: HOST_NAMES[settings.host],
+				time: pushedAt === undefined ? undefined : formatDateTime(pushedAt),
+			}),
+			name: t('pushTo', HOST_NAMES[settings.host]),
+			render: (setting) => {
+				setting.addButton((button) => button.setButtonText(t('push')).onClick(ctx.push));
+			},
+		};
+	});
+
+	const automatic = s(() => ({
+		desc: t('gitAutomaticDescription', {
+			service: HOST_NAMES[settings.host],
+			withDrive: settings.mode === 'both',
+		}),
+		name: t('gitAutomatic', HOST_NAMES[settings.host]),
+		render: (setting) => {
+			setting.addToggle((toggle) =>
+				toggle.setValue(settings.automatic).onChange((value) => {
+					settings.automatic = value;
+					void ctx.saveSettings();
+				}),
+			);
+		},
 	}));
 
 	const pullDeletes = s(() => ({
@@ -283,8 +314,10 @@ export default function gitSetting(ctx: {
 				1040: conflicts,
 				1050: allowPublic,
 				1060: connection,
-				1070: pull,
-				1080: pullDeletes,
+				1070: push,
+				1080: pull,
+				1090: pullDeletes,
+				1100: automatic,
 			},
 		),
 	};

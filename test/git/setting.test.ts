@@ -81,6 +81,7 @@ function fakeSetting() {
 function setup(overrides: Partial<GitSettings> = {}, last?: LastGitSync) {
 	const settings: GitSettings = {
 		allowPublic: false,
+		automatic: false,
 		branch: '',
 		conflicts: 'auto',
 		host: 'github',
@@ -90,7 +91,7 @@ function setup(overrides: Partial<GitSettings> = {}, last?: LastGitSync) {
 		...overrides,
 	};
 	const tokens = new Map<string, string>();
-	const calls = { forgotten: 0, pulled: 0, redrawn: 0, saved: 0 };
+	const calls = { forgotten: 0, pulled: 0, pushed: 0, redrawn: 0, saved: 0 };
 	let check = () => Promise.resolve({ isPrivate: true });
 	const tree = gitSetting({
 		app: { vault: { getName: () => 'Notes' } } as never,
@@ -101,6 +102,7 @@ function setup(overrides: Partial<GitSettings> = {}, last?: LastGitSync) {
 		getToken: (repository: Repository) => tokens.get(repositoryUrl(repository)) ?? '',
 		matchLabel: () => ({ text: 'Match', tooltip: 'Match' }),
 		pull: () => void calls.pulled++,
+		push: () => void calls.pushed++,
 		refreshSettingTab: () => void calls.redrawn++,
 		rerenderSettingTab: () => {},
 		saveSettings: () => Promise.resolve(void calls.saved++),
@@ -147,15 +149,17 @@ test('offers the three modes, and shows the repository only when one is used', (
 	both.setting.settingEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	expect(settings.mode).toBe('both');
 	expect(isShown(git)).toBe(true);
-	expect(calls).toEqual({ forgotten: 1, pulled: 0, redrawn: 1, saved: 1 });
+	expect(calls).toEqual({ forgotten: 1, pulled: 0, pushed: 0, redrawn: 1, saved: 1 });
 	const pull = row('Pull from GitHub');
 	expect(isShown(pull.item)).toBe(true);
 	pull.click();
 	expect(calls.pulled).toBe(1);
 	// A backup never changes the vault, so it has no conflicts to settle.
 	expect(isShown(row('Conflicts').item)).toBe(false);
+	row('Push to GitHub').click();
+	expect(calls.pushed).toBe(1);
 	settings.mode = 'git';
-	expect(isShown(pull.item)).toBe(false);
+	expect(isShown(pull.item)).toBe(true);
 	expect(isShown(row('Conflicts').item)).toBe(true);
 });
 

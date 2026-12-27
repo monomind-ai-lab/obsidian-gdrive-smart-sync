@@ -16,7 +16,9 @@ What changed from upstream:
   (`holdUnpulled` in `sync.ts`).
 - A device without a record of a file looks for its version in the last commits (`history.ts`,
   `recoverBase` in `sync.ts`, `history` and `versionsAt` on every host), so what only the repository
-  changed is neither asked about nor, with `findDeletions`, uploaded again.
+  changed is neither asked about nor uploaded again.
+- With `shared`, when Google Drive syncs the vault too, commits end with a line that says so. Such a
+  commit holds what all devices had, so it is the common version for every one of them.
 - Added to `SyncHost`: `accepts` and `acceptsSignature`, so this plugin's own file rules decide
   what syncs, and counts in `progress`.
 - Conflicts can be put off (`later`): the file stays as it is on both sides until the user chooses.
