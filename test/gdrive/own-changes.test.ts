@@ -4,14 +4,22 @@ import testKit from '$/support/test-kit';
 import { expect, test } from 'bun:test';
 import type { DriveFile } from '@/gdrive/api';
 import type { GdriveDB } from '@/gdrive/fs';
-import type { OwnChange } from '@/gdrive/own-changes';
 import type { RequestParam } from '@/modules/registrar';
 import type { Binary, MaybePromise } from '@/types';
+import RemoteChangedError from '@/fs/remote-changed';
 import { FOLDER_MIME } from '@/gdrive/api';
 import GdriveFs from '@/gdrive/fs';
 import { openMemoryDB } from '@/shared/key-value-store';
+import { changeOf, isV2, toV2 } from './v2';
 
 const { bytes, file, request } = testKit;
+
+/** What a promise rejected with, or undefined when it resolved. */
+const failure = (promise: Promise<unknown>) =>
+	promise.then(
+		() => {},
+		(error: unknown) => error,
+	);
 
 type Entry = DriveFile & { trashed?: boolean };
 
@@ -42,9 +50,7 @@ function laggingDrive(remoteScan: 'changes' | 'full' = 'changes', useTrash = tru
 		listed = new Map(now);
 	};
 	const body = ({ body: sent }: RequestParam) =>
-		JSON.parse(
-			/\{.*?\}/u.exec(new TextDecoder().decode(sent as Binary))?.[0] ?? '{}',
-		) as Partial<Entry>;
+		JSON.parse(/\{.*\}/u.exec(new TextDecoder().decode(sent as Binary))?.[0] ?? '{}') as object;
 	const handle = (url: string, params: RequestParam): MaybePromise<object> => {
 		const { pathname, searchParams } = new URL(url);
 		if (pathname.endsWith('/startPageToken'))
@@ -55,6 +61,13 @@ function laggingDrive(remoteScan: 'changes' | 'full' = 'changes', useTrash = tru
 				newStartPageToken: String(feed.length),
 			});
 		const id = /files\/(?<id>[^/]+)$/u.exec(pathname)?.groups?.id;
+		const described = (entry: Entry) => answer(isV2(url) ? toV2(entry) : { ...entry });
+		if (params.method === 'GET' && id) {
+			const entry = now.get(id);
+			return entry
+				? described(entry)
+				: { ...answer({ error: { message: 'Not found' } }), status: 404 };
+		}
 		if (params.method === 'GET') {
 			const entries = [...(listingLags ? listed : now).values()];
 			const query = searchParams.get('q') ?? '';
@@ -70,9 +83,9 @@ function laggingDrive(remoteScan: 'changes' | 'full' = 'changes', useTrash = tru
 			return answer({});
 		}
 		const parents = searchParams.get('addParents');
-		return answer(
+		return described(
 			change(id ?? `id-${count}`, {
-				...body(params),
+				...(isV2(url) ? changeOf(body(params)) : body(params)),
 				...(parents && { parents: [parents] }),
 				...(url.includes('uploadType') && { md5Checksum: `sum-${count}` }),
 			}),
@@ -80,10 +93,7 @@ function laggingDrive(remoteScan: 'changes' | 'full' = 'changes', useTrash = tru
 	};
 	const saved = new Map<string, unknown>();
 	const harness = request(handle);
-	const db: GdriveDB = openMemoryDB<
-		{ gdriveIds: string; gdriveOwnChanges: OwnChange },
-		{ gdriveIdsMarker?: string }
-	>(`own-changes-${crypto.randomUUID()}`);
+	const db: GdriveDB = openMemoryDB(`own-changes-${crypto.randomUUID()}`);
 	const fs = new GdriveFs(harness.request, { remoteScan, useTrash, userId: 'user-1' }, db, {
 		persistentDB: {
 			// oxlint-disable-next-line unicorn/no-useless-undefined : needs the SnapshotDB return type
@@ -100,6 +110,9 @@ function laggingDrive(remoteScan: 'changes' | 'full' = 'changes', useTrash = tru
 	return {
 		catchUp,
 		change,
+		contentsOf: (name: string) =>
+			[...now.values()].find((entry) => entry.name === name)?.md5Checksum,
+		forget: (id: string) => void now.delete(id),
 		fs,
 		idOf: (name: string) => [...now.values()].find((entry) => entry.name === name)?.id ?? '',
 		lagListing: () => void (listingLags = true),
@@ -199,3 +212,40 @@ test('a full scan that runs behind is corrected too, but nothing is added to it'
 	expect(await drive.seen()).toStrictEqual({ 'a.md': next });
 	expect(await drive.seen()).toStrictEqual({ 'a.md': next });
 });
+
+test('an edit another device sent a moment ago is never overwritten, renamed or deleted', async () => {
+	const drive = laggingDrive();
+	await drive.seen();
+	await drive.write('a.md');
+	await drive.seen();
+	drive.change(drive.idOf('a.md'), { md5Checksum: 'from-the-phone' });
+	// Drive's list of changes does not have it yet, so only asking for the file tells.
+	for (const act of [
+		() => drive.write('a.md'),
+		() => drive.fs.move('a.md', 'b.md'),
+		() => drive.fs.delete('a.md'),
+	])
+		expect(await failure(act())).toBeInstanceOf(RemoteChangedError);
+	// The next look has it, and then the file can be replaced.
+	expect(await drive.seen()).toStrictEqual({ 'a.md': 'from-the-phone' });
+	const merged = await drive.write('a.md');
+	expect(drive.contentsOf('a.md')).toBe(merged);
+});
+
+for (const useTrash of [true, false])
+	test(`a file another device just deleted is not written to (trash ${useTrash})`, async () => {
+		const drive = laggingDrive('changes', useTrash);
+		await drive.seen();
+		await drive.write('a.md');
+		await drive.write('b.md');
+		await drive.seen();
+		for (const name of ['a.md', 'b.md'])
+			if (useTrash) drive.change(drive.idOf(name), { trashed: true });
+			else drive.forget(drive.idOf(name));
+		expect(await failure(drive.write('a.md'))).toBeInstanceOf(RemoteChangedError);
+		// Deleting what is gone is done.
+		await drive.fs.delete('b.md');
+		expect(await drive.seen()).toStrictEqual({});
+		await drive.write('a.md');
+		expect(Object.keys(await drive.seen())).toStrictEqual(['a.md']);
+	});

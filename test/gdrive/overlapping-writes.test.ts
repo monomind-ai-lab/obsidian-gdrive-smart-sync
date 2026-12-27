@@ -1,0 +1,266 @@
+// Two devices that sync the same note at the same moment. Whatever the order, no edit may be lost.
+
+import testKit from '$/support/test-kit';
+import { expect, test } from 'bun:test';
+import { driveDevice, FakeDrive } from './two-devices';
+
+const { deferred } = testKit;
+const LINES = 'one\ntwo\nthree\nfour\nfive\n';
+const EDIT_A = 'ONE\ntwo\nthree\nfour\nfive\n';
+const EDIT_B = 'one\ntwo\nthree\nfour\nFIVE\n';
+const BOTH = 'ONE\ntwo\nthree\nfour\nFIVE\n';
+
+type DeviceOptions = Parameters<typeof driveDevice>[1];
+
+/** Both devices have the note, and each edits another line of it. */
+async function twoEditors(options?: DeviceOptions) {
+	const drive = new FakeDrive();
+	const [a, b] = [driveDevice(drive, options), driveDevice(drive, options)];
+	a.vault.put('Note.md', LINES);
+	await a.sync();
+	drive.catchUp();
+	await b.sync();
+	expect(b.texts()).toStrictEqual({ 'Note.md': LINES });
+	a.vault.put('Note.md', EDIT_A);
+	b.vault.put('Note.md', EDIT_B);
+	/** Syncs until everything has arrived everywhere. */
+	const settle = async () => {
+		for (const device of [a, b, a, b]) {
+			drive.catchUp();
+			expect((await device.sync()).result).not.toBe('failed');
+		}
+	};
+	const expectBoth = async () => {
+		await settle();
+		expect(drive.texts()).toStrictEqual({ 'Note.md': BOTH });
+		expect(a.texts()).toStrictEqual({ 'Note.md': BOTH });
+		expect(b.texts()).toStrictEqual({ 'Note.md': BOTH });
+	};
+	return { a, b, drive, expectBoth, settle };
+}
+
+type Device = ReturnType<typeof driveDevice>;
+
+/** Runs `act` once, right before the device's first request of this kind goes out. */
+function interrupt(device: Device, wanted: string, act: () => Promise<unknown>) {
+	let done: Promise<unknown> | undefined;
+	device.hooks.before = async (kind) => {
+		if (kind === wanted) await (done ??= act());
+	};
+}
+
+test('syncs right after each other: the second sees the first, though Drive lists it late', async () => {
+	const { a, b, expectBoth } = await twoEditors();
+	await b.sync();
+	expect(await a.sync()).toStrictEqual({ result: 'completed' });
+	expect(a.texts()['Note.md']).toBe(BOTH);
+	await expectBoth();
+});
+
+for (const remoteScan of ['changes', 'full'] as const)
+	test(`both read the old version, A writes and checks, then B does (${remoteScan})`, async () => {
+		const { a, b, drive, expectBoth } = await twoEditors({ remoteScan });
+		// B has checked the note and is about to upload when all of A's sync runs, checks included.
+		interrupt(b, 'upload', () => a.sync());
+		expect(await b.sync()).toStrictEqual({ result: 'completed' });
+		// Drive refused what B sent at first, so no version is without A's edit once A made it.
+		expect(drive.history('Note.md')).toStrictEqual([LINES, EDIT_A, BOTH]);
+		await expectBoth();
+	});
+
+test('both have checked the note before either writes, in either order', async () => {
+	for (const isAFirst of [true, false]) {
+		const { a, b, drive, expectBoth } = await twoEditors();
+		const [first, second] = isAFirst ? [a, b] : [b, a];
+		const [firstReady, secondReady, firstWrote] = [
+			deferred<void>(),
+			deferred<void>(),
+			deferred<void>(),
+		];
+		interrupt(first, 'upload', () => {
+			firstReady.resolve();
+			return secondReady.promise;
+		});
+		interrupt(second, 'upload', async () => {
+			secondReady.resolve();
+			await firstReady.promise;
+			await firstWrote.promise;
+		});
+		first.hooks.after = (kind) => {
+			if (kind === 'upload') firstWrote.resolve();
+		};
+		await Promise.all([a.sync(), b.sync()]);
+		expect(drive.history('Note.md').at(-1)).toBe(BOTH);
+		await expectBoth();
+	}
+});
+
+test('edits that clash wait for a choice, with both versions still there', async () => {
+	const { a, b, drive, settle } = await twoEditors();
+	a.vault.put('Note.md', 'from A\n');
+	b.vault.put('Note.md', 'from B\n');
+	interrupt(b, 'upload', () => a.sync());
+	await b.sync();
+	expect(Object.keys(b.settings.waitingConflicts)).toStrictEqual(['Note.md']);
+	expect(b.texts()).toStrictEqual({ 'Note.md': 'from B\n' });
+	expect(drive.texts()).toStrictEqual({ 'Note.md': 'from A\n' });
+	await settle();
+	expect(a.texts()).toStrictEqual({ 'Note.md': 'from A\n' });
+	expect(b.texts()).toStrictEqual({ 'Note.md': 'from B\n' });
+	b.choose('both');
+	await b.sync({ choose: true });
+	await settle();
+	expect(Object.values(a.texts()).toSorted()).toStrictEqual(['from A\n', 'from B\n']);
+	expect(a.texts()).toStrictEqual(b.texts());
+});
+
+test('three devices at once: every edit is in a note', async () => {
+	const { a, b, drive, settle } = await twoEditors();
+	const c = driveDevice(drive);
+	await c.sync();
+	c.vault.put('Note.md', 'one\ntwo\nTHREE\nfour\nfive\n');
+	interrupt(c, 'upload', () => a.sync());
+	interrupt(b, 'upload', () => c.sync());
+	await b.sync();
+	await settle();
+	drive.catchUp();
+	await c.sync();
+	await settle();
+	const all = Object.values(drive.texts()).join('');
+	for (const edit of ['ONE', 'THREE', 'FIVE']) expect(all).toContain(edit);
+	expect(a.texts()).toStrictEqual(drive.texts());
+	expect(b.texts()).toStrictEqual(drive.texts());
+	expect(c.texts()).toStrictEqual(drive.texts());
+});
+
+for (const useTrash of [true, false])
+	test(`one deletes while the other writes: the edit stays (trash ${useTrash})`, async () => {
+		for (const deleteFirst of [true, false]) {
+			const { a, b, drive, settle } = await twoEditors({ useTrash });
+			a.vault.remove('Note.md');
+			if (deleteFirst) {
+				interrupt(b, 'upload', () => a.sync());
+				await b.sync();
+			} else {
+				interrupt(a, 'patch', () => b.sync());
+				await a.sync();
+			}
+			await settle();
+			const expected = { 'Note.md': EDIT_B };
+			expect(drive.texts()).toStrictEqual(expected);
+			expect(a.texts()).toStrictEqual(expected);
+			expect(b.texts()).toStrictEqual(expected);
+		}
+	});
+
+test('one renames and edits while the other writes: one note with both edits', async () => {
+	for (const wanted of ['get', 'patch', 'upload']) {
+		const { a, b, drive, settle } = await twoEditors();
+		a.vault.rename('Note.md', 'New.md');
+		a.settings.renames['New.md'] = 'Note.md';
+		interrupt(a, wanted, () => b.sync());
+		await a.sync();
+		await settle();
+		expect(drive.texts()).toStrictEqual({ 'New.md': BOTH });
+		expect(a.texts()).toStrictEqual({ 'New.md': BOTH });
+		expect(b.texts()).toStrictEqual({ 'New.md': BOTH });
+	}
+});
+
+test('an upload whose answer never came is not taken for the other device', async () => {
+	const { a, b, expectBoth } = await twoEditors();
+	b.hooks.after = (kind) => {
+		if (kind !== 'upload') return;
+		b.hooks.after = () => {};
+		throw new Error('offline');
+	};
+	expect((await b.sync()).result).toBe('failed');
+	await a.sync();
+	expect(b.settings.waitingConflicts).toStrictEqual({});
+	await expectBoth();
+});
+
+/** Two devices with an empty vault that sync with one Drive. */
+function twoDevices(options?: DeviceOptions) {
+	const drive = new FakeDrive();
+	const [a, b] = [driveDevice(drive, options), driveDevice(drive, options)];
+	const settle = async () => {
+		for (const device of [a, b, a, b]) {
+			drive.catchUp();
+			expect((await device.sync()).result).not.toBe('failed');
+		}
+	};
+	return { a, b, drive, settle };
+}
+
+test('both create a note with the same name: the texts are merged or wait for a choice', async () => {
+	const { a, b, drive, settle } = twoDevices();
+	a.vault.put('New.md', 'from A\n');
+	b.vault.put('New.md', 'from B\n');
+	a.vault.put('Same.md', 'the same\n');
+	b.vault.put('Same.md', 'the same\n');
+	interrupt(b, 'create', () => a.sync());
+	await b.sync();
+	expect(drive.list()).toHaveLength(4);
+	await settle();
+	// One of the two gave way, and that device still has its text.
+	expect(drive.texts()['New.md']).toBe('from A\n');
+	expect(drive.list().filter(([path]) => path === 'New.md')).toHaveLength(1);
+	expect(a.texts()['New.md']).toBe('from A\n');
+	expect(b.texts()['New.md']).toBe('from B\n');
+	expect(Object.keys(b.settings.waitingConflicts)).toStrictEqual(['New.md']);
+	b.choose('both');
+	await b.sync({ choose: true });
+	await settle();
+	expect(Object.values(a.texts()).toSorted()).toStrictEqual([
+		'from A\n',
+		'from B\n',
+		'the same\n',
+	]);
+	expect(b.texts()).toStrictEqual(a.texts());
+});
+
+test('both create the same folder: it is one folder, and nothing in it is removed', async () => {
+	const { a, b, drive, settle } = twoDevices();
+	const everything = { 'Plan/a.md': 'from A\n', 'Plan/b.md': 'from B\n' };
+	for (const [device, name, text] of [
+		[a, 'Plan/a.md', 'from A\n'],
+		[b, 'Plan/b.md', 'from B\n'],
+	] as const)
+		device.vault.put(name, text);
+
+	interrupt(b, 'create', () => a.sync());
+	await b.sync();
+	await settle();
+	expect(a.texts()).toStrictEqual(everything);
+	expect(b.texts()).toStrictEqual(everything);
+	expect(drive.texts()).toStrictEqual(everything);
+	// Both folders go when the folder is deleted.
+	a.vault.remove('Plan/');
+	await settle();
+	expect(drive.list()).toStrictEqual([]);
+	expect(b.texts()).toStrictEqual({});
+});
+
+for (const useTrash of [true, false])
+	test(`one deletes a folder while the other edits and adds notes in it (trash ${useTrash})`, async () => {
+		for (const wanted of ['before', 'after'] as const) {
+			const { a, b, drive, settle } = twoDevices({ useTrash });
+			a.vault.put('Plan/edited.md', 'old\n');
+			a.vault.put('Plan/other.md', 'other\n');
+			await a.sync();
+			drive.catchUp();
+			await b.sync();
+			b.vault.put('Plan/edited.md', 'edited by B\n');
+			b.vault.put('Plan/added.md', 'added by B\n');
+			a.vault.remove('Plan/');
+			if (wanted === 'before') interrupt(a, 'patch', () => b.sync());
+			else interrupt(b, 'upload', () => a.sync());
+			await (wanted === 'before' ? a : b).sync();
+			await settle();
+			const texts = { 'Plan/added.md': 'added by B\n', 'Plan/edited.md': 'edited by B\n' };
+			expect(b.texts()).toMatchObject(texts);
+			expect(a.texts()).toStrictEqual(b.texts());
+			expect(drive.texts()).toStrictEqual(b.texts());
+		}
+	});

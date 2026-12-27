@@ -15,19 +15,12 @@ import { ref } from '@/shared/reactive';
 import { RemoveLocal, AddRecord, RemoveRecord, syncCancelledError } from '@/sync';
 import { leaveOutCaseCollisions } from '@/sync/case-collisions';
 import createConflictDesk, { forgetOthers } from '@/sync/conflict-desk';
-import {
-	findPassedOn,
-	hideKeptOnRemote,
-	keepOnRemote,
-	passOnDeletions,
-	settlePassedOn,
-} from '@/sync/keep-on-remote';
+import { findPassedOn, keepOnRemote, passOnDeletions } from '@/sync/keep-on-remote';
 import { findMassChange, findMassDeletion, keepDeletedFiles } from '@/sync/mass-delete';
 import { narrowTo } from '@/sync/narrow';
 import { prepareReporter, sortTasks } from '@/sync/plan-helpers';
 import findSameSizeDifferences from '@/sync/same-size';
 import { withoutSkipped } from '@/sync/skip-list';
-import { settleRenames } from '@/sync/utils/known-renames';
 import findVerifiedRenames from '@/sync/utils/verified-renames';
 import { prepareGlobMatch } from '@/utils/glob-match';
 import type { Dispatch, On } from './event-bus';
@@ -37,12 +30,15 @@ import type { MassDeleteCounts, SyncEngineEntry } from './sync-engine';
 import { registerPreviewSync } from './preview-sync';
 import { engineFollows, followWithEngine } from './sync-engine';
 import {
+	claimTwins,
 	convertDeleteToUpload,
 	createTaskFactory,
 	findMoves,
 	listRemote,
 	partition,
 	runTasks,
+	settleMarks,
+	untilSettled,
 	withinSize,
 } from './sync-helpers';
 import { registerSyncThisFile } from './sync-this-file';
@@ -269,10 +265,14 @@ export default class Sync {
 		return reason;
 	};
 
-	/** One sync between the vault and the storage backend. */
-	private readonly syncRemoteFs = async (
+	/** Syncs the vault with the storage backend. */
+	private readonly syncRemoteFs = (options: SyncOptions, isCancelled: Ref<boolean>) =>
+		untilSettled((onOvertaken) => this.syncOnce(options, isCancelled, onOvertaken));
+
+	private readonly syncOnce = async (
 		options: SyncOptions,
 		isCancelled: Ref<boolean>,
+		onOvertaken: () => void,
 	): Promise<SyncTerminateReason> => {
 		const {
 			settings,
@@ -323,11 +323,11 @@ export default class Sync {
 		const records = new Map(await record.entries());
 		const localStats = withinSize(localPruner(localList), settings);
 		const remoteStats = withinSize(remotePruner(remoteList), settings);
+		await claimTwins(remoteStats, records, { preview, record });
 		const { passedOnDeletions, renames } = settings;
-		const settled = !preview && settlePassedOn(passedOnDeletions, localStats, remoteStats);
-		const renamesSettled = !preview && settleRenames(renames, records);
-		const hidden = hideKeptOnRemote(kept, localStats, remoteStats, records) && !preview;
-		if (hidden || settled || renamesSettled) void ctx.saveSettings();
+		const stats = { localStats, records, remoteStats };
+		if (settleMarks({ kept, passedOn: passedOnDeletions, renames }, stats, preview))
+			void ctx.saveSettings();
 		if (options.only)
 			narrowTo(options.only, { localStats, records, remoteStats }, renames[options.only]);
 		for (const names of leaveOutCaseCollisions({ localStats, records, remoteStats }))
@@ -478,6 +478,7 @@ export default class Sync {
 			desk,
 			dispatch,
 			isCancelled,
+			onOvertaken,
 			onSkipListed: (key) => new Notice(translate('fileSkipped', key)),
 			skipState,
 		});

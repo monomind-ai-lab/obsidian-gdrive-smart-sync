@@ -1,18 +1,16 @@
 import testKit from '$/support/test-kit';
 import { beforeEach, expect, test } from 'bun:test';
 import type { GdriveDB } from '@/gdrive/fs';
-import type { OwnChange } from '@/gdrive/own-changes';
 import type { RequestParam, RequestResponse } from '@/modules/registrar';
 import type { Binary, MaybePromise } from '@/types';
+import RemoteChangedError from '@/fs/remote-changed';
 import { DRIVE_API, DRIVE_UPLOAD_API, FOLDER_MIME } from '@/gdrive/api';
 import GdriveFs from '@/gdrive/fs';
 import { openMemoryDB } from '@/shared/key-value-store';
+import { isV2, toV2 } from './v2';
 
 const { bytes, file, request } = testKit;
-const db: GdriveDB = openMemoryDB<
-	{ gdriveIds: string; gdriveOwnChanges: OwnChange },
-	{ gdriveIdsMarker?: string }
->('gdrive-fs-test');
+const db: GdriveDB = openMemoryDB('gdrive-fs-test');
 
 /** What a promise rejected with, or undefined when it resolved. */
 const failure = (promise: Promise<unknown>) =>
@@ -104,7 +102,7 @@ test('moves a cached file with Drive native rename', async () => {
 	const { calls, fs } = createFs((url, params) => {
 		if (params.method === 'POST' && url.startsWith(DRIVE_UPLOAD_API))
 			return response({ id: 'file-1' });
-		if (params.method === 'PATCH') return response({ id: 'file-1' });
+		if (isV2(url)) return response(toV2(note('file-1', 'old.md', 'root')));
 		throw new Error(`Unexpected request: ${params.method} ${url}`);
 	});
 
@@ -112,7 +110,9 @@ test('moves a cached file with Drive native rename', async () => {
 	await fs.move('old.md', 'new.md');
 	const move = calls.find((call) => call.method === 'PATCH');
 	expect(move?.url).toContain('/files/file-1');
-	expect(new TextDecoder().decode(move?.body as Binary)).toBe('{"name":"new.md"}');
+	expect(new TextDecoder().decode(move?.body as Binary)).toBe('{"title":"new.md"}');
+	expect(move?.headers?.['If-Match']).toBe('etag-0');
+	expect(move?.url).toContain('modifiedDateBehavior=noChange');
 });
 
 test('uploads streamed files in ascending contiguous chunks over one resumable session', async () => {
@@ -187,16 +187,17 @@ test('a missing key is a 404, not a crash', async () => {
 test('deleting moves to the trash by default, or deletes for good', async () => {
 	const listing = response({ files: [note('file-1', 'a.md', 'root')] });
 	for (const useTrash of [true, false]) {
-		const harness = request((_url, params) =>
-			params.method === 'GET' ? listing : response({ id: 'file-1' }),
+		const harness = request((url) =>
+			isV2(url) ? response(toV2(note('file-1', 'a.md', 'root'))) : listing,
 		);
 		const fs = new GdriveFs(harness.request, { useTrash, userId: 'user-1' }, db);
 		await fs.list('/', () => 'advance');
 		await fs.delete('a.md');
 		const call = harness.calls.at(-1);
 		expect(call?.method).toBe(useTrash ? 'PATCH' : 'DELETE');
-		if (useTrash)
-			expect(new TextDecoder().decode(call?.body as Binary)).toBe('{"trashed":true}');
+		if (useTrash) expect(call?.headers?.['If-Match']).toBe('etag-0');
+		const trash = harness.calls.find(({ method }) => method === 'PATCH');
+		expect(new TextDecoder().decode(trash?.body as Binary)).toBe('{"labels":{"trashed":true}}');
 		// The id is forgotten, so a second delete sends nothing.
 		await fs.delete('a.md');
 		expect(harness.calls.at(-1)).toBe(call);
@@ -205,8 +206,8 @@ test('deleting moves to the trash by default, or deletes for good', async () => 
 
 test('deleting a file Drive already lost is fine; other errors are not', async () => {
 	let status = 404;
-	const { fs } = createFs((_url, params) =>
-		params.method === 'GET'
+	const { fs } = createFs((url, params) =>
+		params.method === 'GET' && !isV2(url)
 			? response({
 					files: [
 						folder('folder-1', 'notes', 'root'),
@@ -226,16 +227,16 @@ test('deleting a file Drive already lost is fine; other errors are not', async (
 });
 
 test('moving to another folder changes its parents', async () => {
-	const { calls, fs } = createFs((_url, params) =>
-		params.method === 'GET'
-			? response({
+	const { calls, fs } = createFs((url) =>
+		isV2(url)
+			? response(toV2(note('file-1', 'x.md', 'folder-a')))
+			: response({
 					files: [
 						folder('folder-a', 'a', 'root'),
 						folder('folder-b', 'b', 'root'),
 						note('file-1', 'x.md', 'folder-a'),
 					],
-				})
-			: response({ id: 'file-1' }),
+				}),
 	);
 	await fs.list('/', () => 'advance');
 	await fs.move('a/x.md', 'b/y.md');
@@ -287,13 +288,13 @@ test('reads a large file in ranges', async () => {
 	expect(calls.at(-1)?.headers?.Range).toBe('bytes=0-2');
 });
 
-test('duplicate names on Drive list once: the newest file, the first folder', async () => {
+test('duplicate names on Drive list once: the oldest file, with the others as twins, and one folder', async () => {
 	const { fs } = createFs(() =>
 		response({
 			files: [
-				note('old', 'a.md', 'root', 1000),
-				note('new', 'a.md', 'root', 9000),
-				note('older', 'a.md', 'root', 500),
+				{ ...note('old', 'a.md', 'root', 1000), createdTime: '2024-01-01' },
+				{ ...note('new', 'a.md', 'root', 9000), createdTime: '2024-02-01' },
+				{ ...note('older', 'a.md', 'root', 500), createdTime: '2023-01-01' },
 				folder('folder-1', 'a', 'root'),
 				folder('folder-2', 'a', 'root'),
 				{ id: 'orphan', name: 'lost.md' },
@@ -303,7 +304,12 @@ test('duplicate names on Drive list once: the newest file, the first folder', as
 	const result = await fs.list('/', () => 'include');
 	expect(
 		result.map((stat) => ('mtime' in stat ? `${stat.key}@${stat.mtime}` : stat.key)),
-	).toStrictEqual(['a.md@9000', 'a/']);
+	).toStrictEqual(['a.md@500', 'a/']);
+	const [stat] = result;
+	expect(stat.isDir ? undefined : stat.twins?.map(({ uid }) => uid)).toStrictEqual([
+		'old-uid',
+		'new-uid',
+	]);
 });
 
 test('listing follows every page', async () => {
@@ -320,16 +326,56 @@ test('listing follows every page', async () => {
 });
 
 test('writing over a known file updates it in place', async () => {
-	const { calls, fs } = createFs((_url, params) =>
-		params.method === 'GET'
-			? response({ files: [note('file-1', 'a.md', 'root')] })
-			: response({ id: 'file-1' }),
+	const known = { ...note('file-1', 'a.md', 'root'), md5Checksum: undefined };
+	const { calls, fs } = createFs((url) =>
+		isV2(url) ? response(toV2(known)) : response({ files: [known] }),
 	);
 	await fs.list('/', () => 'advance');
 	// Without an md5 from Drive, the upload's time and size stand in for it.
 	expect(await fs.write('a.md', bytes('x'), file('a.md', { mtime: 7, size: 1 }))).toBe('7~1');
-	expect(calls.at(-1)?.method).toBe('PATCH');
+	expect(calls.at(-1)?.method).toBe('PUT');
+	expect(calls.at(-1)?.headers?.['If-Match']).toBe('etag-0');
+	expect(new TextDecoder().decode(calls.at(-1)?.body as Binary)).toContain(
+		'{"modifiedDate":"1970-01-01T00:00:00.007Z"}',
+	);
 	expect(calls.at(-1)?.url).toContain('/files/file-1');
+});
+
+test('a change Drive refuses is compared again, even when the contents are the same', async () => {
+	const { calls, fs } = createFs((url, params) =>
+		isV2(url)
+			? params.method === 'GET'
+				? response(toV2(note('file-1', 'a.md', 'root')))
+				: response({ error: { message: 'Precondition Failed' } }, 412)
+			: response({ files: [note('file-1', 'a.md', 'root')] }),
+	);
+	await fs.list('/', () => 'advance');
+	const large = file('a.md', { size: 5 });
+	for (const act of [
+		() => fs.write('a.md', bytes('x'), file('a.md', { size: 1 })),
+		() => fs.writeStream('a.md', new Blob(['large']).stream(), large),
+		() => fs.move('a.md', 'b.md'),
+		() => fs.delete('a.md'),
+	]) {
+		calls.length = 0;
+		expect(await failure(act())).toBeInstanceOf(RemoteChangedError);
+		expect(calls.map(({ method }) => (method === 'GET' ? 'look' : 'change'))).toStrictEqual([
+			'look',
+			'change',
+			'look',
+		]);
+	}
+});
+
+test('nothing is changed without the etag that makes it safe', async () => {
+	const { calls, fs } = createFs((url) =>
+		isV2(url)
+			? response({ ...toV2(note('file-1', 'a.md', 'root')), etag: undefined })
+			: response({ files: [note('file-1', 'a.md', 'root')] }),
+	);
+	await fs.list('/', () => 'advance');
+	expect((await failure(fs.delete('a.md')))?.message).toContain('etag');
+	expect(calls.every(({ method }) => method === 'GET')).toBe(true);
 });
 
 test('folder creation fails clearly without a parent or an id', async () => {

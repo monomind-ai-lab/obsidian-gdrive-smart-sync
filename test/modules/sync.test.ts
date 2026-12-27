@@ -15,6 +15,7 @@ import type { RecordStat } from '@/types';
 
 void mock.module('obsidian', () => ({ ...ObsidianMock, Notice: NoticeSpy }));
 const { EditedMeanwhileError } = await import('@/fs/vault/edit-guard');
+const { default: RemoteChangedError } = await import('@/fs/remote-changed');
 const { default: Sync } = await import('@/modules/sync');
 const { openMemoryDB } = await import('@/shared/key-value-store');
 const { default: smartMergeResolver } = await import('@/smart-merge/resolver');
@@ -1244,4 +1245,36 @@ test('a new note under the old name, or on Drive under the new one, is not mista
 	gone.remoteFs.remove('old/a.md');
 	await gone.run();
 	expect([...gone.remoteFs.files.keys()]).toStrictEqual(['new/b.md']);
+});
+
+/** Two devices edit different lines, and the other one is first by a moment. */
+function overtaken(times: number, theirs = 'one\ntwo\nTHREE\n') {
+	const s = setup({ synced: { 'a.md': 'one\ntwo\nthree\n' } });
+	s.localFs.put('a.md', 'ONE\ntwo\nthree\n');
+	const { write } = s.remoteFs.fs;
+	let left = times;
+	s.remoteFs.fs.write = (key, value, stat) => {
+		if (left-- <= 0) return write(key, value, stat);
+		s.remoteFs.put('a.md', theirs);
+		return Promise.reject(new RemoteChangedError(key));
+	};
+	return s;
+}
+
+test('a file another device just changed is compared again at once', async () => {
+	const s = overtaken(1);
+	const seen: Array<string> = [];
+	const conflictResolver = ({ key }: { key: string }) => void seen.push(key);
+	expect(await s.run('manual', { conflictResolver })).toStrictEqual({ result: 'completed' });
+	expect(seen).toStrictEqual(['a.md']);
+	expect(s.remoteFs.text('a.md')).toBe('one\ntwo\nTHREE\n');
+	expect(s.localFs.text('a.md')).toBe('ONE\ntwo\nthree\n');
+	expect(s.named('taskFailed')).toHaveLength(0);
+	expect(s.named('syncTerminated')).toHaveLength(1);
+});
+
+test('when another device never stops, the sync says so instead of going on', async () => {
+	const s = overtaken(9, 'one\ntwo\nTHREE\n');
+	expect((await s.run()).result).toBe('failed');
+	expect(s.localFs.text('a.md')).toBe('ONE\ntwo\nthree\n');
 });

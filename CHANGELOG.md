@@ -24,6 +24,10 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
 - After you confirm a review, the progress window no longer keeps asking with an empty list.
 - A note renamed and also edited before the next sync stays one note.
 - A sync that fails before it starts says why in the progress window.
+- Two devices that sync the same note at the same moment no longer overwrite each other. Drive
+  refuses the later change, and the edits are merged or wait for your choice.
+- The same note or folder created on two devices at once no longer hides or removes either text.
+- A folder deleted on one device stays when another one just edited or added a note in it.
 - Nothing syncs by itself before a Google account is connected.
 - The settings explain every step in Google Cloud, with Google's shorter Personal
   mode first, and what to do when something goes wrong.

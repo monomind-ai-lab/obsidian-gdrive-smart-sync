@@ -785,9 +785,17 @@ a message about the token until you enter a new one.
 
 ### Known limits
 
-- Drive has no conditional write (If-Match) for `files.update`. A write racing
-  another app's write to the same file is detected on the next sync, not
-  prevented.
+- Two devices can change the same file in the same moment. Version 3 of Drive's
+  API takes both writes, and one edit is lost. So changes to existing files go
+  through version 2 with `If-Match`: Drive itself refuses the change if the file
+  is no longer the one the plugin compared. The sync then compares again and
+  merges, or asks. Google does not document this check; live tests confirmed it.
+- Other apps that write to the folder without such a check can still replace an
+  edit. Drive's version history then has the earlier text.
+- A new file has no earlier version to check. Two devices that create the same
+  note at once make two files on Drive. The next sync of the device that made
+  the later one merges the two texts, or asks. Two folders with the same name
+  are treated as one.
 - Drive revisions and trash are not a history. Keep a separate backup.
 
 ## Development

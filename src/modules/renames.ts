@@ -3,7 +3,7 @@ import { TFile } from 'obsidian';
 import type { KnownRenames } from '@/sync/utils/known-renames';
 import { addRename } from '@/sync/utils/known-renames';
 
-/** A renamed folder reports every file in it, so they are saved together. */
+/** A renamed folder reports every file in it: the first is saved at once, the others together. */
 const SAVE_DELAY = 1000;
 
 /**
@@ -12,6 +12,7 @@ const SAVE_DELAY = 1000;
  */
 export default class Renames {
 	private saveTimer?: number;
+	private isUnsaved = false;
 
 	constructor(
 		private readonly ctx: {
@@ -48,16 +49,21 @@ export default class Renames {
 	readonly dispose = () => {
 		if (this.saveTimer === undefined) return;
 		window.clearTimeout(this.saveTimer);
-		this.saveNow();
-	};
-
-	private readonly save = () => {
-		window.clearTimeout(this.saveTimer);
-		this.saveTimer = window.setTimeout(this.saveNow, SAVE_DELAY);
-	};
-
-	private readonly saveNow = () => {
 		this.saveTimer = undefined;
+		if (this.isUnsaved) void this.ctx.saveSettings();
+	};
+
+	// Obsidian may close right after a rename, so waiting to save would lose it.
+	private readonly save = () => {
+		if (this.saveTimer !== undefined) {
+			this.isUnsaved = true;
+			return;
+		}
+		this.isUnsaved = false;
 		void this.ctx.saveSettings();
+		this.saveTimer = window.setTimeout(() => {
+			this.saveTimer = undefined;
+			if (this.isUnsaved) this.save();
+		}, SAVE_DELAY);
 	};
 }

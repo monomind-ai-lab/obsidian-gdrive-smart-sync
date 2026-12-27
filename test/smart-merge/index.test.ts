@@ -65,6 +65,7 @@ function setup(conflictResolver = 'smartMerge') {
 
 const fakeFs = () => ({
 	delete: async () => {},
+	list: () => Promise.resolve([]),
 	move: async () => {},
 	write: () => Promise.resolve('uid'),
 	writeStream: () => Promise.resolve('uid'),

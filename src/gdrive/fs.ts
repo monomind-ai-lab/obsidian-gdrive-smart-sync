@@ -1,16 +1,20 @@
 import type { ListReporter, RootFs } from '@/fs/interface';
 import type { Request, RequestParam, RequestResponse } from '@/modules/registrar';
 import type { DatabaseSync, StoreSync } from '@/shared/key-value-store';
-import type { Binary, FileStat, Stat } from '@/types';
+import type { Binary, FileStat, Stat, Twin } from '@/types';
+import RemoteChangedError from '@/fs/remote-changed';
 import { textToUint8Array } from '@/shared/binary';
 import { getStatus } from '@/shared/error';
 import { basename, dirname, isFolder } from '@/shared/path';
 import createRangeReadStream from '@/shared/read-stream';
 import { chunkSize, concurrency } from '@/utils/pipe';
 import type { DriveFile, DriveFileList } from './api';
+import type { DriveFileV2 } from './api-v2';
 import type { RemoteScan, SnapshotDB } from './changes';
 import type { OwnChange } from './own-changes';
+import type { Seen } from './safe-writes';
 import type { ScanProgress } from './tree';
+import type { UploadOptions } from './upload';
 import type { RequestOrThrow } from './vault-tag';
 import {
 	DRIVE_API,
@@ -18,15 +22,18 @@ import {
 	FILE_FIELDS,
 	FOLDER_MIME,
 	buildUrl,
+	driveError,
 	escapeQuery,
-	parseDriveError,
 	toFileStat,
 } from './api';
 import { applyChanges, fullScanReason, getStartToken, snapshotStore } from './changes';
 import OwnChanges from './own-changes';
-import { addContents } from './tree';
+import SafeWrites, { WRITTEN_FIELDS } from './safe-writes';
+import { addContents, groupByName } from './tree';
 import { guessMimeType, resumableUpload, singleUpload } from './upload';
 import { findFolderByTag, getLocalVaultId, reconcileTag, tagCreatedFolder } from './vault-tag';
+
+type Target = Omit<UploadOptions, 'request'>;
 
 export type GdriveFsOptions = {
 	userId: string;
@@ -35,7 +42,12 @@ export type GdriveFsOptions = {
 };
 
 export type GdriveDB = DatabaseSync<
-	{ gdriveIds: string; gdriveOwnChanges: OwnChange },
+	{
+		gdriveIds: string;
+		gdriveOwnChanges: OwnChange;
+		gdriveSeen: Seen;
+		gdriveTwins: Array<string>;
+	},
 	{ gdriveIdsMarker?: string }
 >;
 
@@ -58,6 +70,9 @@ function notFoundError(key: string): Error {
 export default class GdriveFs implements RootFs {
 	/** Path key (`'/'`, `folder/`, `folder/note.md`) to Drive file id. */
 	private readonly ids: StoreSync<string>;
+	/** Further folders with the same path, by key. Together they are one folder. */
+	private readonly twins: StoreSync<Array<string>>;
+	private readonly writes: SafeWrites;
 	private readonly ownChanges: OwnChanges;
 	private readonly snapshots: ReturnType<typeof snapshotStore>;
 	private readonly log: (line: string) => void;
@@ -88,11 +103,19 @@ export default class GdriveFs implements RootFs {
 		this.rootKey = rootKey;
 		this.log = log ?? (() => {});
 		this.ids = memoryDB.getStore('gdriveIds');
+		this.twins = memoryDB.getStore('gdriveTwins');
 		const ownChanges = memoryDB.getStore('gdriveOwnChanges');
 		this.ownChanges = new OwnChanges(ownChanges);
+		this.writes = new SafeWrites({
+			own: this.ownChanges,
+			requestOrThrow: (url, params) => this.requestOrThrow(url, params),
+			seen: memoryDB.getStore('gdriveSeen'),
+		});
 		if (memoryDB.getMeta('gdriveIdsMarker') !== this.getUid()) {
 			this.ids.clear();
+			this.twins.clear();
 			ownChanges.clear();
+			this.writes.clear();
 			memoryDB.setMeta('gdriveIdsMarker', this.getUid());
 		}
 	}
@@ -104,12 +127,7 @@ export default class GdriveFs implements RootFs {
 	private async requestOrThrow(url: string, params: RequestParam = {}): Promise<RequestResponse> {
 		const response = await this.request(url, { ...params, throw: false });
 		if (response.status >= 200 && response.status < 300) return response;
-		const error = new Error(
-			parseDriveError(response) ??
-				`Google Drive request failed: ${response.status} ${params.method} ${url}`,
-		);
-		(error as { status?: number }).status = response.status;
-		throw error;
+		throw driveError(response, `Google Drive request failed: ${params.method} ${url}`);
 	}
 
 	private resolveId(key: string): string | undefined {
@@ -117,11 +135,29 @@ export default class GdriveFs implements RootFs {
 		return this.ids.get(key);
 	}
 
-	private dropCache(key: string): void {
-		this.ids.delete(key);
-		if (!isFolder(key)) return;
-		for (const cachedKey of this.ids.keys())
-			if (cachedKey.startsWith(key)) this.ids.delete(cachedKey);
+	/** Forgets where `key` and what is in it are, or remembers it under another key. */
+	private dropCache(key: string, newKey?: string): void {
+		const update = <T>(store: StoreSync<T>, cachedKey: string) => {
+			const value = store.get(cachedKey);
+			store.delete(cachedKey);
+			if (newKey !== undefined && value !== undefined)
+				store.set(newKey + cachedKey.slice(key.length), value);
+		};
+		const isInside = (cachedKey: string) =>
+			cachedKey === key || (isFolder(key) && cachedKey.startsWith(key));
+		for (const cachedKey of [...this.ids.keys()].filter(isInside)) update(this.ids, cachedKey);
+		for (const cachedKey of [...this.twins.keys()].filter(isInside))
+			update(this.twins, cachedKey);
+	}
+
+	/** Leaves the folders above `key` that are in the trash out of the next listing. */
+	private async forgetTrashedFolders(key: string): Promise<void> {
+		for (let parent = dirname(key); parent !== '/'; parent = dirname(parent)) {
+			if (parent === this.rootKey) return;
+			for (const id of [this.resolveId(parent) ?? [], this.twins.get(parent) ?? []].flat())
+				// oxlint-disable-next-line no-await-in-loop : a few at most, and hardly ever.
+				await this.writes.isGone(id);
+		}
 	}
 
 	/**
@@ -182,33 +218,47 @@ export default class GdriveFs implements RootFs {
 		return found.id;
 	}
 
-	/** Upload target for `key`, updating the existing file when present. */
-	private uploadTarget(
+	/** Uploads to `key`: a new file, or the next version of the one that is there. */
+	private async upload(
 		key: string,
 		stat: FileStat,
 		uploadType: 'multipart' | 'resumable',
-	): { method: 'PATCH' | 'POST'; metadata: object; url: string } {
-		const modifiedTime = new Date(stat.mtime).toISOString();
+		send: <T extends object>(target: Target) => Promise<T>,
+	): Promise<string> {
 		const existing = this.resolveId(key);
-		if (existing)
-			return {
-				metadata: { modifiedTime },
-				method: 'PATCH',
-				url: buildUrl(DRIVE_UPLOAD_API, `/files/${existing}`, {
-					fields: FILE_FIELDS,
-					uploadType,
-				}),
-			};
+		let file: DriveFile;
+		try {
+			file =
+				existing === undefined
+					? this.writes.created(key, await send(this.newFile(key, stat, uploadType)))
+					: await this.writes.update(
+							{ id: existing, key, mtime: stat.mtime, uploadType },
+							(target) => send<DriveFileV2>(target),
+						);
+		} catch (error) {
+			const isGone =
+				error instanceof RemoteChangedError ? error.isGone : getStatus(error) === 404;
+			if (isGone) await this.forgetTrashedFolders(key);
+			// A 404 here means that the folder was deleted for good.
+			throw isGone ? new RemoteChangedError(key, true) : error;
+		}
+		if (file.id) this.ids.set(key, file.id);
+		return file.md5Checksum ?? `${stat.mtime}~${stat.size}`;
+	}
+
+	private newFile(key: string, stat: FileStat, uploadType: string): Target {
 		const parentId = this.resolveId(dirname(key));
+		// Drive would put it at the top of My Drive.
+		if (!parentId) throw new Error(`Parent is not created when creating "${key}"!`);
 		return {
 			metadata: {
 				mimeType: guessMimeType(basename(key)),
-				modifiedTime,
+				modifiedTime: new Date(stat.mtime).toISOString(),
 				name: basename(key),
 				parents: [parentId],
 			},
 			method: 'POST',
-			url: buildUrl(DRIVE_UPLOAD_API, '/files', { fields: FILE_FIELDS, uploadType }),
+			url: buildUrl(DRIVE_UPLOAD_API, '/files', { fields: WRITTEN_FIELDS, uploadType }),
 		};
 	}
 
@@ -240,77 +290,42 @@ export default class GdriveFs implements RootFs {
 		});
 	}
 
-	async write(key: string, value: Binary, stat: FileStat): Promise<string> {
-		const file = await singleUpload(
-			{
-				...this.uploadTarget(key, stat, 'multipart'),
-				mimeType: guessMimeType(basename(key)),
-				request: this.request,
-			},
-			value,
+	write(key: string, value: Binary, stat: FileStat): Promise<string> {
+		const mimeType = guessMimeType(basename(key));
+		return this.upload(key, stat, 'multipart', (target) =>
+			singleUpload({ ...target, mimeType, request: this.request }, value),
 		);
-		if (file.id) this.ids.set(key, file.id);
-		this.ownChanges.wrote(file);
-		return file.md5Checksum ?? `${stat.mtime}~${stat.size}`;
 	}
 
-	async writeStream(key: string, value: ReadableStream<Binary>, stat: FileStat): Promise<string> {
-		const file = await resumableUpload(
-			{
-				...this.uploadTarget(key, stat, 'resumable'),
-				request: this.request,
-				size: stat.size,
-			},
-			value,
+	writeStream(key: string, value: ReadableStream<Binary>, stat: FileStat): Promise<string> {
+		return this.upload(key, stat, 'resumable', (target) =>
+			resumableUpload({ ...target, request: this.request, size: stat.size }, value),
 		);
-		if (file.id) this.ids.set(key, file.id);
-		this.ownChanges.wrote(file);
-		return file.md5Checksum ?? `${stat.mtime}~${stat.size}`;
 	}
 
 	async delete(key: string): Promise<void> {
 		const id = this.resolveId(key);
 		if (id === undefined) return;
-		const trashed = this.options.useTrash;
-		try {
-			const response = await this.requestOrThrow(
-				buildUrl(DRIVE_API, `/files/${id}`, trashed ? { fields: 'id,version' } : {}),
-				trashed
-					? {
-							body: textToUint8Array(JSON.stringify({ trashed: true })),
-							headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-							method: 'PATCH',
-						}
-					: { method: 'DELETE' },
-			);
-			this.ownChanges.removed(id, trashed ? response.json<DriveFile>() : undefined);
-		} catch (error) {
-			if (getStatus(error) !== 404) throw error;
-			this.ownChanges.removed(id);
-		}
+		for (const each of [id, ...(this.twins.get(key) ?? [])])
+			// oxlint-disable-next-line no-await-in-loop : there is hardly ever more than one.
+			await this.writes.remove(each, key, this.options.useTrash);
 		this.dropCache(key);
 	}
 
 	async move(oldKey: string, newKey: string): Promise<void> {
 		const id = this.resolveId(oldKey);
 		if (id === undefined) throw notFoundError(oldKey);
-		const oldParentId = this.resolveId(dirname(oldKey));
-		const newParentId = this.resolveId(dirname(newKey));
-		if (!newParentId) throw new Error(`Parent not created when moving to "${newKey}"!`);
-		const query: Record<string, string> = { fields: FILE_FIELDS };
-		if (oldParentId !== newParentId) {
-			query.addParents = newParentId;
-			if (oldParentId !== undefined) query.removeParents = oldParentId;
+		let parentId: string | undefined;
+		if (dirname(oldKey) !== dirname(newKey)) {
+			parentId = this.resolveId(dirname(newKey));
+			if (!parentId) throw new Error(`Parent not created when moving to "${newKey}"!`);
 		}
-		const response = await this.requestOrThrow(buildUrl(DRIVE_API, `/files/${id}`, query), {
-			body: textToUint8Array(JSON.stringify({ name: basename(newKey) })),
-			headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-			method: 'PATCH',
-		});
-		this.ownChanges.wrote(response.json<DriveFile>());
-		this.dropCache(oldKey);
-		// It may be written to under its new name next.
-		this.ids.set(newKey, id);
+		const target = { name: basename(newKey), parentId };
+		for (const each of [id, ...(this.twins.get(oldKey) ?? [])])
+			// oxlint-disable-next-line no-await-in-loop : there is hardly ever more than one.
+			await this.writes.move({ id: each, key: oldKey }, target);
+		// It, or what is in it, may be written to under its new name next.
+		this.dropCache(oldKey, newKey);
 	}
 
 	/** Drive folders always need an existing parent id, so missing parents are created regardless of `recursive`. */
@@ -412,8 +427,19 @@ export default class GdriveFs implements RootFs {
 
 	private async listTree(rootId: string): Promise<Array<DriveFile>> {
 		const files = new Map<string, DriveFile>();
-		await addContents(this.getJson, files, [rootId], this.onScan);
+		await addContents(this.getJson, files, [rootId], { onProgress: this.onScan });
 		return [...files.values()];
+	}
+
+	private describeTwins(key: string, others: Array<DriveFile>): Array<Twin> {
+		return others.map((other) => ({
+			discard: async (onClaimed) => {
+				await onClaimed();
+				this.log(`Two files on Drive are named \`${key}\`. Making them one.`);
+				await this.writes.remove(other.id, key, true);
+			},
+			uid: toFileStat(key, other).uid,
+		}));
 	}
 
 	/**
@@ -429,9 +455,12 @@ export default class GdriveFs implements RootFs {
 		const all = await this.listEverything(startId);
 
 		this.ids.clear();
+		this.twins.clear();
 		this.ids.set(key, startId);
+		this.writes.clear();
 		const childrenByParent = new Map<string, Array<DriveFile>>();
 		for (const file of all) {
+			if (file.mimeType !== FOLDER_MIME) this.writes.saw(file);
 			const parent = file.parents?.[0];
 			if (!parent) continue;
 			const siblings = childrenByParent.get(parent);
@@ -442,8 +471,9 @@ export default class GdriveFs implements RootFs {
 		const results: Array<Stat> = [];
 		const total = all.length;
 		let completed = 0;
-		const walk = async (folderId: string, prefix: string): Promise<void> => {
-			for (const entry of dedupeChildren(childrenByParent.get(folderId) ?? [])) {
+		const walk = async (folderIds: Array<string>, prefix: string): Promise<void> => {
+			const children = folderIds.flatMap((id) => childrenByParent.get(id) ?? []);
+			for (const [entry, ...others] of groupByName(children)) {
 				const folder = entry.mimeType === FOLDER_MIME;
 				const childKey = `${prefix}${entry.name}${folder ? '/' : ''}`;
 				completed++;
@@ -452,34 +482,17 @@ export default class GdriveFs implements RootFs {
 				this.ids.set(childKey, entry.id);
 				if (folder) {
 					results.push({ isDir: true, key: childKey });
-					if (verdict === 'advance') await walk(entry.id, childKey);
-				} else results.push(toFileStat(childKey, entry));
+					const twins = others.map(({ id }) => id);
+					if (twins.length) this.twins.set(childKey, twins);
+					if (verdict === 'advance') await walk([entry.id, ...twins], childKey);
+				} else
+					results.push({
+						...toFileStat(childKey, entry),
+						...(others.length && { twins: this.describeTwins(childKey, others) }),
+					});
 			}
 		};
-		await walk(startId, key === '/' ? '' : key);
+		await walk([startId], key === '/' ? '' : key);
 		return results;
 	}
-}
-
-/**
- * Drive allows duplicate names inside one folder; syncing needs one entry per
- * key, so the most recently modified file (or the first folder) wins.
- */
-function dedupeChildren(entries: Array<DriveFile>): Array<DriveFile> {
-	if (entries.length < 2) return entries;
-	const byName = new Map<string, DriveFile>();
-	for (const entry of entries) {
-		const nameKey = `${entry.mimeType === FOLDER_MIME ? 'd' : 'f'}~${entry.name}`;
-		const existing = byName.get(nameKey);
-		if (!existing) {
-			byName.set(nameKey, entry);
-			continue;
-		}
-		if (
-			entry.mimeType !== FOLDER_MIME &&
-			Date.parse(entry.modifiedTime ?? '') > Date.parse(existing.modifiedTime ?? '')
-		)
-			byName.set(nameKey, entry);
-	}
-	return [...byName.values()];
 }

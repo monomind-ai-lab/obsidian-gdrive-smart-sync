@@ -43,12 +43,12 @@ test('the synced name is kept through several renames, and back again is no rena
 	expect(renames).toStrictEqual({ 'c/b.md': 'a.md' });
 	rename('c/b.md', 'a.md');
 	expect(renames).toStrictEqual({});
-	// Saved once, together.
-	expect(saves()).toBe(0);
-	module.dispose();
+	// The first at once, as Obsidian may close; the rest together.
 	expect(saves()).toBe(1);
 	module.dispose();
-	expect(saves()).toBe(1);
+	expect(saves()).toBe(2);
+	module.dispose();
+	expect(saves()).toBe(2);
 });
 
 test('a deleted file is forgotten, and folders only count by their files', () => {
