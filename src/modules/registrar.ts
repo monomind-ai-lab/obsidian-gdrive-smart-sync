@@ -7,6 +7,7 @@ import type { MaybePromise, RecordStat, Binary } from '@/types';
 import { createVaultRequest, VaultFs } from '@/fs';
 import { toArrayBuffer, toUint8Array } from '@/shared/binary';
 import hash from '@/shared/crypto';
+import secretScope from '@/shared/secret-scope';
 import type { RecordStore } from './storage';
 import type { SyncOptions } from './sync';
 import type { SyncEngineEntry } from './sync-engine';
@@ -196,7 +197,9 @@ export default class Registrar {
 	private readonly getNamespace = (localFs?: Fs, remoteFs?: Fs) => {
 		localFs ??= this.createLocalFs();
 		remoteFs ??= this.createRemoteFs();
-		return hash(`${localFs.getUid()}~~${remoteFs.getUid()}`);
+		// Vaults on one device share the database, and may have the same name.
+		const vault = secretScope(this.ctx.app);
+		return hash(`${localFs.getUid()}~~${remoteFs.getUid()}~~${vault}`);
 	};
 
 	private readonly initializeSync = (): Infras => {

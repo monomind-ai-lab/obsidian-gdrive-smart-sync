@@ -29,8 +29,6 @@ export default class Storage {
 		return this.indexedDB.deleteStore(namespace);
 	};
 
-	private readonly clearRecordStores = () => this.indexedDB.clearStores();
-
 	private readonly recordStoreExists = (namespace?: string): MaybePromise<boolean> => {
 		try {
 			namespace ??= this.ctx.getNamespace();
@@ -41,7 +39,6 @@ export default class Storage {
 	};
 
 	readonly root = {
-		clearRecordStores: this.clearRecordStores,
 		deleteRecordStore: this.deleteRecordStore,
 		getRecordStore: this.getRecordStore,
 		indexedDB: this.indexedDB as never,

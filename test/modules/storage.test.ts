@@ -29,7 +29,7 @@ test('record stores are keyed by the current namespace unless one is given', asy
 	expect(await recordStoreExists()).toBe(false);
 	expect(await recordStoreExists('account-b')).toBe(true);
 
-	await storage.root.clearRecordStores();
+	await deleteRecordStore('account-b');
 	expect(await recordStoreExists('account-b')).toBe(false);
 	storage.dispose();
 });

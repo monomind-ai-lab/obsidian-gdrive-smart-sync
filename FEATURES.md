@@ -9,9 +9,9 @@ A closer look at what Smart Sync does. Setup steps and every setting are in
 - **GitHub** syncs them through a private repository instead, and keeps the
   history of every change. GitLab, Bitbucket, Gitea, Forgejo and Codeberg work
   too.
-- **Google Drive and GitHub**: Drive syncs your devices, and each sync also
-  saves a copy of the vault to the repository. Pull what changed there into
-  the vault when you want it, after a review.
+- **Google Drive and GitHub**: Drive syncs your devices. Press _Push_ to save
+  a copy of the vault to the repository, and _Pull_ to bring what changed there
+  into the vault, after a review.
 
 Details: [GitHub and other Git hosts](TECHNICAL.md#github-and-other-git-hosts).
 

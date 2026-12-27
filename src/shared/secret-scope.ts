@@ -2,6 +2,7 @@
 // every vault on the device: a second vault would read, and overwrite, the first one's
 // sign-in. So each vault keeps its secrets under ids of its own, ending in a scope
 // kept in the vault's local storage (per vault and per device, never synced or exported).
+// Sync records use it too: all vaults on a device share one database.
 
 const SCOPE_KEY = 'gdrive-smart-sync-secret-scope';
 

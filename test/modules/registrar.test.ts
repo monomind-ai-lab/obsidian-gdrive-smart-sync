@@ -27,8 +27,10 @@ void mock.module('obsidian', () => ({
 
 const { default: Registrar, setRegister } = await import('@/modules/registrar');
 
-function fakeApp() {
+function fakeApp(storage = new Map<string, unknown>()) {
 	return {
+		loadLocalStorage: (key: string) => storage.get(key),
+		saveLocalStorage: (key: string, value: unknown) => void storage.set(key, value),
 		vault: { adapter: {}, config: {}, getName: () => 'Test Vault' },
 		workspace: { layoutReady: true },
 	} as never;
@@ -227,6 +229,19 @@ test('getNamespace hashes both sides deterministically and by identity', () => {
 	const c = root.getNamespace(fakeFs('other'), fakeFs('remote'));
 	expect(a).toBe(b);
 	expect(a).not.toBe(c);
+});
+
+test('two vaults with the same name on one device do not share records', () => {
+	const storage = new Map<string, unknown>();
+	const namespaceOf = (app: never) =>
+		new Registrar({ app, getRecordStore: () => ({}) as never }).root.getNamespace(
+			fakeFs('obsidian-vault~Notes'),
+			fakeFs('gdrive~user~Notes/'),
+		);
+	const own = namespaceOf(fakeApp(storage));
+	// The same one after a restart, and another one in the other vault.
+	expect(namespaceOf(fakeApp(storage))).toBe(own);
+	expect(namespaceOf(fakeApp())).not.toBe(own);
 });
 
 test('initializeSync assembles local and remote fs plus a namespaced record store', () => {
