@@ -591,3 +591,30 @@ test('pulls and backups from two devices lose no edit and bring back no deletion
 			expect(server.files()).toMatchObject(here.notes());
 		}
 	}));
+
+test('a note the vault cannot write fails the pull, and the next pull gets it', () =>
+	online(async () => {
+		const laptop = device({ mode: 'both' });
+		await laptop.run();
+		await server.push({ 'Bad.md': 'bad', 'Good.md': 'good' });
+		laptop.vault.unwritable.add('Bad.md');
+		const { error, result } = await laptop.run({ pull: true });
+		expect({ error, result }).toEqual({
+			error: 'Execution of 1 sync task(s) failed.',
+			result: 'failed',
+		});
+		expect(laptop.notes()).toEqual({ 'Good.md': 'good' });
+		laptop.vault.unwritable.clear();
+		await laptop.run({ pull: true });
+		expect(laptop.notes()).toEqual({ 'Bad.md': 'bad', 'Good.md': 'good' });
+	}));
+
+test('attachments reach the repository and come back unchanged', () =>
+	online(async () => {
+		const [laptop, phone] = [device(), device()];
+		const image = Uint8Array.from({ length: 5000 }, (_, index) => (index * 7) % 256);
+		laptop.vault.files.set('Photo.png', { data: image, mtime: 1 });
+		await laptop.run();
+		await phone.run();
+		expect(phone.vault.files.get('Photo.png')?.data).toEqual(image);
+	}));

@@ -25,6 +25,8 @@ export class FakeFS {
 	permanentDelete = false;
 	/** Paths whose listing fails (adapter.list throws). */
 	unlistable = new Set<string>();
+	/** Paths that cannot be written, as with a name the system refuses. */
+	unwritable = new Set<string>();
 	configDir = ".obsidian";
 	/** Like Obsidian on macOS/Windows/iOS: a rename whose target differs only by letter case "already exists". */
 	caseInsensitive = false;
@@ -48,6 +50,7 @@ export class FakeFS {
 	app(): any {
 		const fs = this;
 		const write = async (path: string, data: ArrayBuffer) => {
+			if (fs.unwritable.has(path)) throw new Error("cannot write " + path);
 			fs.files.set(path, { data: new Uint8Array(data.slice(0)), mtime: ++clock });
 		};
 		const adapter = {

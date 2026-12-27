@@ -1,6 +1,6 @@
 // The Git module: its role in each mode, where it keeps tokens, and what an export carries.
 
-import type { Command } from 'obsidian';
+import type { Command, SettingDefinition } from 'obsidian';
 import { fakeApp } from '$/support/plugin-harness';
 import translateWith from '$/support/translate';
 import { expect, test } from 'bun:test';
@@ -128,4 +128,52 @@ test('the pull command is there only with both syncs, and never beside another s
 	Object.assign(git.settings, { decider: 'mirrorRemote' });
 	checkCallback?.(false);
 	expect(runs).toHaveLength(1);
+});
+
+test('the settings page works with this device: its token, last sync and pull', () => {
+	const { app, git, runs, secrets, settings } = setup();
+	Object.assign(git.moduleSettings, {
+		mode: 'both',
+		repository: 'https://github.com/me/notes',
+	});
+	app.saveLocalStorage('gdrive-smart-sync-git-last', { at: Date.now(), skipped: 2 });
+	const [{ apply }] = settings;
+	const nodes = Object.values(apply as unknown as Record<string, (node: unknown) => unknown>);
+	const rows = nodes.flatMap((node) => (node(node) as { items: Array<SettingDefinition> }).items);
+	const row = (name: string) => rows.find((item) => item.name === name);
+	expect(row('Connection')?.desc).toContain('2');
+
+	let click = () => {};
+	const button = {
+		onClick: (fn: () => void) => void (click = fn),
+		setButtonText: () => button,
+	};
+	const pull = { addButton: (build: (item: typeof button) => void) => build(button) };
+	row('Pull from GitHub')?.render?.(pull as never, undefined as never);
+	click();
+	expect(runs).toEqual([['pull', { needConfirmDeletion: true, pull: true }]]);
+
+	const inputEl = document.createElement('input');
+	const text = {
+		getValue: () => inputEl.value,
+		inputEl,
+		setDisabled: () => text,
+		setValue: (value: string) => {
+			inputEl.value = value;
+			return text;
+		},
+	};
+	const settingEl = document.createElement('div');
+	const token = {
+		addButton: () => token,
+		addText: (build: (item: typeof text) => void) => {
+			build(text);
+			return token;
+		},
+		settingEl,
+	};
+	row('Access token')?.render?.(token as never, undefined as never);
+	inputEl.value = 'pasted';
+	inputEl.dispatchEvent(new MouseEvent('blur'));
+	expect([...secrets.values()]).toEqual(['pasted']);
 });

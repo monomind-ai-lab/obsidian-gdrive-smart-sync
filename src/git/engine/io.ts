@@ -193,13 +193,6 @@ export class VaultIO {
 		else await this.adapter.rmdir(path, false);
 	}
 
-	/** Every file in scope: indexed vault files, plus the config dir when requested. */
-	async list(inScope: (path: string) => boolean, includeConfigDir: boolean): Promise<LocalFileInfo[]> {
-		const out = this.listVault(inScope);
-		if (includeConfigDir) out.push(...(await this.listConfig(inScope)));
-		return out;
-	}
-
 	async read(path: string): Promise<ArrayBuffer> {
 		const f = this.tfile(path);
 		return f ? this.app.vault.readBinary(f) : this.adapter.readBinary(path);
