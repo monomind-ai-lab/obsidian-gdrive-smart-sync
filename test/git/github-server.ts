@@ -98,6 +98,16 @@ export default class GitHubServer {
 	private readonly read = (path: string, url: URL): Response => {
 		if (path === '')
 			return json({ default_branch: 'main', private: this.isPrivate, size: this.blobs.size });
+		if (path === '/commits') {
+			const shas = [url.searchParams.get('sha') ?? ''];
+			for (const sha of shas) shas.push(...(this.commits.get(sha)?.parents ?? []));
+			return json(
+				shas.map((sha) => ({
+					commit: { tree: { sha: this.commits.get(sha)?.tree } },
+					sha,
+				})),
+			);
+		}
 		const { id = '', kind } =
 			/^\/(?<kind>git\/ref\/heads|git\/commits|git\/trees|git\/blobs|compare|contents)\/(?<id>.+)$/u.exec(
 				path,

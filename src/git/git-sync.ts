@@ -272,6 +272,7 @@ export default class GitSync {
 				service: HOST_NAMES[repository.host],
 				// The setting is hidden with a backup, so a pull merges and asks.
 				settings: pulls ? { conflicts: 'auto' } : ctx.settings,
+				shared: ctx.settings.mode === 'both',
 				state,
 			}),
 		);

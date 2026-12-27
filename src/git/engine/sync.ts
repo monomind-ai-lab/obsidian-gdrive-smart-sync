@@ -28,6 +28,7 @@ import type {
 import { asText, conflictCopyPath, encodeText, errMsg, gitBlobSha, isHiddenPath, pool, portableNameProblem, sleep } from "./util.ts";
 import { parsePointer } from "./lfs.ts";
 import { configPatterns } from "./scope-config.ts";
+import { foundInHistory } from "./history.ts";
 import { t } from "./i18n.ts";
 import { addSkip, localizeError, SyncError } from "./errors.ts";
 import type { ErrCode, ErrParams, SkipCode, SkipNote, SkipSink } from "./errors.ts";
@@ -72,6 +73,11 @@ export interface SyncHost {
 	backupMirror?: boolean;
 	/** Whether the vault had this version of the file since the last push, so its version here is newer. */
 	hadVersion?(path: string, sha: string): boolean;
+	/**
+	 * Without a record of a file that is missing in the repository: look in its history whether it was
+	 * deleted there, instead of taking it for new. Such a deletion then reaches this device.
+	 */
+	findDeletions?: boolean;
 	/** Lines of the vault's .gitignore (read by the host before each sync). */
 	gitignorePatterns?(): string[];
 	/** Path/content transforms (encryption, folder mapping, LFS). Defaults to none. */
@@ -801,12 +807,14 @@ export class SyncEngine {
 				}
 			}
 		}
+		let rewritten = false;
 		if (head && state.head && head !== state.head) {
 			const rel = await this.gh.compare(state.head, head);
 			if (rel === "behind" && !this.acceptRewind) throw new StaleRemote();
 			if (rel === "behind" || rel === "diverged" || rel === "missing") {
 				this.host.log("Remote history was rewritten (force-push?). Comparing from scratch; nothing will be deleted.");
 				base = {};
+				rewritten = true;
 			}
 		}
 
@@ -941,6 +949,7 @@ export class SyncEngine {
 			}
 		}
 		const win = head ? { seen: winBad, kept: winKept } : undefined;
+		if (head && !rewritten) base = await this.recoverBase(base, { head, since: state.head }, { localShas, remoteShas, remote, skipPaths });
 		if (opts.only) {
 			// "Sync current file": every other path keeps its baseline and is left for a later sync.
 			for (const p of new Set([...localShas.keys(), ...remoteShas.keys(), ...Object.keys(base)])) if (!opts.only.has(p)) skipPaths.add(p);
@@ -951,6 +960,34 @@ export class SyncEngine {
 			remote.delete(p);
 		}
 		return { scope, skipPaths, skipped, skipNotes, localShas, cacheNext, head, treeSha, remote, remoteShas, upToDate: false, base, eolSame, covered, remoteOnly, scopeSig, unknownLocal, caseRenames, foldersSha, win };
+	}
+
+	/**
+	 * Adds the files whose version here is an earlier one of the repository to `base`: only the
+	 * repository changed them, so there is nothing to ask and nothing to upload.
+	 */
+	private async recoverBase(
+		base: Record<string, string>,
+		at: { head: string; since: string | null | undefined },
+		ctx: { localShas: Map<string, string>; remoteShas: Map<string, string>; remote: Map<string, RemoteEntry>; skipPaths: Set<string> },
+	): Promise<Record<string, string>> {
+		// By repository path, which can spell a name in another Unicode form than this device.
+		const wanted = new Map<string, string>();
+		const vaultPaths = new Map<string, string>();
+		for (const [p, sha] of ctx.localShas) {
+			const there = ctx.remoteShas.get(p);
+			if (ctx.skipPaths.has(p) || sha === there || sha === base[p]) continue;
+			if (there ? there === base[p] : !this.host.findDeletions) continue;
+			for (const raw of there ? [ctx.remote.get(p)?.raw ?? p] : [p, p.normalize("NFC")]) {
+				wanted.set(raw, sha);
+				vaultPaths.set(raw, p);
+			}
+		}
+		const found = await foundInHistory(this.gh, at.head, at.since, wanted);
+		if (!found.size) return base;
+		const next = { ...base };
+		for (const raw of found) next[vaultPaths.get(raw)!] = wanted.get(raw)!;
+		return next;
 	}
 
 	private async initRemote(): Promise<string> {

@@ -223,6 +223,12 @@ export class FakeGitHub {
 		this.commits.set(c, { tree: t, parents: [], message });
 		this.refs.set(branch, c);
 	}
+	async history(head: string, count: number) {
+		return [...this.ancestors(head)].slice(0, count).map((sha) => ({ sha, tree: this.commits.get(sha)!.tree }));
+	}
+	async versionsAt(tree: string, paths: ReadonlySet<string>) {
+		return new Map([...this.trees.get(tree)!].filter(([p]) => paths.has(p)).map(([p, e]) => [p, e.sha]));
+	}
 	async getCommitTree(sha: string) {
 		return this.commits.get(sha)!.tree;
 	}

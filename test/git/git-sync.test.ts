@@ -276,7 +276,11 @@ const services = [
 	],
 ] as const;
 
-test.each(services)('syncs two devices through %s', async (host, repository, transport) => {
+/** Runs `fn` with a repository kept by another service. */
+const onService = async (
+	transport: (typeof services)[number][2],
+	fn: (repo: FakeRepo) => Promise<void>,
+) => {
 	const repo = new FakeRepo();
 	repo.branches.set('main', repo.commit(new Map(), [], 'start'));
 	const respond = transport(repo);
@@ -291,21 +295,54 @@ test.each(services)('syncs two devices through %s', async (host, repository, tra
 			});
 			return new Response(arrayBuffer, { headers, status });
 		},
-		async () => {
-			const settings = { host, repository };
-			const [laptop, phone] = [device(settings), device(settings)];
-			laptop.vault.put('Note.md', 'note');
-			expect(await laptop.run()).toEqual({ result: 'completed' });
-			expect(await phone.run()).toEqual({ result: 'completed' });
-			expect(phone.vault.text('Note.md')).toBe('note');
-			phone.vault.put('Note.md', 'edited');
-			await phone.run();
-			await laptop.run();
-			expect(laptop.vault.text('Note.md')).toBe('edited');
-			expect(await laptop.run()).toEqual({ result: 'noop' });
-		},
+		() => fn(repo),
 	);
-});
+};
+
+test.each(services)('syncs two devices through %s', (host, repository, transport) =>
+	onService(transport, async () => {
+		const settings = { host, repository };
+		const [laptop, phone] = [device(settings), device(settings)];
+		laptop.vault.put('Note.md', 'note');
+		expect(await laptop.run()).toEqual({ result: 'completed' });
+		expect(await phone.run()).toEqual({ result: 'completed' });
+		expect(phone.vault.text('Note.md')).toBe('note');
+		phone.vault.put('Note.md', 'edited');
+		await phone.run();
+		await laptop.run();
+		expect(laptop.vault.text('Note.md')).toBe('edited');
+		expect(await laptop.run()).toEqual({ result: 'noop' });
+	}),
+);
+
+test.each(services)('a new device looks in the history of %s', (host, repository, transport) =>
+	onService(transport, async (repo) => {
+		const settings = { host, mode: 'both', repository } as const;
+		const [laptop, phone] = [device(settings), device(settings)];
+		laptop.vault.put('Changed.md', 'one');
+		laptop.vault.put('Gone.md', 'gone');
+		laptop.vault.put('Same.md', 'same');
+		await laptop.run();
+		share(laptop, phone);
+		const content = btoa('two');
+		await repo.apply('main', 'On the website', [
+			{ content, op: 'update', path: 'Changed.md' },
+			{ op: 'delete', path: 'Gone.md' },
+		]);
+		phone.vault.put('New.md', 'new');
+		await phone.run();
+		const head = repo.commits.get(repo.head('main') ?? '');
+		expect([...(head?.files.keys() ?? [])].toSorted()).toEqual([
+			'Changed.md',
+			'New.md',
+			'Same.md',
+		]);
+		expect(phone.waiting()).toEqual([]);
+		await phone.run({ pull: true });
+		expect(phone.choices).toEqual([]);
+		expect(phone.notes()).toEqual({ 'Changed.md': 'two', 'New.md': 'new', 'Same.md': 'same' });
+	}),
+);
 
 // ---- backup after Google Drive ----
 
@@ -434,6 +471,102 @@ test('a note renamed on one side and edited on the other becomes one note', () =
 		await laptop.run();
 		const { '.gitattributes': _, ...files } = server.files();
 		expect(files).toEqual(expected);
+	}));
+
+test('a new device knows what only the repository changed, and undoes none of it', () =>
+	online(async () => {
+		const [laptop, phone] = [device({ mode: 'both' }), device({ mode: 'both' })];
+		laptop.vault.put('Welcome.md', 'one\ntwo\n');
+		laptop.vault.put('Garden plan.md', 'beans');
+		laptop.vault.put('Recipes/Pancakes.md', 'flour, eggs and milk');
+		await laptop.run();
+		// Google Drive gives the phone what the laptop had, before anyone pulled.
+		share(laptop, phone);
+		await server.push({
+			'Garden plan.md': undefined,
+			'Recipes/Crepes.md': 'flour, eggs and milk',
+			'Recipes/Pancakes.md': undefined,
+			'Welcome.md': 'one\ntwo\nthree\n',
+		});
+		phone.vault.put('New.md', 'new');
+		phone.vault.put('Welcome.md', 'one\ntwo\n');
+		await phone.run();
+		const expected = {
+			'New.md': 'new',
+			'Recipes/Crepes.md': 'flour, eggs and milk',
+			'Welcome.md': 'one\ntwo\nthree\n',
+		};
+		const { '.gitattributes': _, ...files } = server.files();
+		expect(files).toEqual(expected);
+		expect(phone.waiting()).toEqual([]);
+		await phone.run({ pull: true });
+		expect(phone.choices).toEqual([]);
+		expect(phone.questions).toEqual([
+			expect.arrayContaining([
+				['removeLocal', 'Garden plan.md'],
+				['moveLocal', 'Recipes/Crepes.md'],
+			]),
+		]);
+		expect(phone.notes()).toEqual(expected);
+		// Written again on purpose, it is a new note.
+		phone.vault.put('Garden plan.md', 'beans');
+		await phone.run();
+		expect(server.files()['Garden plan.md']).toBe('beans');
+	}));
+
+test('a deletion the user declines on a new device stays declined only until the next pull', () =>
+	online(async () => {
+		const [laptop, phone] = [device({ mode: 'both' }), device({ mode: 'both' })];
+		laptop.vault.put('Gone.md', 'gone');
+		laptop.vault.put('Note.md', 'one');
+		await laptop.run();
+		share(laptop, phone);
+		await server.push({ 'Gone.md': undefined, 'Note.md': 'two' });
+		// The very first thing the phone does is a pull, and only the edit is taken.
+		phone.answers.tasks = (tasks) => tasks.filter(({ key }) => key === 'Note.md');
+		await phone.run({ pull: true });
+		expect(phone.notes()).toEqual({ 'Gone.md': 'gone', 'Note.md': 'two' });
+		await phone.run();
+		expect(server.files()['Gone.md']).toBeUndefined();
+		phone.answers.tasks = (tasks) => tasks;
+		await phone.run({ pull: true });
+		expect(phone.notes()).toEqual({ 'Note.md': 'two' });
+	}));
+
+test('a note Drive brought in is recognised when the repository changed it since', () =>
+	online(async () => {
+		const [laptop, phone] = [device({ mode: 'both' }), device({ mode: 'both' })];
+		laptop.vault.put('Note.md', 'one');
+		await laptop.run();
+		share(laptop, phone);
+		await phone.run();
+		laptop.vault.put('Note.md', 'two');
+		laptop.vault.put('Later.md', 'later');
+		await laptop.run();
+		await server.push({ 'Later.md': undefined, 'Note.md': 'three' });
+		share(laptop, phone);
+		await phone.run();
+		expect(server.files()).toMatchObject({ 'Note.md': 'three' });
+		expect(server.files()['Later.md']).toBeUndefined();
+		expect(phone.waiting()).toEqual([]);
+		// Going back to a version from before the last sync is an edit.
+		await phone.run({ pull: true });
+		phone.vault.put('Note.md', 'one');
+		await phone.run();
+		expect(server.files()['Note.md']).toBe('one');
+	}));
+
+test('in GitHub mode a device without records takes the newer version, and deletes nothing', () =>
+	online(async () => {
+		const [laptop, phone] = [device(), device()];
+		laptop.vault.put('Gone.md', 'gone');
+		laptop.vault.put('Note.md', 'one');
+		await laptop.run();
+		share(laptop, phone);
+		await server.push({ 'Gone.md': undefined, 'Note.md': 'two' });
+		await phone.run();
+		expect(phone.choices).toEqual([]);
+		expect(phone.notes()).toMatchObject({ 'Gone.md': 'gone', 'Note.md': 'two' });
 	}));
 
 test('a pulled deletion holds while Drive keeps the file, until it is new again', () =>

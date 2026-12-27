@@ -34,6 +34,8 @@ export type HostOptions = {
 	branch: string;
 	/** True while the repository is only a backup, and never changes the vault. */
 	backup: boolean;
+	/** True when another storage syncs the vault too, and may bring in files deleted here. */
+	shared: boolean;
 	remote: Remote;
 	codec: Codec;
 	state: SyncState;
@@ -77,6 +79,7 @@ export function createHost(options: HostOptions): SyncHost {
 		confirmDeletes: options.confirmDeletes,
 		conflictWaits: options.desk.stillWaits,
 		deviceName,
+		findDeletions: options.shared,
 		gh: remote,
 		hadVersion: options.hadVersion,
 		isUnloaded: options.isStopped,

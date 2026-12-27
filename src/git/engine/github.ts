@@ -274,6 +274,15 @@ export class GitHub implements Remote {
 		return res.status === 404 ? "missing" : (res.json as { status: Relation }).status;
 	}
 
+	async history(head: string, count: number): Promise<{ sha: string; tree: string }[]> {
+		const list = await this.json<{ sha: string; commit: GhCommit }[]>("GET", `${this.repoPath}/commits?sha=${head}&per_page=${count}`);
+		return list.map((c) => ({ sha: c.sha, tree: c.commit.tree.sha }));
+	}
+
+	async versionsAt(tree: string, paths: ReadonlySet<string>): Promise<Map<string, string>> {
+		return new Map((await this.listTree(tree)).filter((e) => e.type === "blob" && paths.has(e.path)).map((e) => [e.path, e.sha]));
+	}
+
 	async getCommitTree(sha: string): Promise<string> {
 		return (await this.json<GhCommit>("GET", `${this.repoPath}/git/commits/${sha}`)).tree.sha;
 	}

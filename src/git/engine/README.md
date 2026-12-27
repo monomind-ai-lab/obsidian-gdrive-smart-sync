@@ -14,6 +14,9 @@ What changed from upstream:
 - An encrypted repository is refused instead of read (`marker.ts`).
 - A backup (`backupMirror`) never replaces a change made in the repository that was not pulled yet
   (`holdUnpulled` in `sync.ts`).
+- A device without a record of a file looks for its version in the last commits (`history.ts`,
+  `recoverBase` in `sync.ts`, `history` and `versionsAt` on every host), so what only the repository
+  changed is neither asked about nor, with `findDeletions`, uploaded again.
 - Added to `SyncHost`: `accepts` and `acceptsSignature`, so this plugin's own file rules decide
   what syncs, and counts in `progress`.
 - Conflicts can be put off (`later`): the file stays as it is on both sides until the user chooses.

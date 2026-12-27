@@ -140,6 +140,13 @@ export class GitLab implements Remote {
 		for (const e of out) if (e.type === "blob") e.size = this.sizes.get(e.sha);
 		return out;
 	}
+	async history(head: string, count: number): Promise<{ sha: string; tree: string }[]> {
+		const list = await this.json<GlCommit[]>("GET", `${this.project}/repository/commits?ref_name=${head}&per_page=${count}`);
+		return list.map((c) => ({ sha: c.id, tree: c.id }));
+	}
+	async versionsAt(tree: string, paths: ReadonlySet<string>): Promise<Map<string, string>> {
+		return new Map((await this.listEntries(tree)).filter((e) => e.type === "blob" && paths.has(e.path)).map((e) => [e.path, e.sha]));
+	}
 	/** File list without sizes (cheap: no per-file requests). */
 	private async listEntries(ref: string): Promise<TreeEntry[]> {
 		const out: TreeEntry[] = [];

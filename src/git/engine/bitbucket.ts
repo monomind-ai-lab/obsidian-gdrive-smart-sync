@@ -450,8 +450,31 @@ export class Bitbucket implements Remote {
 		return "diverged";
 	}
 
-	/** `next` links of commit list pages already fetched (Bitbucket's page tokens are opaque): list key → URL. */
-	private commitPages = new Map<string, string>();
+	async history(head: string, count: number): Promise<{ sha: string; tree: string }[]> {
+		const res = await this.json<BbPage<BbCommit>>("GET", `${this.repoPath}/commits/${head}?pagelen=${count}`);
+		return (res.values ?? []).map((c) => ({ sha: c.hash, tree: c.hash }));
+	}
+
+	/**
+	 * Bitbucket doesn't report hashes, so a file is downloaded, but only when it differs from the last
+	 * listing (`listTree` of the head comes first).
+	 */
+	async versionsAt(commit: string, paths: ReadonlySet<string>): Promise<Map<string, string>> {
+		const out = new Map<string, string>();
+		const cache = await this.loadCache();
+		if (!cache) return out;
+		const changed = await this.changedPaths(cache.commit, commit);
+		await pool([...paths], 4, async (path) => {
+			if (!changed.has(path)) {
+				if (cache.files[path]) out.set(path, cache.files[path].sha);
+				return;
+			}
+			const data = await this.raw(commit, path);
+			if (data) out.set(path, await gitBlobSha(data));
+		});
+		return out;
+	}
+
 	getFileAt(path: string, ref: string): Promise<ArrayBuffer | null> {
 		return this.raw(ref, path);
 	}

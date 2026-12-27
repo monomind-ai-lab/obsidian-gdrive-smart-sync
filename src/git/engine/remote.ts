@@ -83,6 +83,10 @@ export interface Remote {
 	/** Atomic multi-file commit on top of `parent`. Throws NotFastForward if the host refuses. */
 	commit(req: CommitRequest): Promise<CommitResult>;
 	compare(base: string, head: string): Promise<Relation>;
+	/** The newest `count` (at most 100) commits `head` contains, itself first, each with its `getCommitTree`. */
+	history(head: string, count: number): Promise<{ sha: string; tree: string }[]>;
+	/** The versions of `paths` in an older tree. Paths it doesn't have are left out. */
+	versionsAt(tree: string, paths: ReadonlySet<string>): Promise<Map<string, string>>;
 
 	getFileAt(path: string, ref: string): Promise<ArrayBuffer | null>;
 	/** Raw HTTP access for host-specific extras (e.g. Git LFS). */

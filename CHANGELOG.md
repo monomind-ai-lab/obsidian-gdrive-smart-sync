@@ -31,3 +31,5 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
 - A sync reads only the vault's folder on Google Drive. Before, the first sync, and
   one each day, listed every file in the account, which took minutes on a large
   Drive while the progress stayed at 0/1.
+- A newly connected device no longer asks about notes that only changed on GitHub,
+  and no longer brings back notes that were deleted or renamed there.

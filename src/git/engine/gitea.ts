@@ -191,15 +191,29 @@ export class Gitea implements Remote {
 		if (exists.status >= 300) return "missing";
 		// Gitea may return fewer than `limit` items per page (MAX_RESPONSE_ITEMS), so rely on X-HasMore
 		// when the server sends it and otherwise on an empty page.
-		return compareByWalking(
-			async (sha, page) => {
-				const res = await this.request("GET", `${this.repoPath}/commits?sha=${sha}&limit=50&page=${page}&stat=false&files=false&verification=false`);
-				const hasMore = header(res, "x-hasmore");
-				return { shas: ((res.json as GtCommit[] | null) ?? []).map((c) => c.sha), more: hasMore === undefined ? undefined : hasMore === "true" };
-			},
-			base,
-			head,
-		);
+		return compareByWalking((sha, page) => this.commitPage(sha, page), base, head);
+	}
+
+	/** One page of the commits `head` contains, newest first. */
+	private async commitPage(head: string, page: number): Promise<{ shas: string[]; more?: boolean; commits: GtCommit[] }> {
+		const res = await this.request("GET", `${this.repoPath}/commits?sha=${head}&limit=50&page=${page}&stat=false&files=false&verification=false`);
+		const hasMore = header(res, "x-hasmore");
+		const commits = (res.json as GtCommit[] | null) ?? [];
+		return { shas: commits.map((c) => c.sha), more: hasMore === undefined ? undefined : hasMore === "true", commits };
+	}
+
+	async history(head: string, count: number): Promise<{ sha: string; tree: string }[]> {
+		const out: { sha: string; tree: string }[] = [];
+		for (let page = 1; out.length < count; page++) {
+			const { commits, more } = await this.commitPage(head, page);
+			for (const c of commits) out.push({ sha: c.sha, tree: c.commit?.tree?.sha ?? c.sha });
+			if (!commits.length || more === false) break;
+		}
+		return out.slice(0, count);
+	}
+
+	async versionsAt(tree: string, paths: ReadonlySet<string>): Promise<Map<string, string>> {
+		return new Map((await this.listTree(tree)).filter((e) => e.type === "blob" && paths.has(e.path)).map((e) => [e.path, e.sha]));
 	}
 
 	async getFileAt(path: string, ref: string): Promise<ArrayBuffer | null> {
