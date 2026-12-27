@@ -341,6 +341,43 @@ for (const useTrash of [true, false])
 		});
 	}
 
+test('an edit sent between the deletion of its note and that of the folder is kept', async () => {
+	// B looked at the note before A deleted it, or only afterwards.
+	for (const hasLooked of [true, false])
+		for (const isListingLate of [true, false]) {
+			const { a, b, drive, expectKept, settle } = await folderDeletion({});
+			drive.isListingLate = isListingLate;
+			const [aReady, bLooked, bDone] = [deferred<void>(), deferred<void>(), deferred<void>()];
+			let before: Array<string> = [];
+			interruptAt(
+				a,
+				(kind, name) => kind === 'patch' && name === 'Plan',
+				() => {
+					before = drive.list().map(([path]) => path);
+					aReady.resolve();
+					return bDone.promise;
+				},
+			);
+			const last = hasLooked ? 'upload' : 'get';
+			b.hooks.before = async (kind, name) => {
+				if (kind === last && name === 'edited.md') bLooked.resolve();
+				else if (kind !== 'create') return;
+				await aReady.promise;
+			};
+			const syncOfB = b.sync();
+			await bLooked.promise;
+			const syncOfA = a.sync();
+			expect((await syncOfB).result).toBe('completed');
+			// The old note is gone, the edit is a new one, and the folder is still there.
+			expect(before).not.toContain('Plan/edited.md');
+			expect(drive.texts()['Plan/edited.md']).toBe('edited by B\n');
+			bDone.resolve();
+			await syncOfA;
+			if (isListingLate) await settle();
+			await expectKept();
+		}
+});
+
 test('a note added to a deleted folder comes back once Drive lists it', async () => {
 	for (const isAFirst of [true, false]) {
 		const { a, b, drive, settle } = await folderDeletion({});
