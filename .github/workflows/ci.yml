@@ -18,9 +18,8 @@ jobs:
     # GitHub's machines. A fork's pull request can rewrite this file, so the
     # condition below does not protect the server. What does is the repository
     # setting that lets only collaborators open pull requests: before changing
-    # it, remove this repository from the server's runner group. To move
-    # everything to GitHub's machines, set the repository variable CI_HOSTED to
-    # true.
+    # it, close the server's runner group to this repository. To move everything
+    # to GitHub's machines, set the repository variable CI_HOSTED to true.
     runs-on: >-
       ${{ github.repository == 'monomind-ai-lab/obsidian-gdrive-smart-sync'
         && github.actor != 'dependabot[bot]'
