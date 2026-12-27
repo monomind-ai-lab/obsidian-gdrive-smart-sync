@@ -19,7 +19,7 @@ Run **Smart Sync for Google Drive** in whichever mode fits your setup—without 
 GitHub modes also work with GitLab, Bitbucket, and Gitea, Forgejo or Codeberg.
 
 > [!NOTE]
-> With both, the copy goes one way: Google Drive syncs your devices, and GitHub receives the result. Changes made directly on GitHub stay there and do not come into your vault. To edit from GitHub, choose **GitHub Only**.
+> With both, the copy to GitHub is automatic, and the way back is yours to start: **Pull changes from the repository** brings in notes added or edited on GitHub, after you review them. Files deleted on GitHub are not deleted in your vault. If you mostly edit on GitHub, choose **GitHub Only**, which syncs both ways by itself.
 
 ## Backend comparison: Google Drive vs. GitHub vs. both
 
@@ -28,7 +28,7 @@ GitHub modes also work with GitLab, Bitbucket, and Gitea, Forgejo or Codeberg.
 | **Complete Vault on Mobile (iOS/Android)** | Yes                           | Yes (via GitHub API)                    | Yes (full vault stays in Google Drive)         |
 | **Large Binaries (PDFs/Images)**           | Ideal (uses your Drive quota) | Up to 50 MB a file                      | All in Drive; up to 50 MB a file on GitHub     |
 | **Markdown Version History**               | Drive file revisions          | Full Git commits & diffs                | Both Drive revisions and Git commits           |
-| **External Automations**                   | Drive folder drops            | Commits/PRs from scripts, CI, or agents | Drive folder drops; GitHub is a read-only copy |
+| **External Automations**                   | Drive folder drops            | Commits/PRs from scripts, CI, or agents | Drive folder drops; commits when you pull them |
 | **Auth Required**                          | Google Cloud Desktop OAuth    | GitHub PAT (fine-grained)               | Both credentials                               |
 
 ## Highlights

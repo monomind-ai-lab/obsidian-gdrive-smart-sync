@@ -39,6 +39,7 @@ export default function gitSetting(ctx: {
 	getToken: (repository: Repository) => string;
 	setToken: (repository: Repository, token: string) => void;
 	getLast: () => LastGitSync | undefined;
+	pull: () => void;
 	check: () => Promise<{ isPrivate?: boolean }>;
 	/** Settings the check of the repository depends on have changed. */
 	forgetChecks: () => void;
@@ -239,6 +240,16 @@ export default function gitSetting(ctx: {
 		},
 	}));
 
+	const pull = s(() => ({
+		desc: t('pullDescription', HOST_NAMES[settings.host]),
+		name: t('pullFrom', HOST_NAMES[settings.host]),
+		render: (setting) => {
+			setting.addButton((button) => button.setButtonText(t('pull')).onClick(ctx.pull));
+		},
+		// Without Drive, every sync pulls.
+		visible: () => settings.mode === 'both',
+	}));
+
 	return {
 		[WHERE]: s(() => ({ heading: t('whereItSyncs'), items: modes(), type: 'group' })),
 		560: s(
@@ -256,6 +267,7 @@ export default function gitSetting(ctx: {
 				1040: conflicts,
 				1050: allowPublic,
 				1060: connection,
+				1070: pull,
 			},
 		),
 	};

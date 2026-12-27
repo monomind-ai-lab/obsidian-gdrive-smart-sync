@@ -1,5 +1,6 @@
 import type { Events } from '@';
 import type { App } from 'obsidian';
+import { Notice } from 'obsidian';
 import type { Dispatch } from '@/modules/event-bus';
 import type { Translate } from '@/modules/i18n';
 import type { SyncTerminateReason } from '@/modules/sync';
@@ -27,6 +28,7 @@ import {
 	toInfo,
 	toPlannedChanges,
 } from './plan-tasks';
+import { isIncoming } from './pull';
 import createRemote from './remotes';
 import { HOST_NAMES, parseRepository, repositoryUrl } from './repository';
 
@@ -111,9 +113,11 @@ export default class GitSync {
 	readonly run = async (request: SyncEngineRequest): Promise<SyncTerminateReason> => {
 		const { ctx } = this;
 		const { mode } = ctx.settings;
+		const pulls = mode === 'both' && Boolean(request.options.pull);
 		const service = HOST_NAMES[this.repository()?.host ?? ctx.settings.host];
 		try {
 			const session = await this.open(request);
+			if (pulls) return await this.pull(session, request);
 			return mode === 'both' ? await this.backUp(session) : await this.sync(session, request);
 		} catch (error) {
 			if (
@@ -126,7 +130,9 @@ export default class GitSync {
 			ctx.saveLast({ at: Date.now(), error: reason, skipped: 0 });
 			return {
 				error:
-					mode === 'both' ? ctx.translate('backupFailed', { reason, service }) : reason,
+					mode === 'both'
+						? ctx.translate(pulls ? 'pullFailed' : 'backupFailed', { reason, service })
+						: reason,
 				result: 'failed',
 			};
 		}
@@ -185,6 +191,7 @@ export default class GitSync {
 		const { ctx } = this;
 		const { remote, repository } = this.connect();
 		const { branch } = await this.check();
+		const pulls = ctx.settings.mode === 'both' && Boolean(request.options.pull);
 		const patterns = await this.lfsPatterns(remote, branch);
 		const store = this.store();
 		const state =
@@ -195,10 +202,12 @@ export default class GitSync {
 		const engine = new SyncEngine(
 			createHost({
 				app: ctx.app,
-				backup: ctx.settings.mode === 'both',
+				backup: ctx.settings.mode === 'both' && !pulls,
 				branch,
 				codec: new Codec([new LfsLayer(remote, 0, undefined, patterns)]),
 				confirmDeletes: async (local, removed) => {
+					// A pull deletes nothing, not even a file that disappears while it runs.
+					if (pulls) return 'skip';
 					const isNew = (path: string) => !approved.has(path);
 					if (![...local, ...removed].some(isNew)) return 'proceed';
 					const count = local.length + removed.length;
@@ -226,7 +235,8 @@ export default class GitSync {
 				repository,
 				rules: ctx.rules(),
 				saveState,
-				settings: ctx.settings,
+				// The setting is hidden with a backup, so a pull uses the choice that loses nothing.
+				settings: pulls ? { conflicts: 'auto' } : ctx.settings,
 				state,
 			}),
 		);
@@ -302,6 +312,39 @@ export default class GitSync {
 		const skipped = leftOut(report);
 		for (const line of skipped) dispatch('logSync', `Left out ${line}.`);
 		return this.announce(changes, skipped.length);
+	};
+
+	/**
+	 * Brings additions and edits of the repository into the vault, each one reviewed. The rest
+	 * of the plan is left to the backup that follows.
+	 */
+	private readonly pull = async (
+		{ engine }: Session,
+		{ confirmTasks }: SyncEngineRequest,
+	): Promise<SyncTerminateReason> => {
+		const { rules, settings, translate } = this.ctx;
+		const service = HOST_NAMES[settings.host];
+		const { decisions } = await engine.preview('sync');
+		// Files deleted here but kept on Drive are still in the repository; they are not news.
+		const { keptOnRemote } = rules();
+		const incoming = toPlannedChanges(decisions, translate).filter(
+			(change) => isIncoming(change) && !(change.key in keptOnRemote),
+		);
+		if (!incoming.length) {
+			new Notice(translate('pullNothing', service));
+			return { result: 'noop' };
+		}
+		const chosen = new Set(await confirmTasks(incoming));
+		const only = new Set(
+			incoming.filter((change) => chosen.has(change)).flatMap((change) => change.paths()),
+		);
+		if (!only.size) return { result: 'noop' };
+		const report = await engine.run('sync', { only });
+		const changes = reportedChanges(report, translate);
+		const reason = this.announce([changes], leftOut(report).length);
+		if (reason.result === 'completed')
+			new Notice(translate('pulled', { count: changes.tasks.length, service }));
+		return reason;
 	};
 
 	private readonly announce = (

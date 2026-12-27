@@ -1,5 +1,5 @@
 import type { Context, Events, SelectFromContext, Translations } from '@';
-import type { App } from 'obsidian';
+import type { App, Command } from 'obsidian';
 import type { Dispatch } from '@/modules/event-bus';
 import type { Translate, TranslationResource } from '@/modules/i18n';
 import type { SettingEntry } from '@/modules/setting';
@@ -8,10 +8,12 @@ import hash from '@/shared/crypto';
 import secretScope from '@/shared/secret-scope';
 import type { GitDB, GitSyncContext, LastGitSync } from './git-sync';
 import type { GitTranslations } from './i18n';
+import type { PullContext } from './pull';
 import type { Repository } from './repository';
 import type { GitSettings } from './setting';
 import GitSync from './git-sync';
 import en from './i18n';
+import { pullCommand, pullFromHost } from './pull';
 import { HOST_NAMES } from './repository';
 import gitSetting from './setting';
 
@@ -30,7 +32,10 @@ export default class Git {
 
 	constructor(
 		private readonly ctx: SelectFromContext<{
+			addCommand: (command: Command) => Command;
 			app: App;
+			executeSync: PullContext['executeSync'];
+			isIdle: PullContext['isIdle'];
 			dispatch: Dispatch<Events>;
 			indexedDB: GitDB;
 			translate: Translate<Translations & GitTranslations>;
@@ -56,7 +61,7 @@ export default class Git {
 		});
 	}
 
-	declare readonly settings: ReturnType<GitSyncContext['rules']>;
+	declare readonly settings: ReturnType<GitSyncContext['rules']> & PullContext['settings'];
 
 	readonly moduleSettings: GitSettings = {
 		allowPublic: false,
@@ -96,7 +101,16 @@ export default class Git {
 	private readonly setToken = (repository: Repository, token: string) =>
 		this.ctx.app.secretStorage.setSecret(this.tokenId(repository), token);
 
+	private readonly pullContext = (): PullContext => ({
+		executeSync: this.ctx.executeSync,
+		gitSettings: this.moduleSettings,
+		isIdle: this.ctx.isIdle,
+		settings: this.settings,
+		translate: this.ctx.translate,
+	});
+
 	readonly start = () => {
+		this.ctx.addCommand(pullCommand(this.pullContext));
 		const { app, registerSetting, registerSyncEngine } = this.ctx;
 		const { moduleSettings, sync } = this;
 		this.cleanup.push(
@@ -125,6 +139,7 @@ export default class Git {
 						(app.loadLocalStorage(LAST_SYNC_KEY) as LastGitSync | null) ?? undefined,
 					getRepository: sync.repository,
 					getToken: this.getToken,
+					pull: () => pullFromHost(this.pullContext()),
 					setToken: this.setToken,
 					settings: moduleSettings,
 				}),

@@ -23,11 +23,15 @@ export type SyncEngineRequest = {
 
 /**
  * A sync target with an engine of its own, for services that do not work like a remote
- * folder. `alone` replaces the storage backend's sync. `after` follows it, and must never
- * change the vault: only one engine at a time may write to it.
+ * folder. `alone` replaces the storage backend's sync. `after` follows it, and must not
+ * change the vault by itself: only one engine at a time may write to it.
  */
 export type SyncEngineEntry = {
 	role: () => 'alone' | 'after' | 'off';
+	/**
+	 * With `options.pull`, an `after` engine brings changes of its target into the vault instead,
+	 * after the user reviewed them. It is the only time it may write to the vault.
+	 */
 	run: (request: SyncEngineRequest) => Promise<SyncTerminateReason>;
 	/** Forgets what earlier syncs recorded; the next one compares everything. */
 	clearRecords: () => MaybePromise<void>;
@@ -41,4 +45,40 @@ export type SyncEngineEntry = {
  */
 export function engineFollows(reason: SyncTerminateReason, { only, preview }: SyncOptions) {
 	return !only && !preview && (reason.result === 'completed' || reason.result === 'noop');
+}
+
+/**
+ * Runs an `after` engine once the storage backend is done. For a pull, the vault first has
+ * the newest state of the backend, so an older copy of a file is not taken for an edit. What
+ * is pulled then goes to the backend like any edit in the vault, and only after that into the
+ * copy again. A pull that stops halfway leaves ordinary edits for the next sync.
+ */
+export async function followWithEngine({
+	follow,
+	options,
+	reason,
+	runEngine,
+	syncRemoteFs,
+}: {
+	/** Tells the rest of the plugin that the engine only reads the vault from here on. */
+	follow: () => void;
+	options: SyncOptions;
+	reason: SyncTerminateReason;
+	runEngine: (options: SyncOptions) => Promise<SyncTerminateReason>;
+	syncRemoteFs: (options: SyncOptions) => Promise<SyncTerminateReason>;
+}): Promise<SyncTerminateReason> {
+	const { pull = false, ...rest } = options;
+	let result = reason;
+	if (pull) {
+		const pulled = await runEngine(options);
+		if (pulled.result === 'failed' || pulled.result === 'cancelled') return pulled;
+		if (pulled.result === 'completed') {
+			const sent = await syncRemoteFs(rest);
+			if (!engineFollows(sent, rest)) return sent;
+			result = pulled;
+		}
+	}
+	follow();
+	const followed = await runEngine(rest);
+	return followed.result === 'failed' || followed.result === 'cancelled' ? followed : result;
 }

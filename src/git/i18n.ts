@@ -38,6 +38,16 @@ export type GitTranslations = {
 	gitConnectionFailed: Snippet<{ time: string; error: string }>;
 	testGitConnection: string;
 	gitConnected: Snippet<{ url: string; isPrivate: boolean }>;
+	pullCommand: string;
+	pullFrom: Snippet<string>;
+	pullDescription: Snippet<string>;
+	pull: string;
+	pullStarted: Snippet<string>;
+	pullBusy: string;
+	pullNeedsBidirectional: string;
+	pullNothing: Snippet<string>;
+	pulled: Snippet<{ count: number; service: string }>;
+	pullFailed: Snippet<{ service: string; reason: string }>;
 	backupFailed: Snippet<{ service: string; reason: string }>;
 };
 
@@ -85,7 +95,7 @@ const en: GitTranslations = {
 	gitServiceGitea: 'Gitea, Forgejo or Codeberg',
 	modeBoth: 'Google Drive and GitHub',
 	modeBothDescription:
-		'Google Drive syncs your devices. After each sync, a private repository gets a copy with its history. Changes made in the repository do not come into the vault.',
+		'Google Drive syncs your devices. After each sync, a private repository gets a copy with its history. Changes made in the repository come into the vault when you pull them.',
 	modeDrive: 'Google Drive (recommended)',
 	modeDriveDescription: 'Syncs every kind of file between your devices.',
 	modeGit: 'GitHub',
@@ -93,6 +103,18 @@ const en: GitTranslations = {
 		'Syncs your devices through a private repository, with the history of every change. Also GitLab, Codeberg, Gitea, Forgejo and Bitbucket. Best for notes: files over 50 MB are left out.',
 	publicRefused: (url) =>
 		`${url} is public, so anyone could read your notes. Make it private, or turn on Allow a public repository.`,
+	pull: 'Pull',
+	pullBusy: 'A sync is running. Pull again when it is done.',
+	pullCommand: 'Pull changes from the repository',
+	pullDescription: (service) =>
+		`Brings notes added or edited on ${service} into the vault, after you review them. Files deleted there are not deleted here.`,
+	pullFailed: ({ reason, service }) => `Pull from ${service} failed: ${reason}`,
+	pullFrom: (service) => `Pull from ${service}`,
+	pullNeedsBidirectional: 'Set Sync strategy to Bidirectional before you pull.',
+	pullNothing: (service) => `Nothing new on ${service}.`,
+	pullStarted: (service) => `Syncing with Google Drive, then pulling from ${service}.`,
+	pulled: ({ count, service }) =>
+		`Pulled ${count === 1 ? '1 file' : `${count} files`} from ${service}.`,
 	repository: 'Repository',
 	repositoryDescription:
 		'Its address, such as https://github.com/you/notes. Use a private repository for this vault only, the same one on every device.',

@@ -59,7 +59,7 @@ This is the repository for Smart Sync, an Obsidian plugin that syncs vault files
 - All Obsidian API mocks go in `test/support/obsidian-api.ts`.
 - Styling goes in `src/global.css` with `smart-sync-` prefixed classes; never add unscoped selectors that could affect Obsidian or other plugins. Use `el.show()` / `el.hide()` for visibility.
 - When any function or class needs to use `Context` as argument, prefer structural typing instead of direct `Context`.
-- Only one engine may write to the vault. A module that registers a sync engine (`src/modules/sync-engine.ts`) either replaces the Drive sync or follows it without changing the vault.
+- Only one engine may write to the vault. A module that registers a sync engine (`src/modules/sync-engine.ts`) either replaces the Drive sync or follows it without changing the vault. The one exception is a pull the user starts and reviews, between two Drive syncs (`followWithEngine`).
 - `gdrive`, `git` and `smart-merge` are modules bundled into `main.js` by `src/modules/bundled-modules.ts`. To add a module, import it there; there is no runtime module loading.
 - `null` forbidden, use `undefined` consistently.
 - Lint warnings must be cleared, except time-bounded ones (TODO with date, deprecated API for compat)

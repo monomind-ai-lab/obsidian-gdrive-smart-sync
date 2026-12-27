@@ -505,14 +505,39 @@ trust; the payload carries the vault name, not its contents.
 
 **Where it syncs** picks one of three modes. Use the same one on every device.
 
-| Mode                    | What happens                                                                                                           |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Google Drive            | Drive syncs your devices. No Git host is contacted.                                                                    |
-| GitHub                  | A repository syncs your devices, both ways. Google is not contacted.                                                   |
-| Google Drive and GitHub | Drive syncs your devices. After a full sync, the vault is copied to the repository. The copy never changes your vault. |
+| Mode                    | What happens                                                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Google Drive            | Drive syncs your devices. No Git host is contacted.                                                                                                                    |
+| GitHub                  | A repository syncs your devices, both ways. Google is not contacted.                                                                                                   |
+| Google Drive and GitHub | Drive syncs your devices. After a full sync, the vault is copied to the repository. Changes made in the repository come in only when you [pull](#pull-with-both) them. |
 
-The two are never both allowed to write to the vault: two engines that each
-think a file was deleted or edited by the other would undo each other's work.
+The two never write to the vault by themselves in the same mode: two engines
+that each think a file was deleted or edited by the other would undo each
+other's work.
+
+### Pull with both
+
+With Google Drive and GitHub, the command **Pull changes from the repository**
+and the **Pull** button in the settings do this, in one sync:
+
+1. Drive syncs, so the vault is up to date before it is compared.
+2. You review what changed in the repository: new files, edits and moves.
+   Anything you turn off stays out and is offered again next time.
+3. What you kept comes into the vault. Edits on both sides are merged; what
+   cannot be merged is kept twice.
+4. Drive syncs again, so your other devices get it, and the repository gets
+   its copy as usual.
+
+- **Deletions do not come in.** Delete notes in the vault. The next sync puts
+  a file deleted in the repository back.
+- **Pull before you edit the same note in the vault.** The automatic copy
+  takes the vault's version of a note that changed on both sides. The
+  repository's version is then only in its history.
+- A note you deleted here and edited in the repository is offered in the
+  review. Turn it off to leave it deleted.
+- The Sync strategy has to be **Bidirectional**: a mirror would undo the pull.
+
+In GitHub mode every sync pulls and pushes, so there is no separate command.
 
 ### Set up a repository
 
@@ -544,6 +569,7 @@ a message about the token until you enter a new one.
 | Branch                    | default branch | Another branch of the repository; it is created if it does not exist.                                                                                             |
 | Conflicts                 | Merge          | GitHub mode only. Edits to different lines are merged, and what cannot be merged is kept twice. Or always keep both, the vault version or the repository version. |
 | Allow a public repository | off            | Off, a sync with a public repository fails before anything is sent. Checked once each time Obsidian starts, and when these settings change.                       |
+| Pull                      | none           | With both only. See [Pull with both](#pull-with-both).                                                                                                            |
 | Connection                | none           | How the last sync with the repository went and how many files were left out. **Test** checks the token and whether the repository is private.                     |
 
 ### What to expect
@@ -560,7 +586,8 @@ a message about the token until you enter a new one.
   while _Never delete on Drive_ is on stays in the repository as well.
 - As a backup, a file deleted in the repository is put back by the next sync that
   runs. An edit made there stays until the note next changes in the vault, and a
-  file added there stays. None of these reach the vault.
+  file added there stays. Edits and new files reach the vault when you
+  [pull](#pull-with-both).
 - If a backup fails, Last sync says _GitHub backup failed_ with the reason. The
   Drive sync before it is not affected, and the next backup catches up.
 - A file deleted from the vault stays in the history of the repository. To remove

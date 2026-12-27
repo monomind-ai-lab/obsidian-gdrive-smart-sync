@@ -10,7 +10,8 @@ A closer look at what Smart Sync does. Setup steps and every setting are in
   history of every change. GitLab, Bitbucket, Gitea, Forgejo and Codeberg work
   too.
 - **Google Drive and GitHub**: Drive syncs your devices, and each sync also
-  saves a copy of the vault to the repository.
+  saves a copy of the vault to the repository. Pull notes added or edited there
+  into the vault when you want them, after a review.
 
 Details: [GitHub and other Git hosts](TECHNICAL.md#github-and-other-git-hosts).
 

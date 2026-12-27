@@ -720,3 +720,50 @@ test('a first sync keeps both versions of a file that differs only in content', 
 	expect(conflicts).toStrictEqual(['a.md']);
 	expect(s.records.has('b.md')).toBe(true);
 });
+
+test('a pull runs between two backend syncs, and the copy comes last', async () => {
+	const steps: Array<string> = [];
+	const { engine } = fakeEngine('after', ({ options }) => {
+		if (options.pull) {
+			steps.push(`pull ${s.remoteFs.files.has('mine.md')}`);
+			s.localFs.put('theirs.md', 'pulled');
+			return Promise.resolve({ result: 'completed' });
+		}
+		steps.push(`copy ${s.remoteFs.files.has('theirs.md')}`);
+		return Promise.resolve({ result: 'noop' });
+	});
+	const s = setup({ engine, local: { 'mine.md': 'a' } });
+	expect(await s.run('pull', { pull: true })).toStrictEqual({ result: 'completed' });
+	expect(steps).toStrictEqual(['pull true', 'copy true']);
+	expect(s.named('syncTerminated')).toHaveLength(1);
+});
+
+test('a pull that finds nothing goes on with the copy; one that stops does not', async () => {
+	const pull = async (reason: SyncTerminateReason) => {
+		const { engine, requests } = fakeEngine('after', ({ options }) =>
+			Promise.resolve(options.pull ? reason : { result: 'noop' }),
+		);
+		const s = setup({ engine, local: { 'a.md': 'a' } });
+		return { calls: requests, reason: await s.run('pull', { pull: true }) };
+	};
+	const nothing = await pull({ result: 'noop' });
+	expect(nothing.reason).toStrictEqual({ result: 'completed' });
+	expect(nothing.calls).toHaveLength(2);
+	const cancelled = await pull({ result: 'cancelled' });
+	expect(cancelled.reason).toStrictEqual({ result: 'cancelled' });
+	expect(cancelled.calls).toHaveLength(1);
+});
+
+test('nothing is pulled or copied when the backend fails before or after the pull', async () => {
+	const { engine, requests } = fakeEngine('after', () => {
+		s.remoteFs.fs.list = () => Promise.reject(new Error('offline'));
+		s.remoteFs.fs.exists = () => Promise.resolve(true);
+		return Promise.resolve({ result: 'completed' });
+	});
+	const s = setup({ engine, local: { 'a.md': 'a' } });
+	const offline = { error: 'offline', result: 'failed' } as const;
+	expect(await s.run('pull', { pull: true })).toStrictEqual(offline);
+	expect(requests).toHaveLength(1);
+	expect(await s.run('pull', { pull: true })).toStrictEqual(offline);
+	expect(requests).toHaveLength(1);
+});

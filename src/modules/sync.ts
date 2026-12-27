@@ -40,7 +40,7 @@ import type { Snippet, Translate } from './i18n';
 import type { Infras } from './registrar';
 import type { MassDeleteCounts, SyncEngineEntry } from './sync-engine';
 import { registerPreviewSync } from './preview-sync';
-import { engineFollows } from './sync-engine';
+import { engineFollows, followWithEngine } from './sync-engine';
 import { createTaskFactory, partition, toMap, toTaskInfo } from './sync-helpers';
 import { registerSyncThisFile } from './sync-this-file';
 
@@ -66,6 +66,8 @@ export type SyncOptions = {
 	only?: string;
 	/** Plan only: show what would run, change nothing, record nothing. */
 	preview?: boolean;
+	/** Also bring in what changed in the copy a following engine makes; see `pullAndFollow`. */
+	pull?: boolean;
 };
 
 export default class Sync {
@@ -211,17 +213,19 @@ export default class Sync {
 			ctx.dispatch('syncStarted', { isCancelled, trigger });
 			if (isCancelled()) throw syncCancelledError;
 			const engine = ctx.getSyncEngine();
-			const runEngine = (entry: SyncEngineEntry) =>
-				entry.run({ confirmMassDeletion, confirmTasks, isCancelled, options });
+			const runEngine = (entry: SyncEngineEntry, next = options) =>
+				entry.run({ confirmMassDeletion, confirmTasks, isCancelled, options: next });
 			if (engine?.role() === 'alone') reason = await runEngine(engine);
 			else {
 				reason = await this.syncRemoteFs(options, isCancelled);
-				if (engine && engineFollows(reason, options)) {
-					ctx.dispatch('engineFollowed');
-					const followed = await runEngine(engine);
-					if (followed.result === 'failed' || followed.result === 'cancelled')
-						reason = followed;
-				}
+				if (engine && engineFollows(reason, options))
+					reason = await followWithEngine({
+						follow: () => ctx.dispatch('engineFollowed'),
+						options,
+						reason,
+						runEngine: (next) => runEngine(engine, next),
+						syncRemoteFs: (next) => this.syncRemoteFs(next, isCancelled),
+					});
 			}
 		} catch (error) {
 			// Stop at a question is the user's choice too, not a failure.
