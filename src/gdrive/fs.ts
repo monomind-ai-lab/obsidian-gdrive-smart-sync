@@ -1,6 +1,6 @@
 import type { ListReporter, RootFs } from '@/fs/interface';
 import type { Request, RequestParam, RequestResponse } from '@/modules/registrar';
-import type { DatabaseSync, StoreSync } from '@/shared/key-value-store';
+import type { StoreSync } from '@/shared/key-value-store';
 import type { Binary, FileStat, Stat } from '@/types';
 import RemoteChangedError from '@/fs/remote-changed';
 import { textToUint8Array } from '@/shared/binary';
@@ -11,8 +11,7 @@ import { chunkSize, concurrency } from '@/utils/pipe';
 import type { DriveFile, DriveFileList } from './api';
 import type { DriveFileV2 } from './api-v2';
 import type { RemoteScan, SnapshotDB } from './changes';
-import type { OwnChange } from './own-changes';
-import type { Seen, TrashedFolder } from './safe-writes';
+import type { GdriveDB } from './stores';
 import type { ScanProgress } from './tree';
 import type { UploadOptions } from './upload';
 import type { RequestOrThrow } from './vault-tag';
@@ -27,8 +26,10 @@ import {
 	toFileStat,
 } from './api';
 import { applyChanges, fullScanReason, getStartToken, snapshotStore } from './changes';
+import KnownFiles from './known-files';
 import OwnChanges from './own-changes';
 import SafeWrites, { WRITTEN_FIELDS } from './safe-writes';
+import { lastingStores } from './stores';
 import { addContents, groupByName } from './tree';
 import { guessMimeType, resumableUpload, singleUpload } from './upload';
 import { findFolderByTag, getLocalVaultId, reconcileTag, tagCreatedFolder } from './vault-tag';
@@ -40,17 +41,6 @@ export type GdriveFsOptions = {
 	useTrash: boolean;
 	remoteScan?: RemoteScan;
 };
-
-export type GdriveDB = DatabaseSync<
-	{
-		gdriveIds: string;
-		gdriveOwnChanges: OwnChange;
-		gdriveSeen: Seen;
-		gdriveTrashed: TrashedFolder;
-		gdriveTwins: Array<string>;
-	},
-	{ gdriveIdsMarker?: string }
->;
 
 const ROOT_ID = 'root';
 
@@ -74,6 +64,7 @@ export default class GdriveFs implements RootFs {
 	/** Further folders with the same path, by key. Together they are one folder. */
 	private readonly twins: StoreSync<Array<string>>;
 	private readonly writes: SafeWrites;
+	private readonly known: KnownFiles;
 	private readonly ownChanges: OwnChanges;
 	private readonly snapshots: ReturnType<typeof snapshotStore>;
 	private readonly log: (line: string) => void;
@@ -107,12 +98,21 @@ export default class GdriveFs implements RootFs {
 		this.twins = memoryDB.getStore('gdriveTwins');
 		const ownChanges = memoryDB.getStore('gdriveOwnChanges');
 		this.ownChanges = new OwnChanges(ownChanges);
+		const lasting = lastingStores(memoryDB, persistentDB);
 		this.writes = new SafeWrites({
 			log: this.log,
+			onWrote: (file) => this.known.wrote(file),
 			own: this.ownChanges,
 			requestOrThrow: (url, params) => this.requestOrThrow(url, params),
 			seen: memoryDB.getStore('gdriveSeen'),
-			trashed: memoryDB.getStore('gdriveTrashed'),
+			trashed: lasting.trashed,
+		});
+		this.known = new KnownFiles({
+			json: this.getJson,
+			log: this.log,
+			own: this.ownChanges,
+			restore: this.writes.restoreFolder,
+			store: lasting.known,
 		});
 		if (memoryDB.getMeta('gdriveIdsMarker') !== this.getUid()) {
 			this.ids.clear();
@@ -448,7 +448,7 @@ export default class GdriveFs implements RootFs {
 				: (this.resolveId(key) ?? (await this.resolveIdFresh(key)));
 		if (startId === undefined) throw notFoundError(key);
 		await this.writes.recheckTrashed();
-		const all = await this.listEverything(startId);
+		const all = await this.known.complete(await this.listEverything(startId), startId);
 
 		this.ids.clear();
 		this.twins.clear();

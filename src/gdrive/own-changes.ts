@@ -32,6 +32,8 @@ export default class OwnChanges {
 			});
 	};
 
+	readonly isRemovedHere = (id: string) => this.store.get(id)?.isRemoved === true;
+
 	/** Deleted here, and not restored elsewhere since. */
 	readonly isGone = (file: DriveFile) => {
 		const own = this.store.get(file.id);

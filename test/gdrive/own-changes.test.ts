@@ -3,13 +3,14 @@
 import testKit from '$/support/test-kit';
 import { expect, test } from 'bun:test';
 import type { DriveFile } from '@/gdrive/api';
-import type { GdriveDB } from '@/gdrive/fs';
+import type { GdriveDB } from '@/gdrive/stores';
 import type { RequestParam } from '@/modules/registrar';
 import type { Binary, MaybePromise } from '@/types';
 import RemoteChangedError from '@/fs/remote-changed';
 import { FOLDER_MIME } from '@/gdrive/api';
 import GdriveFs from '@/gdrive/fs';
 import { openMemoryDB } from '@/shared/key-value-store';
+import persistentDB from './persistent-db';
 import { changeOf, isV2, toV2 } from './v2';
 
 const { bytes, file, request } = testKit;
@@ -91,21 +92,10 @@ function laggingDrive(remoteScan: 'changes' | 'full' = 'changes', useTrash = tru
 			}),
 		);
 	};
-	const saved = new Map<string, unknown>();
 	const harness = request(handle);
 	const db: GdriveDB = openMemoryDB(`own-changes-${crypto.randomUUID()}`);
 	const fs = new GdriveFs(harness.request, { remoteScan, useTrash, userId: 'user-1' }, db, {
-		persistentDB: {
-			// oxlint-disable-next-line unicorn/no-useless-undefined : needs the SnapshotDB return type
-			getMeta: () => Promise.resolve<string | undefined>(undefined),
-			getStore: () =>
-				({
-					get: (key: string) => Promise.resolve(saved.get(key)),
-					set: (key: string, value: unknown) =>
-						Promise.resolve(void saved.set(key, structuredClone(value))),
-				}) as never,
-			setMeta: () => Promise.resolve(),
-		},
+		persistentDB: persistentDB(),
 	});
 	return {
 		catchUp,
@@ -198,7 +188,7 @@ test('a file restored from the trash elsewhere comes back', async () => {
 	expect(await drive.seen()).toStrictEqual({ 'a.md': sum });
 });
 
-test('a full scan that runs behind is corrected too, but nothing is added to it', async () => {
+test('a full scan that runs behind is corrected too, with what this device just added', async () => {
 	const drive = laggingDrive('full');
 	await drive.write('a.md');
 	await drive.write('b.md');
@@ -207,10 +197,10 @@ test('a full scan that runs behind is corrected too, but nothing is added to it'
 	const sums = await drive.seen();
 	const next = await drive.write('a.md');
 	await drive.fs.delete('b.md');
-	await drive.write('c.md');
+	const added = await drive.write('c.md');
 	expect(next).not.toBe(sums['a.md']);
-	expect(await drive.seen()).toStrictEqual({ 'a.md': next });
-	expect(await drive.seen()).toStrictEqual({ 'a.md': next });
+	expect(await drive.seen()).toStrictEqual({ 'a.md': next, 'c.md': added });
+	expect(await drive.seen()).toStrictEqual({ 'a.md': next, 'c.md': added });
 });
 
 test('an edit another device sent a moment ago is never overwritten, renamed or deleted', async () => {

@@ -794,10 +794,15 @@ a message about the token until you enter a new one.
   edit. Drive's version history then has the earlier text.
 - Deleting a folder takes its files to the trash one by one, each only if it was
   not edited elsewhere, and the folder last. A note that another device adds in
-  that same second may show up only later. The folder is then restored at the
-  next sync, unless Obsidian was closed in between. The note is in the folder in
-  Drive's trash in that case. With _Delete to trash_ off, the files are deleted for
-  good, and the empty folder still goes to the trash.
+  that same second may show up only later, so the folder is marked as deleted by
+  the plugin. A device that finds one of its files gone only because of such a
+  folder restores the folder, and keeps its own copy. This also works after a
+  restart, and when the device that deleted the folder never syncs again. If you
+  delete a folder in Drive itself, or with an earlier build, everything in it is
+  deleted on your devices too, and is in Drive's trash. With _Delete to trash_
+  off, files are deleted for good, and the empty folder still goes to the trash.
+- Drive empties its trash after 30 days. A note that was caught in a deleted
+  folder can't be restored on Drive if no device that has it syncs in that time.
 - A new file has no earlier version to check. Two devices that create the same
   note at once make two files on Drive. The next sync of the device that made
   the later one merges the two texts, or asks. Two folders with the same name

@@ -18,6 +18,7 @@ import Md5 from '@/shared/md5';
 import smartMergeResolver from '@/smart-merge/resolver';
 import smartMergeBaseTextWrapper from '@/smart-merge/wrapper';
 import { bidirectionalDecider } from '@/sync';
+import persistentDB from './persistent-db';
 
 type Entry = {
 	id: string;
@@ -29,6 +30,7 @@ type Entry = {
 	/** The texts it had, the current one last. None for a folder. */
 	texts: Array<Binary>;
 	trashed: boolean;
+	properties: Record<string, string>;
 	version: number;
 	etag: string;
 };
@@ -90,6 +92,7 @@ function describe(entry: Entry, isV2 = false) {
 				modifiedTime,
 				name,
 				parents,
+				properties: entry.properties,
 				size,
 				trashed: entry.trashed,
 			};
@@ -134,6 +137,19 @@ export class FakeDrive {
 		return [...this.files.values()]
 			.filter((entry) => entry.texts.length && !this.isTrashed(entry))
 			.map((entry) => [this.path(entry), decode(entry.texts.at(-1) as Binary)]);
+	}
+
+	/** Leaves a file out of listings until `catchUp`. */
+	hide(name: string) {
+		for (const { id, name: own } of this.files.values())
+			if (own === name) this.unlisted.add(id);
+	}
+
+	/** What a person does in Drive itself. */
+	trash(name: string) {
+		const entry = [...this.files.values()].find((file) => file.name === name) as Entry;
+		entry.trashed = true;
+		this.touch(entry, true);
 	}
 
 	texts() {
@@ -198,10 +214,13 @@ export class FakeDrive {
 		} else {
 			const change = JSON.parse(decode(body as Binary)) as {
 				labels?: { trashed: boolean };
+				properties?: Record<string, string>;
 				title?: string;
+				trashed?: boolean;
 			};
 			entry.name = change.title ?? entry.name;
-			entry.trashed = change.labels?.trashed ?? entry.trashed;
+			entry.trashed = change.labels?.trashed ?? change.trashed ?? entry.trashed;
+			Object.assign(entry.properties, change.properties);
 			entry.parents = searchParams.get('addParents')?.split(',') ?? entry.parents;
 		}
 		return this.touch(entry, isV2);
@@ -237,6 +256,7 @@ export class FakeDrive {
 			parents: [],
 			...(JSON.parse(metadata) as Partial<Entry>),
 			id,
+			properties: {},
 			texts: hasText ? [encode(text)] : [],
 			trashed: false,
 			version: 0,
@@ -260,11 +280,12 @@ export function driveDevice(
 	const records = memoryRecords();
 	const hooks = { after: nothing, before: nothing };
 	const logs: Array<string> = [];
-	const saved = new Map<string, unknown>();
+	const lastingDB = persistentDB();
 	const bases = openMemoryDB(`base-${crypto.randomUUID()}`) as never as {
 		getStore: (name: string) => never;
 	};
-	const memoryDB = openMemoryDB(`drive-${crypto.randomUUID()}`) as never;
+	const openMemory = () => openMemoryDB(`drive-${crypto.randomUUID()}`) as never;
+	let memoryDB = openMemory();
 	const getBases = () => bases.getStore('base-text-ns');
 	const listeners = new Map<string, Set<(payload: never) => void>>();
 	const on = (name: string, listener: (payload: never) => void) => {
@@ -316,17 +337,7 @@ export function driveDevice(
 				memoryDB,
 				{
 					log: (line) => logs.push(line),
-					persistentDB: {
-						// oxlint-disable-next-line unicorn/no-useless-undefined : needs the SnapshotDB return type
-						getMeta: () => Promise.resolve<string | undefined>(undefined),
-						getStore: () =>
-							({
-								get: (key: string) => Promise.resolve(saved.get(key)),
-								set: (key: string, value: unknown) =>
-									Promise.resolve(void saved.set(key, structuredClone(value))),
-							}) as never,
-						setMeta: () => Promise.resolve(),
-					},
+					persistentDB: lastingDB,
 				},
 			);
 			const localFs: Fs = wrap(vault.fs, 'local', () => remoteFs);
@@ -346,6 +357,8 @@ export function driveDevice(
 			),
 		hooks,
 		logs,
+		/** Closes and opens Obsidian, which forgets what is only in memory. */
+		restart: () => void (memoryDB = openMemory()),
 		settings,
 		sync: (options?: SyncOptions): Promise<SyncTerminateReason> =>
 			sync.root.executeSync('manual', options),

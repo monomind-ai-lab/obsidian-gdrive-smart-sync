@@ -1,5 +1,5 @@
 import type { RequestParam, RequestResponse } from '@/modules/registrar';
-import type { StoreSync } from '@/shared/key-value-store';
+import type { StoreAsync, StoreSync } from '@/shared/key-value-store';
 import type { Twin } from '@/types';
 import RemoteChangedError from '@/fs/remote-changed';
 import { textToUint8Array } from '@/shared/binary';
@@ -10,6 +10,7 @@ import type { DriveFileV2 } from './api-v2';
 import type OwnChanges from './own-changes';
 import { DRIVE_API, FILE_FIELDS, FOLDER_MIME, buildUrl, toFileStat } from './api';
 import { DRIVE_API_V2, DRIVE_UPLOAD_API_V2, FIELDS_V2, fromV2 } from './api-v2';
+import { DELETED_BY_SYNC } from './known-files';
 import { addContents } from './tree';
 
 /** What Drive is asked to say about a file that was just created or trashed. */
@@ -59,7 +60,9 @@ export default class SafeWrites {
 			own: OwnChanges;
 			requestOrThrow: (url: string, params: RequestParam) => Promise<RequestResponse>;
 			seen: StoreSync<Seen>;
-			trashed: StoreSync<TrashedFolder>;
+			/** Tells the listings of later what was written. */
+			onWrote: (file: DriveFile) => Promise<void>;
+			trashed: StoreAsync<TrashedFolder>;
 		},
 	) {
 		this.seen = ctx.seen;
@@ -133,6 +136,7 @@ export default class SafeWrites {
 		await this.checkFolder(target.key, file);
 		this.saw(file);
 		this.ctx.own.wrote(file);
+		await this.ctx.onWrote(file);
 		return file;
 	};
 
@@ -199,6 +203,7 @@ export default class SafeWrites {
 		await this.checkFolder(key, file);
 		if (file.id && file.md5Checksum) this.saw(file);
 		this.ctx.own.wrote(file);
+		await this.ctx.onWrote(file);
 		return file;
 	};
 
@@ -261,16 +266,37 @@ export default class SafeWrites {
 		);
 	};
 
+	private readonly setFolderTrashed = async (id: string, isTrashed: boolean) => {
+		const url = buildUrl(DRIVE_API, `/files/${id}`, { fields: WRITTEN_FIELDS });
+		// Nothing removes the mark but null.
+		// oxlint-disable-next-line unicorn/no-null : see above.
+		const properties = { [DELETED_BY_SYNC]: isTrashed ? '1' : null };
+		const response = await this.ctx.requestOrThrow(url, {
+			body: textToUint8Array(JSON.stringify({ properties, trashed: isTrashed })),
+			headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+			method: 'PATCH',
+		});
+		return response.json<DriveFile>();
+	};
+
+	/** Takes a folder out of the trash again. */
+	readonly restoreFolder = async (id: string): Promise<DriveFile> => {
+		const folder = await this.setFolderTrashed(id, false);
+		this.ctx.own.wrote(folder);
+		await this.ctx.trashed.delete(id);
+		return folder;
+	};
+
 	/** Takes a folder out of the trash again, with the ones above it. */
 	private readonly restore = async (id: string, added: Array<DriveFile>) => {
 		const now = await this.get(id);
-		if (!now) return;
+		if (!now) return this.ctx.trashed.delete(id);
 		if (now.file.trashed) {
 			const [parent] = now.file.parents ?? [];
-			if (parent && this.ctx.trashed.get(parent)) await this.restore(parent, []);
-			this.ctx.own.wrote(fromV2(await this.patch(id, { labels: { trashed: false } })));
+			if (parent && (await this.ctx.trashed.get(parent))) await this.restore(parent, []);
+			await this.restoreFolder(id);
 		}
-		this.ctx.trashed.delete(id);
+		await this.ctx.trashed.delete(id);
 		for (const { explicitlyTrashed: _, ...file } of added) this.ctx.own.wrote(file);
 	};
 
@@ -295,8 +321,8 @@ export default class SafeWrites {
 				throw error;
 			});
 			if (!now) continue;
-			own.removed(folder, fromV2(await this.patch(folder, { labels: { trashed: true } })));
-			trashed.set(folder, { at: Date.now(), key, known: [...known] });
+			await trashed.set(folder, { at: Date.now(), key, known: [...known] });
+			own.removed(folder, await this.setFolderTrashed(folder, true));
 			const added = await this.addedTo(folder, known);
 			if (added.length) {
 				await this.restore(folder, added);
@@ -311,7 +337,7 @@ export default class SafeWrites {
 	 * here. So deleted folders are looked at again, and come back if there is one.
 	 */
 	readonly recheckTrashed = async () => {
-		for (const [id, { at, key, known }] of this.ctx.trashed.entries()) {
+		for (const [id, { at, key, known }] of await this.ctx.trashed.entries()) {
 			// oxlint-disable-next-line no-await-in-loop : there are few, and one may restore another.
 			const added = await this.addedTo(id, new Set(known));
 			if (added.length) {
@@ -320,7 +346,9 @@ export default class SafeWrites {
 				);
 				// oxlint-disable-next-line no-await-in-loop : see above.
 				await this.restore(id, added);
-			} else if (Date.now() - at > LISTED_AFTER) this.ctx.trashed.delete(id);
+			} else if (Date.now() - at > LISTED_AFTER)
+				// oxlint-disable-next-line no-await-in-loop : see above.
+				await this.ctx.trashed.delete(id);
 		}
 	};
 

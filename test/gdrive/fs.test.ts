@@ -1,12 +1,13 @@
 import testKit from '$/support/test-kit';
 import { beforeEach, expect, test } from 'bun:test';
-import type { GdriveDB } from '@/gdrive/fs';
+import type { GdriveDB } from '@/gdrive/stores';
 import type { RequestParam, RequestResponse } from '@/modules/registrar';
 import type { Binary, MaybePromise } from '@/types';
 import RemoteChangedError from '@/fs/remote-changed';
 import { DRIVE_API, DRIVE_UPLOAD_API, FOLDER_MIME } from '@/gdrive/api';
 import GdriveFs from '@/gdrive/fs';
 import { openMemoryDB } from '@/shared/key-value-store';
+import persistentDB from './persistent-db';
 import { isV2, toV2 } from './v2';
 
 const { bytes, file, request } = testKit;
@@ -392,17 +393,7 @@ test('a Drive error carries its status and message', async () => {
 });
 
 test('changes only lists everything once, then asks only what changed', async () => {
-	const saved = new Map<string, unknown>();
-	const persistentDB = {
-		// oxlint-disable-next-line unicorn/no-useless-undefined : needs the SnapshotDB return type
-		getMeta: () => Promise.resolve<string | undefined>(undefined),
-		getStore: () =>
-			({
-				get: (key: string) => Promise.resolve(saved.get(key)),
-				set: (key: string, value: unknown) => Promise.resolve(void saved.set(key, value)),
-			}) as never,
-		setMeta: () => Promise.resolve(),
-	};
+	const lasting = persistentDB();
 	let changesFail = false;
 	const harness = request((url) => {
 		const { pathname } = new URL(url);
@@ -420,7 +411,7 @@ test('changes only lists everything once, then asks only what changed', async ()
 	const logs: Array<string> = [];
 	const fs = new GdriveFs(harness.request, options, db, {
 		log: (line) => logs.push(line),
-		persistentDB,
+		persistentDB: lasting,
 	});
 	const keys = async () => (await fs.list('/', () => 'advance')).map((stat) => stat.key);
 	const paths = () =>
@@ -454,8 +445,8 @@ test('changes only lists everything once, then asks only what changed', async ()
 function fakeVaultDB(initial?: string) {
 	let vaultId = initial;
 	return {
+		...persistentDB(),
 		getMeta: () => Promise.resolve(vaultId),
-		getStore: () => ({ get: () => Promise.resolve(), set: () => Promise.resolve() }) as never,
 		setMeta: (_key: 'gdriveVaultId', value: string) => {
 			vaultId = value;
 			return Promise.resolve();
@@ -470,7 +461,7 @@ const tagQuery = (vaultId: string, trashed: boolean) =>
 	`properties has { key='driveBridgeVaultId' and value='${vaultId}' } and mimeType = '${FOLDER_MIME}' and trashed = ${trashed}`;
 
 test('a brand-new vault creates its folder and tags it with a fresh id', async () => {
-	const persistentDB = fakeVaultDB();
+	const lasting = fakeVaultDB();
 	const logs: Array<string> = [];
 	const harness = request((url, params) => {
 		if (params.method === 'GET') return response({ files: [] });
@@ -479,19 +470,19 @@ test('a brand-new vault creates its folder and tags it with a fresh id', async (
 	});
 	const fs = new GdriveFs(harness.request, { useTrash: true, userId: 'user-1' }, db, {
 		log: (line) => logs.push(line),
-		persistentDB,
+		persistentDB: lasting,
 		rootKey: ROOT_KEY,
 	});
 	expect((await failure(fs.list(ROOT_KEY, () => 'advance')))?.status).toBe(404);
 	await fs.mkdir(ROOT_KEY, true);
-	const vaultId = persistentDB.vaultId();
+	const vaultId = lasting.vaultId();
 	expect(vaultId).toMatch(/^[\da-f-]{36}$/u);
 	const tagCall = harness.calls.find((call) => call.method === 'PATCH');
 	expect(new TextDecoder().decode(tagCall?.body as Binary)).toContain(vaultId ?? '');
 });
 
 test('a folder found by path with no tag gets tagged with the established local id', async () => {
-	const persistentDB = fakeVaultDB('vault-1');
+	const lasting = fakeVaultDB('vault-1');
 	const harness = request((url, params) => {
 		const query = new URL(url).searchParams.get('q') ?? '';
 		if (query.includes(byPathQuery)) return response({ files: [{ id: 'folder-1' }] });
@@ -499,7 +490,7 @@ test('a folder found by path with no tag gets tagged with the established local 
 		return response({ id: 'folder-1' });
 	});
 	const fs = new GdriveFs(harness.request, { useTrash: true, userId: 'user-1' }, db, {
-		persistentDB,
+		persistentDB: lasting,
 		rootKey: ROOT_KEY,
 	});
 	expect(await fs.exists(ROOT_KEY)).toBe(true);
@@ -508,7 +499,7 @@ test('a folder found by path with no tag gets tagged with the established local 
 });
 
 test('a folder already tagged with this device’s id needs no write', async () => {
-	const persistentDB = fakeVaultDB('vault-1');
+	const lasting = fakeVaultDB('vault-1');
 	const harness = request((url, params) => {
 		const query = new URL(url).searchParams.get('q') ?? '';
 		if (query.includes(byPathQuery)) return response({ files: [{ id: 'folder-1' }] });
@@ -517,7 +508,7 @@ test('a folder already tagged with this device’s id needs no write', async () 
 		throw new Error(`Unexpected ${params.method} ${url}`);
 	});
 	const fs = new GdriveFs(harness.request, { useTrash: true, userId: 'user-1' }, db, {
-		persistentDB,
+		persistentDB: lasting,
 		rootKey: ROOT_KEY,
 	});
 	expect(await fs.exists(ROOT_KEY)).toBe(true);
@@ -525,7 +516,7 @@ test('a folder already tagged with this device’s id needs no write', async () 
 });
 
 test('a second device of the same vault adopts the folder’s existing tag', async () => {
-	const persistentDB = fakeVaultDB();
+	const lasting = fakeVaultDB();
 	const harness = request((url, params) => {
 		const query = new URL(url).searchParams.get('q') ?? '';
 		if (query.includes(byPathQuery)) return response({ files: [{ id: 'folder-1' }] });
@@ -534,16 +525,16 @@ test('a second device of the same vault adopts the folder’s existing tag', asy
 		throw new Error(`Unexpected ${params.method} ${url}`);
 	});
 	const fs = new GdriveFs(harness.request, { useTrash: true, userId: 'user-1' }, db, {
-		persistentDB,
+		persistentDB: lasting,
 		rootKey: ROOT_KEY,
 	});
 	expect(await fs.exists(ROOT_KEY)).toBe(true);
-	expect(persistentDB.vaultId()).toBe('vault-1');
+	expect(lasting.vaultId()).toBe('vault-1');
 	expect(harness.calls.some((call) => call.method === 'PATCH')).toBe(false);
 });
 
 test('a folder tagged for a different vault is left alone, with a clear error', async () => {
-	const persistentDB = fakeVaultDB('vault-1');
+	const lasting = fakeVaultDB('vault-1');
 	const harness = request((url, params) => {
 		const query = new URL(url).searchParams.get('q') ?? '';
 		if (query.includes(byPathQuery)) return response({ files: [{ id: 'folder-1' }] });
@@ -552,14 +543,14 @@ test('a folder tagged for a different vault is left alone, with a clear error', 
 		throw new Error(`Unexpected ${params.method} ${url}`);
 	});
 	const fs = new GdriveFs(harness.request, { useTrash: true, userId: 'user-1' }, db, {
-		persistentDB,
+		persistentDB: lasting,
 		rootKey: ROOT_KEY,
 	});
 	expect((await failure(fs.exists(ROOT_KEY)))?.message).toContain('different vault');
 });
 
 test('a folder moved elsewhere is found again by its tag, instead of a fresh one', async () => {
-	const persistentDB = fakeVaultDB('vault-1');
+	const lasting = fakeVaultDB('vault-1');
 	const harness = request((url, params) => {
 		const query = new URL(url).searchParams.get('q') ?? '';
 		if (query.includes(byPathQuery)) return response({ files: [] });
@@ -568,7 +559,7 @@ test('a folder moved elsewhere is found again by its tag, instead of a fresh one
 		throw new Error(`Unexpected ${params.method} ${url}`);
 	});
 	const fs = new GdriveFs(harness.request, { useTrash: true, userId: 'user-1' }, db, {
-		persistentDB,
+		persistentDB: lasting,
 		rootKey: ROOT_KEY,
 	});
 	expect(await fs.exists(ROOT_KEY)).toBe(true);
@@ -576,7 +567,7 @@ test('a folder moved elsewhere is found again by its tag, instead of a fresh one
 });
 
 test('a moved folder is found by its tag through the normal list, not just exists', async () => {
-	const persistentDB = fakeVaultDB('vault-1');
+	const lasting = fakeVaultDB('vault-1');
 	const harness = request((url, params) => {
 		const query = new URL(url).searchParams.get('q') ?? '';
 		if (query.includes(byPathQuery)) return response({ files: [] });
@@ -586,7 +577,7 @@ test('a moved folder is found by its tag through the normal list, not just exist
 		throw new Error(`Unexpected ${params.method} ${url}`);
 	});
 	const fs = new GdriveFs(harness.request, { useTrash: true, userId: 'user-1' }, db, {
-		persistentDB,
+		persistentDB: lasting,
 		rootKey: ROOT_KEY,
 	});
 	expect(await fs.list(ROOT_KEY, () => 'advance')).toStrictEqual([]);
@@ -594,7 +585,7 @@ test('a moved folder is found by its tag through the normal list, not just exist
 });
 
 test('a folder gone for good is recreated and tagged with the established local id', async () => {
-	const persistentDB = fakeVaultDB('vault-1');
+	const lasting = fakeVaultDB('vault-1');
 	const harness = request((url, params) => {
 		const query = new URL(url).searchParams.get('q') ?? '';
 		if (query.includes(byPathQuery)) return response({ files: [] });
@@ -605,18 +596,18 @@ test('a folder gone for good is recreated and tagged with the established local 
 		return response({ id: 'folder-2' }); // the tag PATCH
 	});
 	const fs = new GdriveFs(harness.request, { useTrash: true, userId: 'user-1' }, db, {
-		persistentDB,
+		persistentDB: lasting,
 		rootKey: ROOT_KEY,
 	});
 	expect(await fs.exists(ROOT_KEY)).toBe(false);
 	await fs.mkdir(ROOT_KEY, true);
-	expect(persistentDB.vaultId()).toBe('vault-1');
+	expect(lasting.vaultId()).toBe('vault-1');
 	const tagCall = harness.calls.find((call) => call.method === 'PATCH');
 	expect(new TextDecoder().decode(tagCall?.body as Binary)).toContain('vault-1');
 });
 
 test('a folder found only in the trash raises a clear error instead of recreating', async () => {
-	const persistentDB = fakeVaultDB('vault-1');
+	const lasting = fakeVaultDB('vault-1');
 	const harness = request((url, params) => {
 		const query = new URL(url).searchParams.get('q') ?? '';
 		if (query.includes(byPathQuery)) return response({ files: [] });
@@ -625,14 +616,14 @@ test('a folder found only in the trash raises a clear error instead of recreatin
 		throw new Error(`Unexpected ${params.method} ${url}`);
 	});
 	const fs = new GdriveFs(harness.request, { useTrash: true, userId: 'user-1' }, db, {
-		persistentDB,
+		persistentDB: lasting,
 		rootKey: ROOT_KEY,
 	});
 	expect((await failure(fs.exists(ROOT_KEY)))?.message).toContain('trash');
 });
 
 test('a tag write a viewer cannot make is logged, not a sync failure', async () => {
-	const persistentDB = fakeVaultDB();
+	const lasting = fakeVaultDB();
 	const logs: Array<string> = [];
 	const harness = request((url, params) => {
 		const query = new URL(url).searchParams.get('q') ?? '';
@@ -645,10 +636,10 @@ test('a tag write a viewer cannot make is logged, not a sync failure', async () 
 	});
 	const fs = new GdriveFs(harness.request, { useTrash: true, userId: 'user-1' }, db, {
 		log: (line) => logs.push(line),
-		persistentDB,
+		persistentDB: lasting,
 		rootKey: ROOT_KEY,
 	});
 	expect(await fs.exists(ROOT_KEY)).toBe(true);
-	expect(persistentDB.vaultId()).toMatch(/^[\da-f-]{36}$/u);
+	expect(lasting.vaultId()).toMatch(/^[\da-f-]{36}$/u);
 	expect(logs.some((line) => line.includes('Could not tag the vault folder'))).toBe(true);
 });

@@ -1,5 +1,7 @@
 import type { StoreAsync } from '@/shared/key-value-store';
 import type { DriveFile } from './api';
+import type { FileFolders } from './known-files';
+import type { TrashedFolder } from './safe-writes';
 import type { Json } from './tree';
 import { DRIVE_API, FILE_FIELDS, FOLDER_MIME, buildUrl } from './api';
 import { isOlder } from './own-changes';
@@ -17,8 +19,14 @@ export type Snapshot = {
 	files: Array<DriveFile>;
 };
 
+type PersistentStores = {
+	gdriveKnown: FileFolders;
+	gdriveSnapshot: Snapshot;
+	gdriveTrashed: TrashedFolder;
+};
+
 export type SnapshotDB = {
-	getStore: (name: 'gdriveSnapshot') => StoreAsync<Snapshot>;
+	getStore: <N extends keyof PersistentStores>(name: N) => StoreAsync<PersistentStores[N]>;
 	/** This device's id for the vault, tagged onto the base folder's Drive `properties`. */
 	getMeta: (key: 'gdriveVaultId') => Promise<string | undefined>;
 	setMeta: (key: 'gdriveVaultId', value: string) => Promise<void>;
