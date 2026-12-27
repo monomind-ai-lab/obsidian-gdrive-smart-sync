@@ -51,7 +51,7 @@ Filter rules decide what is left out. Details:
   asks. _Keep them_ copies each file back.
 - Vault deletions are confirmed in automatic syncs, and deleted files go to
   the trash on both sides.
-- _Never delete on Drive_ keeps Drive as an archive of everything.
+- _Never delete on Drive_ keeps files you delete in the vault on Drive.
 - No frontmatter, tags or markers are ever added to your notes.
 
 Details: [Conflict resolve strategies](TECHNICAL.md#conflict-resolve-strategies).

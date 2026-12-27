@@ -96,7 +96,7 @@ test('Reset to defaults keeps the mode and the repository', () => {
 		mode: 'both',
 		repository: 'https://github.com/me/notes',
 	});
-	expect(git.transferDefaults).toEqual({ conflicts: 'auto' });
+	expect(git.transferDefaults).toEqual({ conflicts: 'auto', pullDeletesOnDrive: true });
 });
 
 test('its settings show how the last sync on this device went', () => {
@@ -176,4 +176,31 @@ test('the settings page works with this device: its token, last sync and pull', 
 	inputEl.value = 'pasted';
 	inputEl.dispatchEvent(new MouseEvent('blur'));
 	expect([...secrets.values()]).toEqual(['pasted']);
+});
+
+test('Pull in its settings starts a pull, and a sync without a repository is noted', async () => {
+	const { app, engine, git, runs, settings } = setup();
+	git.moduleSettings.mode = 'both';
+	const { apply } = settings[0] as unknown as {
+		apply: Record<number, (self: unknown) => { items: Array<SettingDefinition> }>;
+	};
+	const item = apply[560](apply[560]).items.find(({ name }) => name === 'Pull from GitHub');
+	let click = () => {};
+	const button = {
+		onClick: (callback: () => void) => {
+			click = callback;
+			return button;
+		},
+		setButtonText: () => button,
+	};
+	item?.render?.(
+		{ addButton: (add: (shown: typeof button) => void) => add(button) } as never,
+		{} as never,
+	);
+	click();
+	expect(runs).toEqual([['pull', { needConfirmDeletion: true, pull: true }]]);
+	expect(await engine.run({ isCancelled: () => false, options: {} } as never)).toMatchObject({
+		result: 'failed',
+	});
+	expect(app.loadLocalStorage('gdrive-smart-sync-git-last')).toMatchObject({ skipped: 0 });
 });

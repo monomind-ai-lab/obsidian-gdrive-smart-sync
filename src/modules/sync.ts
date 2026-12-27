@@ -1,27 +1,26 @@
 import type { Events, Translations } from '@';
 import type { App, Command, EventRef } from 'obsidian';
 import { Notice } from 'obsidian';
-import type { Fs, ListReporter } from '@/fs';
+import type { ListReporter } from '@/fs';
 import type { Ref } from '@/shared/reactive';
 import type { BaseTask, ConflictResolver, Decider, TaskNames } from '@/sync';
 import type { ConflictQuestion, WaitingConflicts } from '@/sync/conflict-desk';
-import type { KeptOnRemote } from '@/sync/keep-on-remote';
+import type { KeptOnRemote, PassedOnDeletions } from '@/sync/keep-on-remote';
 import type { SkipState } from '@/sync/skip-list';
 import type { GlobMatchRule, MaybePromise, Progress, Stat, TogglableValue } from '@/types';
 import type { GlobMatchResult } from '@/utils/glob-match';
 import { getMessage } from '@/shared/error';
 import { ref } from '@/shared/reactive';
-import {
-	RemoveLocal,
-	CreateRemoteDir,
-	Upload,
-	AddRecord,
-	RemoveRecord,
-	syncCancelledError,
-} from '@/sync';
+import { RemoveLocal, AddRecord, RemoveRecord, syncCancelledError } from '@/sync';
 import { leaveOutCaseCollisions } from '@/sync/case-collisions';
 import createConflictDesk, { forgetOthers } from '@/sync/conflict-desk';
-import { hideKeptOnRemote, keepOnRemote } from '@/sync/keep-on-remote';
+import {
+	findPassedOn,
+	hideKeptOnRemote,
+	keepOnRemote,
+	passOnDeletions,
+	settlePassedOn,
+} from '@/sync/keep-on-remote';
 import { findMassChange, findMassDeletion, keepDeletedFiles } from '@/sync/mass-delete';
 import { narrowTo } from '@/sync/narrow';
 import { prepareReporter, sortTasks } from '@/sync/plan-helpers';
@@ -35,6 +34,7 @@ import type { MassDeleteCounts, SyncEngineEntry } from './sync-engine';
 import { registerPreviewSync } from './preview-sync';
 import { engineFollows, followWithEngine } from './sync-engine';
 import {
+	convertDeleteToUpload,
 	createTaskFactory,
 	findMoves,
 	listRemote,
@@ -148,6 +148,7 @@ export default class Sync {
 		/** Files deleted in the vault stay on Drive. */
 		neverDeleteRemote: boolean;
 		keptOnRemote: KeptOnRemote;
+		passedOnDeletions: PassedOnDeletions;
 		skipState: SkipState;
 		exclusionRules: Array<GlobMatchRule>;
 		inclusionRules: Array<GlobMatchRule>;
@@ -220,8 +221,18 @@ export default class Sync {
 			});
 			const runEngine = async (entry: SyncEngineEntry, next = options) => {
 				const desk = this.openDesk('engine', next);
-				const request = { confirmMassDeletion, confirmTasks, desk, isCancelled };
-				const ended = await entry.run({ ...request, options: next });
+				const { keptOnRemote, passedOnDeletions } = this.settings;
+				const ended = await entry.run({
+					confirmMassDeletion,
+					confirmTasks,
+					desk,
+					isCancelled,
+					options: next,
+					passOnDeletions: (keys) => {
+						passOnDeletions(passedOnDeletions, keptOnRemote, keys);
+						return ctx.saveSettings();
+					},
+				});
 				const done = ended.result === 'completed' || ended.result === 'noop';
 				if (done && !next.preview) desk.settle(next.only);
 				return ended;
@@ -265,7 +276,6 @@ export default class Sync {
 			confirmMassChange,
 			confirmMassDeletion,
 			confirmTasks,
-			convertDeleteToUpload,
 		} = this;
 		const { dispatch, initializeSync, getConflictResolver, translate, getDecider } = ctx;
 		const {
@@ -291,12 +301,15 @@ export default class Sync {
 		const { reporter: remoteReporter, pruner: remotePruner } = prepareReporter(match);
 		dispatch('syncInitialized', { ...infras, match });
 
+		/** Everything on Drive, also what the filters leave out. */
+		const onRemote = new Set<string>();
 		const [localList, remoteList] = await Promise.all([
 			localFs.list('/', localReporter),
 			remoteLister({
 				...infras,
 				reporter: (prog) => {
 					dispatch('remoteWalkProgress', prog);
+					onRemote.add(prog.current);
 					return remoteReporter(prog);
 				},
 			}),
@@ -305,7 +318,9 @@ export default class Sync {
 		const records = new Map(await record.entries());
 		const localStats = withinSize(localPruner(localList), settings);
 		const remoteStats = withinSize(remotePruner(remoteList), settings);
-		if (hideKeptOnRemote(kept, localStats, remoteStats, records) && !preview)
+		const { passedOnDeletions } = settings;
+		const settled = !preview && settlePassedOn(passedOnDeletions, localStats, remoteStats);
+		if ((hideKeptOnRemote(kept, localStats, remoteStats, records) && !preview) || settled)
 			void ctx.saveSettings();
 		if (options.only) narrowTo(options.only, { localStats, records, remoteStats });
 		for (const names of leaveOutCaseCollisions({ localStats, records, remoteStats }))
@@ -348,7 +363,13 @@ export default class Sync {
 
 		if (settings.neverDeleteRemote) {
 			const before = Object.keys(kept).length;
-			tasks = keepOnRemote(tasks, kept, taskFactory);
+			const allowed = findPassedOn(
+				tasks,
+				passedOnDeletions,
+				// Another lister, such as the one of realtime sync, may work from memory.
+				options.remoteLister ? undefined : onRemote,
+			);
+			tasks = keepOnRemote(tasks, kept, taskFactory, allowed);
 			const added = Object.keys(kept).length - before;
 			if (added && !preview) {
 				dispatch('logSync', `Kept ${added} file(s) on Drive instead of deleting them.`);
@@ -423,7 +444,7 @@ export default class Sync {
 			const { delete: deleted, reupload } = await confirmDeletion(removeLocalTasks);
 			tasks = [
 				...deleted,
-				...(await convertDeleteToUpload(reupload, localFs)),
+				...(await convertDeleteToUpload(reupload, localFs, dispatch)),
 				...otherTasks,
 			];
 		}
@@ -459,26 +480,6 @@ export default class Sync {
 						result: 'failed',
 					}
 				: { result: 'completed' };
-	};
-
-	private readonly convertDeleteToUpload = async (tasks: Array<RemoveLocal>, localFs: Fs) => {
-		const final: Array<Upload | CreateRemoteDir> = [];
-		await Promise.all(
-			tasks.map(async (task) => {
-				const options = task.options;
-				const local = await localFs.stat(options.key);
-				if (!local) {
-					this.ctx.dispatch(
-						'logSync',
-						`Local file \`${options.key}\` not found during reupload.`,
-					);
-					return;
-				}
-				if (local.isDir) final.push(new CreateRemoteDir({ ...options, local }));
-				else final.push(new Upload({ ...options, local }));
-			}),
-		);
-		return final;
 	};
 
 	root = { executeSync: this.executeSync };

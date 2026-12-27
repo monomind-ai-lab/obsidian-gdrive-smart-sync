@@ -22,6 +22,7 @@ export default function createDevice(settings: Partial<GitSettings> = {}) {
 	const saved: Array<LastGitSync> = [];
 	const questions: Array<unknown> = [];
 	const choices: Array<ConflictQuestion> = [];
+	const passedOn: Array<string> = [];
 	const answers = {
 		/** What the user picks for a file that clashes; without it nobody is there to ask. */
 		conflict: undefined as undefined | ((question: ConflictQuestion) => ConflictChoice),
@@ -43,6 +44,7 @@ export default function createDevice(settings: Partial<GitSettings> = {}) {
 		conflicts: 'auto',
 		host: 'github',
 		mode: 'git',
+		pullDeletesOnDrive: true,
 		repository: 'https://github.com/me/notes',
 		...settings,
 	};
@@ -88,6 +90,7 @@ export default function createDevice(settings: Partial<GitSettings> = {}) {
 			desk,
 			isCancelled,
 			options,
+			passOnDeletions: (keys) => Promise.resolve(void passedOn.push(...keys)),
 		})) as { result: string; error?: string };
 		choices.push(...asked);
 		if (ended.result === 'completed' || ended.result === 'noop') desk.settle(options.only);
@@ -103,6 +106,8 @@ export default function createDevice(settings: Partial<GitSettings> = {}) {
 			Object.fromEntries(
 				[...vault.files.keys()].toSorted().map((path) => [path, vault.text(path)]),
 			) as Record<string, string>,
+		/** Deletions the storage backend was asked to follow. */
+		passedOn,
 		payloads: (name: keyof Events) =>
 			events.filter((event) => event.name === name).map(({ payload }) => payload),
 		questions,

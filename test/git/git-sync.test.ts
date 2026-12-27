@@ -460,6 +460,44 @@ test('a pulled deletion holds while Drive keeps the file, until it is new again'
 		expect(laptop.notes()).toEqual({ 'Note.md': 'written again' });
 	}));
 
+test('a pull asks Drive to follow the deletions and renames it brings in', () =>
+	online(async () => {
+		const laptop = device({ mode: 'both' });
+		const long = 'a line that stays the same\n'.repeat(20);
+		const other = 'another note entirely\n'.repeat(20);
+		laptop.vault.put('Deleted.md', 'note');
+		laptop.vault.put('Declined.md', 'declined');
+		laptop.vault.put('Old.md', long);
+		laptop.vault.put('Old and edited.md', other);
+		laptop.vault.put('Mine.md', 'mine');
+		await laptop.run();
+		laptop.vault.files.delete('Mine.md');
+		laptop.vault.put('Old and edited.md', `${other}edited here\n`);
+		await server.push({
+			'Declined.md': undefined,
+			'Deleted.md': undefined,
+			'New and edited.md': other,
+			'New.md': long,
+			'Old and edited.md': undefined,
+			'Old.md': undefined,
+		});
+		laptop.answers.tasks = (tasks) => tasks.filter(({ key }) => key !== 'Declined.md');
+		await laptop.run({ pull: true });
+		expect(Object.keys(laptop.notes())).toEqual(['Declined.md', 'New and edited.md', 'New.md']);
+		expect(laptop.passedOn.toSorted()).toEqual(['Deleted.md', 'Old and edited.md', 'Old.md']);
+	}));
+
+test('pulled deletions stay on Drive when the user turned that off', () =>
+	online(async () => {
+		const laptop = device({ mode: 'both', pullDeletesOnDrive: false });
+		laptop.vault.put('Note.md', 'note');
+		await laptop.run();
+		await server.push({ 'Note.md': undefined });
+		await laptop.run({ pull: true });
+		expect(laptop.notes()).toEqual({});
+		expect(laptop.passedOn).toEqual([]);
+	}));
+
 test('a failed backup says so, and the next one catches up', () =>
 	online(async () => {
 		const laptop = device({ mode: 'both' });

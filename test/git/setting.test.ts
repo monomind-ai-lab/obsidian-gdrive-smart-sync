@@ -85,6 +85,7 @@ function setup(overrides: Partial<GitSettings> = {}, last?: LastGitSync) {
 		conflicts: 'auto',
 		host: 'github',
 		mode: 'git',
+		pullDeletesOnDrive: true,
 		repository: 'https://github.com/me/notes',
 		...overrides,
 	};
@@ -233,6 +234,13 @@ test('service, branch, conflicts and public repositories save what is chosen', (
 	});
 	expect(calls.saved).toBe(4);
 	expect(calls.forgotten).toBe(3);
+});
+
+test('whether pulled deletions go from Drive too can be turned off', () => {
+	const { calls, row, settings } = setup({ mode: 'both' });
+	row('Pulled deletions also apply to Google Drive').change(false);
+	expect(settings.pullDeletesOnDrive).toBe(false);
+	expect(calls.saved).toBe(1);
 });
 
 test('the test button says whether the repository is private, or what is wrong', async () => {

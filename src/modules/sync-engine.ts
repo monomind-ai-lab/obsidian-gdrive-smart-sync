@@ -22,6 +22,11 @@ export type SyncEngineRequest = {
 	confirmMassDeletion: (counts: MassDeleteCounts) => Promise<boolean>;
 	/** Where files go that only the user can settle. */
 	desk: ConflictDesk;
+	/**
+	 * Files the engine is about to delete or rename in the vault, which the storage backend
+	 * should delete too, even when it otherwise keeps what is deleted in the vault.
+	 */
+	passOnDeletions: (keys: Array<string>) => Promise<void>;
 };
 
 /**

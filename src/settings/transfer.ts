@@ -13,6 +13,7 @@ const DEVICE_STATE = new Set([
 	'lastSync',
 	'skipState',
 	'keptOnRemote',
+	'passedOnDeletions',
 	'syncHistory',
 	'lastExport',
 	'waitingConflicts',

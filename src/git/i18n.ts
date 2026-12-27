@@ -42,6 +42,8 @@ export type GitTranslations = {
 	pullFrom: Snippet<string>;
 	pullDescription: Snippet<string>;
 	pull: string;
+	pullDeletesOnDrive: string;
+	pullDeletesOnDriveDescription: string;
 	pullStarted: Snippet<string>;
 	pullBusy: string;
 	pullNeedsBidirectional: string;
@@ -106,6 +108,9 @@ const en: GitTranslations = {
 	pull: 'Pull',
 	pullBusy: 'A sync is running. Pull again when it is done.',
 	pullCommand: 'Pull changes from the repository',
+	pullDeletesOnDrive: 'Pulled deletions also apply to Google Drive',
+	pullDeletesOnDriveDescription:
+		'What a pull deletes or renames also goes from Google Drive and your other devices, even with Never delete on Drive on. Files you delete yourself still follow that switch.',
 	pullDescription: (service) =>
 		`Brings everything that changed on ${service} into the vault, deletions included, after you review it.`,
 	pullFailed: ({ reason, service }) => `Pull from ${service} failed: ${reason}`,

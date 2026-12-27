@@ -1,11 +1,19 @@
 import type { Events } from '@';
-import type { BaseTask, ConflictResolver, TaskFactory, TaskNames, TaskOptionsMap } from '@/sync';
+import type { Fs } from '@/fs';
+import type {
+	BaseTask,
+	ConflictResolver,
+	RemoveLocal,
+	TaskFactory,
+	TaskNames,
+	TaskOptionsMap,
+} from '@/sync';
 import type { ConflictDesk } from '@/sync/conflict-desk';
 import type { SkipState } from '@/sync/skip-list';
 import type { RecordStatsMap, Stat, StatsMap, TogglableValue } from '@/types';
 import { UnusableNameError } from '@/fs/vault/request';
 import { getMessage } from '@/shared/error';
-import { convertMoves, taskMap } from '@/sync';
+import { convertMoves, CreateRemoteDir, taskMap, Upload } from '@/sync';
 import { countOutcome } from '@/sync/skip-list';
 import followRenames from '@/sync/utils/follow-renames';
 import type { Dispatch } from './event-bus';
@@ -134,4 +142,23 @@ export function findMoves(
 	const converted = tasks.length - moved.length;
 	if (converted) log(`Discovered and converted ${converted} move task(s).`);
 	return moved;
+}
+
+/** Vault deletions the user declined: the files go to the remote again instead. */
+export async function convertDeleteToUpload(
+	tasks: Array<RemoveLocal>,
+	localFs: Fs,
+	dispatch: Dispatch<Events>,
+) {
+	const final: Array<Upload | CreateRemoteDir> = [];
+	await Promise.all(
+		tasks.map(async ({ options }) => {
+			const local = await localFs.stat(options.key);
+			if (!local)
+				dispatch('logSync', `Local file \`${options.key}\` not found during reupload.`);
+			else if (local.isDir) final.push(new CreateRemoteDir({ ...options, local }));
+			else final.push(new Upload({ ...options, local }));
+		}),
+	);
+	return final;
 }

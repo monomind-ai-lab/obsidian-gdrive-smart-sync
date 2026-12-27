@@ -21,7 +21,10 @@ const TOKEN_ID = 'gdrive-smart-sync-git-token';
 const LAST_SYNC_KEY = 'gdrive-smart-sync-git-last';
 
 /** What Reset to defaults puts back; the rest ties the device to its repository. */
-const PREFERENCES: Pick<GitSettings, 'conflicts'> = { conflicts: 'auto' };
+const PREFERENCES: Pick<GitSettings, 'conflicts' | 'pullDeletesOnDrive'> = {
+	conflicts: 'auto',
+	pullDeletesOnDrive: true,
+};
 
 /** Syncs with a repository on GitHub, GitLab, Gitea or Bitbucket, instead of or after Drive. */
 export default class Git {

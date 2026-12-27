@@ -24,5 +24,7 @@ Drive engine continues from Drive Bridge 0.5.7; its earlier changes are in
 - Smart merge no longer loses a final line break or indentation, or joins lines
   that were added in the same place. It also merges notes that were only ever
   downloaded, canvases, and _last modified_ properties.
+- With both, deletions and renames you pull from GitHub also apply to Google
+  Drive. A setting turns that off.
 - A note renamed on one device and edited on another stays one note.
 - Removed: the donation link and the _Merge markers_ settings.

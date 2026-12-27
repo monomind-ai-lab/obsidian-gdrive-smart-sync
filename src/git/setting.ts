@@ -23,6 +23,8 @@ export type GitSettings = {
 	branch: string;
 	conflicts: 'auto' | 'keep-both' | 'local' | 'remote';
 	allowPublic: boolean;
+	/** What a pull deletes or renames goes from Google Drive too, also when Drive keeps the rest. */
+	pullDeletesOnDrive: boolean;
 };
 
 const INVALID = 'smart-sync-invalid-input';
@@ -250,6 +252,20 @@ export default function gitSetting(ctx: {
 		visible: () => settings.mode === 'both',
 	}));
 
+	const pullDeletes = s(() => ({
+		desc: t('pullDeletesOnDriveDescription'),
+		name: t('pullDeletesOnDrive'),
+		render: (setting) => {
+			setting.addToggle((toggle) =>
+				toggle.setValue(settings.pullDeletesOnDrive).onChange((value) => {
+					settings.pullDeletesOnDrive = value;
+					void ctx.saveSettings();
+				}),
+			);
+		},
+		visible: () => settings.mode === 'both',
+	}));
+
 	return {
 		[WHERE]: s(() => ({ heading: t('whereItSyncs'), items: modes(), type: 'group' })),
 		560: s(
@@ -268,6 +284,7 @@ export default function gitSetting(ctx: {
 				1050: allowPublic,
 				1060: connection,
 				1070: pull,
+				1080: pullDeletes,
 			},
 		),
 	};

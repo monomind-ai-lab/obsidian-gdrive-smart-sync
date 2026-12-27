@@ -40,6 +40,7 @@ export function defaultSettings(configDir: string): Settings {
 		modules: {},
 		neverDeleteRemote: true,
 		noticeStatusOnMobile: true,
+		passedOnDeletions: {},
 		realtimeSync: { enabled: false, value: 5000 },
 		realtimeSyncFastMode: true,
 		remoteFs: 'gdrive',
@@ -67,9 +68,11 @@ export function resetSettings(settings: Settings, configDir: string) {
 	// kept file again.
 	const { modules, remoteFs, lastSync, keptOnRemote, syncHistory, lastExport, waitingConflicts } =
 		settings;
+	const { passedOnDeletions } = settings;
 	Object.assign(settings, defaultSettings(configDir), {
 		keptOnRemote,
 		modules,
+		passedOnDeletions,
 		remoteFs,
 		syncHistory,
 		waitingConflicts,

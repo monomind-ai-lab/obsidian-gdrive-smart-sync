@@ -1,4 +1,5 @@
 import type { RecordStatsMap, StatsMap } from '@/types';
+import { isSub } from '@/shared/path';
 import type { BaseTask, TaskFactory } from './index';
 import RemoveRemote from './tasks/remove-remote';
 
@@ -7,6 +8,61 @@ import RemoveRemote from './tasks/remove-remote';
  * kept (a file's uid, or '' for a folder). Device-local.
  */
 export type KeptOnRemote = Record<string, string>;
+
+/**
+ * Files whose deletion or rename a sync engine brought into the vault, and which go from Drive
+ * too, whatever the user keeps there. Remembered until Drive followed, so a sync that stops
+ * halfway loses none. Device-local.
+ */
+export type PassedOnDeletions = Record<string, true>;
+
+/** Adds deletions to pass on. A file the user keeps on Drive was deleted here before. */
+export function passOnDeletions(
+	passedOn: PassedOnDeletions,
+	kept: KeptOnRemote,
+	keys: ReadonlyArray<string>,
+) {
+	for (const key of keys) if (!(key in kept)) passedOn[key] = true;
+}
+
+/** Forgets the deletions Drive has followed, and those of files that are in the vault. */
+export function settlePassedOn(
+	passedOn: PassedOnDeletions,
+	localStats: StatsMap,
+	remoteStats: StatsMap,
+) {
+	const settled = Object.keys(passedOn).filter(
+		(key) => localStats.has(key) || !remoteStats.has(key),
+	);
+	for (const key of settled) delete passedOn[key];
+	return settled.length > 0;
+}
+
+/**
+ * The planned Drive deletions that go ahead: those passed on, and the folders they leave
+ * empty. `onRemote` has every item on Drive, also what the filters leave out, so that a
+ * folder never takes anything else with it; without a full list, folders stay.
+ */
+export function findPassedOn(
+	tasks: ReadonlyArray<BaseTask>,
+	passedOn: PassedOnDeletions,
+	onRemote?: ReadonlySet<string>,
+): Set<BaseTask> {
+	const removals = tasks.filter((task) => task instanceof RemoveRemote);
+	const files = removals.filter(({ key, remote }) => !remote.isDir && key in passedOn);
+	const going = new Set(files.map(({ key }) => key));
+	const allowed = new Set<BaseTask>(files);
+	if (!onRemote) return allowed;
+	const folders = removals
+		.filter(({ key, remote }) => remote.isDir && files.some((file) => isSub(key, file.key)))
+		.toSorted((a, b) => b.key.length - a.key.length);
+	for (const folder of folders) {
+		if (![...onRemote].every((key) => !isSub(folder.key, key) || going.has(key))) continue;
+		going.add(folder.key);
+		allowed.add(folder);
+	}
+	return allowed;
+}
 
 const version = (stat: { isDir: boolean; uid?: string }) => (stat.isDir ? '' : (stat.uid ?? ''));
 
@@ -39,16 +95,18 @@ export function hideKeptOnRemote(
 }
 
 /**
- * Replaces every Drive deletion with forgetting the record, and marks the file as kept.
+ * Replaces Drive deletions with forgetting the record, and marks the files as kept, except
+ * for the `allowed` ones.
  * Returns the new task list.
  */
 export function keepOnRemote(
 	tasks: Array<BaseTask>,
 	kept: KeptOnRemote,
 	taskFactory: TaskFactory,
+	allowed: ReadonlySet<BaseTask> = new Set(),
 ): Array<BaseTask> {
 	return tasks.map((task) => {
-		if (!(task instanceof RemoveRemote)) return task;
+		if (!(task instanceof RemoveRemote) || allowed.has(task)) return task;
 		kept[task.key] = version(task.options.remote);
 		const { local: _local, remote: _remote, ...options } = task.options;
 		return taskFactory('removeRecord', options);

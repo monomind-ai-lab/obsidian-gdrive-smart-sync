@@ -362,7 +362,7 @@ export default class GitSync {
 	 */
 	private readonly pull = async (
 		{ approved, engine, state }: Session,
-		{ confirmTasks, desk, options }: SyncEngineRequest,
+		{ confirmTasks, desk, options, passOnDeletions }: SyncEngineRequest,
 	): Promise<SyncTerminateReason> => {
 		const { rules, settings, translate } = this.ctx;
 		const service = HOST_NAMES[settings.host];
@@ -397,6 +397,11 @@ export default class GitSync {
 			approved.add(path);
 		}
 		await store.set(key, [...gone]);
+		// Names that go from the vault: files deleted there, and the old name of moved ones.
+		const left = taken.flatMap(({ key: path, name, options: { oldKey } }) =>
+			name === 'removeLocal' ? [path] : oldKey === undefined ? [] : [oldKey],
+		);
+		if (left.length && settings.pullDeletesOnDrive) await passOnDeletions(left);
 		const report = await engine.run('sync', { only });
 		const changes = reportedChanges(report, translate);
 		const reason = this.announce([changes], leftOut(report).length);

@@ -112,11 +112,13 @@ function setup({ local = {}, remote = {}, synced = {}, settings = {}, engine }: 
 		maxFileSize: { enabled: false, value: 0 },
 		neverDeleteRemote: false,
 		noticeStatusOnMobile: true,
+		passedOnDeletions: {},
 		skipState: { failures: {}, skipped: [] },
 		waitingConflicts: {},
 		...settings,
 	} as {
 		keptOnRemote: Record<string, string>;
+		passedOnDeletions: Record<string, true>;
 		waitingConflicts: WaitingConflicts;
 		conflictResolver: string;
 		skipState: { failures: Record<string, number>; skipped: Array<string> };
@@ -774,6 +776,125 @@ test('a pulled deletion follows "Never delete on Drive", and stays deleted here'
 	};
 	expect(await pullDeletion(true)).toBe(true);
 	expect(await pullDeletion(false)).toBe(false);
+});
+
+/** Pulls what `change` does to the vault, and passes the deletion of `gone` on to Drive. */
+function pulling(synced: Record<string, string>, gone: Array<string>, change?: () => void) {
+	const { engine } = fakeEngine('after', async ({ options, passOnDeletions }) => {
+		if (!options.pull) return { result: 'noop' };
+		await passOnDeletions(gone);
+		for (const key of gone) s.localFs.remove(key);
+		change?.();
+		return { result: 'completed' };
+	});
+	const s = setup({ engine, settings: { neverDeleteRemote: true }, synced });
+	return s;
+}
+
+test('a passed on deletion goes from Drive too, and only that one', async () => {
+	const s = pulling({ 'gone.md': 'old', 'mine.md': 'a', 'other.md': 'b' }, ['gone.md']);
+	s.localFs.remove('mine.md');
+	await s.run('pull', { pull: true });
+	expect([...s.remoteFs.files.keys()].toSorted()).toStrictEqual(['mine.md', 'other.md']);
+	expect(Object.keys(s.settings.keptOnRemote)).toStrictEqual(['mine.md']);
+	await s.run();
+	expect(s.settings.passedOnDeletions).toStrictEqual({});
+	// Written again and then deleted by the user, it stays on Drive like any other.
+	s.localFs.put('gone.md', 'again');
+	await s.run();
+	s.localFs.remove('gone.md');
+	await s.run();
+	expect(s.remoteFs.text('gone.md')).toBe('again');
+});
+
+test('a passed on rename moves the file on Drive', async () => {
+	const { engine } = fakeEngine('after', async ({ options, passOnDeletions }) => {
+		if (!options.pull) return { result: 'noop' };
+		await passOnDeletions(['a/old.md']);
+		s.localFs.folders.delete('a/');
+		s.localFs.folders.add('b/');
+		s.localFs.rename('a/old.md', 'b/new.md');
+		return { result: 'completed' };
+	});
+	const s = setup({
+		engine,
+		settings: { neverDeleteRemote: true },
+		synced: { 'a/': '', 'a/old.md': 'text' },
+	});
+	await s.run('pull', { pull: true });
+	expect([...s.remoteFs.files.keys()]).toStrictEqual(['b/new.md']);
+	expect([...s.remoteFs.folders]).toStrictEqual(['b/']);
+	expect(s.settings.keptOnRemote).toStrictEqual({});
+	expect(s.logs()).toContain('Discovered and converted 1 move task(s).');
+});
+
+test('a folder goes with its last passed on file, unless Drive has more in it', async () => {
+	const synced = {
+		'empty/': '',
+		'empty/in/': '',
+		'empty/in/a.md': 'a',
+		'filtered/': '',
+		'filtered/a.md': 'a',
+		'kept/': '',
+		'kept/a.md': 'a',
+		'kept/mine.md': 'b',
+	};
+	const gone = ['empty/in/a.md', 'filtered/a.md', 'kept/a.md'];
+	const s = pulling(synced, gone, () => s.localFs.folders.clear());
+	s.localFs.remove('kept/mine.md');
+	s.remoteFs.put('filtered/secret.md', 'left out by the filters');
+	await s.run('pull', {
+		exclusionRules: [{ caseSensitive: false, expr: 'secret.md' }],
+		pull: true,
+	});
+	expect([...s.remoteFs.files.keys()].toSorted()).toStrictEqual([
+		'filtered/secret.md',
+		'kept/mine.md',
+	]);
+	expect([...s.remoteFs.folders].toSorted()).toStrictEqual(['filtered/', 'kept/']);
+	expect(await s.run('manual', { exclusionRules: [] })).toStrictEqual({ result: 'completed' });
+	expect(s.localFs.text('filtered/secret.md')).toBe('left out by the filters');
+});
+
+test('a folder stays when Drive was listed from memory, which may lack new files', async () => {
+	const s = setup({
+		settings: { neverDeleteRemote: true, passedOnDeletions: { 'dir/a.md': true } },
+		synced: { 'dir/': '', 'dir/a.md': 'a' },
+	});
+	s.localFs.remove('dir/');
+	const known = await s.remoteFs.fs.list('/', () => 'advance');
+	s.remoteFs.put('dir/new.md', 'from another device');
+	await s.run('realtime', { remoteLister: () => known });
+	expect([...s.remoteFs.files.keys()]).toStrictEqual(['dir/new.md']);
+	await s.run();
+	expect(s.localFs.text('dir/new.md')).toBe('from another device');
+});
+
+test('a passed on deletion is not lost when the sync stops, nor stronger than an edit', async () => {
+	const list = { fails: false };
+	const s = pulling({ 'edited.md': 'a', 'gone.md': 'b' }, ['edited.md', 'gone.md'], () => {
+		s.remoteFs.put('edited.md', 'edited elsewhere');
+		list.fails = true;
+	});
+	const { list: original } = s.remoteFs.fs;
+	s.remoteFs.fs.exists = () => true;
+	s.remoteFs.fs.list = (...args) => {
+		if (list.fails) throw new Error('offline');
+		return original(...args);
+	};
+	expect(await s.run('pull', { pull: true })).toMatchObject({ result: 'failed' });
+	expect(s.remoteFs.files.size).toBe(2);
+	list.fails = false;
+	expect(await s.run('manual', { preview: true })).toStrictEqual({ result: 'noop' });
+	expect(keys(s.named('requestPreview')[0]).toSorted()).toStrictEqual([
+		'download edited.md',
+		'removeRemote gone.md',
+	]);
+	await s.run();
+	await s.run();
+	expect([...s.remoteFs.files.keys()]).toStrictEqual(['edited.md']);
+	expect(s.localFs.text('edited.md')).toBe('edited elsewhere');
+	expect(s.settings.passedOnDeletions).toStrictEqual({});
 });
 
 test('a pull that finds nothing goes on with the copy; one that stops does not', async () => {
