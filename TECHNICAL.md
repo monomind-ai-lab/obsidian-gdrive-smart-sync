@@ -735,7 +735,7 @@ a message about the token until you enter a new one.
   account or folder, and whenever Drive rejects the token or a changes page fails.
   Clearing records drops the list too. The sync log names the scan each
   time: `Drive scan: changes only (3 change(s)).` or `Drive scan: full scan
-(first sync).`, with the reason (first sync, daily check, another account,
+  (first sync).`, with the reason (first sync, daily check, another account,
   another folder, changes could not be read, setting).
 - **Files that keep failing:** a file whose sync fails three times in a row
   goes on this device's skip list, with a notice naming it. Later syncs leave
@@ -821,7 +821,7 @@ a message about the token until you enter a new one.
 
 ## Development
 
-Requires [Bun](https://bun.sh) 1.4.2 or later.
+Requires [Bun](https://bun.sh) 1.5.0 or later.
 
 ```bash
 bun install

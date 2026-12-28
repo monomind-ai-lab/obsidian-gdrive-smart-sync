@@ -50,14 +50,14 @@ test('read, write, delete, move, mkdir and exists all rewrite the key', async ()
 	expect(remote.calls.exists).toStrictEqual(['base/note.md']);
 });
 
-test('a key outside the prefix refuses to unscope', () => {
+test('a key outside the prefix refuses to unscope', async () => {
 	const remote = testFs({
 		control: { stat: () => file('other/note.md') },
 		uid: 'remote',
 	});
 	const shim = prefixWrapper(remote.fs, '/base');
 
-	expect(shim.stat('note.md')).rejects.toThrow('out-of-scope path "other/note.md"');
+	await expect(shim.stat('note.md')).rejects.toThrow('out-of-scope path "other/note.md"');
 });
 
 test('an empty prefix passes keys through unchanged', async () => {

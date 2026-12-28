@@ -115,6 +115,8 @@
 		"eslint/capitalized-comments": "off",
 		"unicorn/prefer-number-coercion": "off",
 		"prefer-promise-reject-errors": "off", // Has TypeScript equivalence
+		"typescript/no-meaningless-void-operator": "off", // `return void call()` and `() => void count++` are used on purpose
+		"typescript/no-unsafe-class-instance-assignment": "off", // Flags type assertions, as no-unsafe-type-assertion does
 		"eslint/no-throw-literal": "off", // Officially deprecated
 		"eslint/max-depth": "off",
 		"typescript/switch-exhaustiveness-check": "off",

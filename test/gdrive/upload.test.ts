@@ -26,10 +26,10 @@ test('guessMimeType falls back to octet-stream for unknown or missing extensions
 	expect(guessMimeType('no-extension')).toBe('application/octet-stream');
 });
 
-test('singleUpload throws with the parsed Drive error on failure', () => {
+test('singleUpload throws with the parsed Drive error on failure', async () => {
 	const harness = request(() => response({ error: { code: 403, message: 'Forbidden' } }, 403));
 
-	expect(
+	await expect(
 		singleUpload(
 			{
 				metadata: { name: 'note.md' },
@@ -43,10 +43,10 @@ test('singleUpload throws with the parsed Drive error on failure', () => {
 	).rejects.toThrow('Forbidden');
 });
 
-test('a session request that fails throws with the parsed error', () => {
+test('a session request that fails throws with the parsed error', async () => {
 	const harness = request(() => response({ error: { code: 500, message: 'boom' } }, 500));
 
-	expect(
+	await expect(
 		resumableUpload(
 			{
 				metadata: { name: 'note.md' },
@@ -64,10 +64,10 @@ test('a session request that fails throws with the parsed error', () => {
 	).rejects.toThrow('boom');
 });
 
-test('a session with no location header throws', () => {
+test('a session with no location header throws', async () => {
 	const harness = request(() => response({}, 200));
 
-	expect(
+	await expect(
 		resumableUpload(
 			{
 				metadata: {},
@@ -97,7 +97,7 @@ test('a stream error cancels the resumable session and rethrows', async () => {
 		return response({}, 200, { location: 'https://upload.example.com/session/1' });
 	});
 
-	expect(
+	await expect(
 		resumableUpload(
 			{
 				metadata: {},

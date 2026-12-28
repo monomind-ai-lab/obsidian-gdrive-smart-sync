@@ -269,7 +269,7 @@ test('a failed writeStream reports the stream error even when cleanup fails too'
 		},
 	});
 
-	expect(vault.fs.writeStream('note.md', failing, file('note.md'))).rejects.toThrow(
+	await expect(vault.fs.writeStream('note.md', failing, file('note.md'))).rejects.toThrow(
 		'stream broke',
 	);
 	await Promise.resolve();
@@ -438,7 +438,7 @@ test('on a phone, GET_STREAM refuses a file above the limit before reading it', 
 	});
 	Platform.isMobileApp = true;
 	try {
-		expect(
+		await expect(
 			request('movie.bin', { method: 'GET_STREAM', size: MOBILE_READ_LIMIT + 1 }),
 		).rejects.toThrow('too large to sync on this device');
 		await request('small.bin', { method: 'GET_STREAM', size: MOBILE_READ_LIMIT });

@@ -395,6 +395,7 @@ export default function gdriveSetting(
 		},
 	);
 
+	// oxlint-disable-next-line eslint/sort-keys -- Rows are listed in screen order.
 	return {
 		// Before connecting, the first thing to do: the account page, right under Last sync.
 		16: s(() => ({

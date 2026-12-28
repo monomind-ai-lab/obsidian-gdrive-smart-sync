@@ -299,6 +299,7 @@ export default function gitSetting(ctx: {
 		visible: () => settings.mode === 'both',
 	}));
 
+	// oxlint-disable-next-line eslint/sort-keys -- Rows are listed in screen order.
 	return {
 		[WHERE]: s(() => ({ heading: t('whereItSyncs'), items: modes(), type: 'group' })),
 		560: s(
