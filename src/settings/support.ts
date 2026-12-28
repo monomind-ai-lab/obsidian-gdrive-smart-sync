@@ -128,6 +128,7 @@ export default function supportSettings({
 			run: () => showProblemReport({ app, getLogs, settings, translate }),
 		},
 	];
+	// oxlint-disable-next-line eslint/sort-keys -- Rows are listed in screen order.
 	return {
 		// The help page under Advanced: the same items, one per row.
 		[HELP_LINK]: {

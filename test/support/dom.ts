@@ -149,7 +149,7 @@ export default function installDom() {
 			this.remove();
 		},
 		empty(this: Element) {
-			while (this.firstChild) this.firstChild.remove();
+			this.replaceChildren();
 		},
 	});
 

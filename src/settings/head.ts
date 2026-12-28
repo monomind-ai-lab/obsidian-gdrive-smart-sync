@@ -223,6 +223,7 @@ export default function headSettings(
 			// connection check instead.
 			visible: () => usesRemoteFs() && remoteFsRegistry.size > 1,
 		})),
+		// oxlint-disable-next-line eslint/sort-keys -- Rows are listed in screen order.
 		[HOW]: {
 			[SYNC_STRATEGY]: s(() => {
 				const entries = [...deciderRegistry].map(([key, entry]) => ({ entry, key }));

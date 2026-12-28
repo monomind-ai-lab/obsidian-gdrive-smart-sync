@@ -26,10 +26,7 @@ type ConfirmOptions = {
 const confirmModals: Array<ConfirmOptions> = [];
 class ConfirmModalSpy {
 	opened = false;
-	constructor(
-		_app: unknown,
-		private readonly options: ConfirmOptions,
-	) {
+	constructor(_app: unknown, options: ConfirmOptions) {
 		confirmModals.push(options);
 	}
 	open() {
@@ -217,10 +214,10 @@ test('preview reports how many settings would change and whether secrets are inc
 	});
 });
 
-test('apply rejects text that is not a Smart Sync export', () => {
+test('apply rejects text that is not a Smart Sync export', async () => {
 	importModals.length = 0;
 	createTransfer(baseCtx() as never).openImport();
-	expect(importModals[0]?.apply('nope', '')).rejects.toThrow('notAnExport');
+	await expect(importModals[0]?.apply('nope', '')).rejects.toThrow('notAnExport');
 });
 
 test('apply reports a wrong passphrase distinctly from other failures', async () => {
@@ -233,7 +230,7 @@ test('apply reports a wrong passphrase distinctly from other failures', async ()
 		'right-pass',
 	);
 
-	expect(importModals[0]?.apply(JSON.stringify(sealed), 'wrong-pass')).rejects.toThrow(
+	await expect(importModals[0]?.apply(JSON.stringify(sealed), 'wrong-pass')).rejects.toThrow(
 		'wrongPassphrase',
 	);
 });
@@ -252,7 +249,7 @@ test('apply rethrows a failure that is not a wrong passphrase', async () => {
 		version: 1,
 	};
 
-	expect(importModals[0]?.apply(JSON.stringify(transfer), 'pw')).rejects.toThrow(/JSON/iu);
+	await expect(importModals[0]?.apply(JSON.stringify(transfer), 'pw')).rejects.toThrow(/JSON/iu);
 });
 
 test('apply with no secrets updates settings and imports nothing further', async () => {

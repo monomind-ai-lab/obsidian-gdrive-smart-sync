@@ -85,6 +85,7 @@ export default function layoutSettings(ctx: {
 			? translate('everyInterval', formatTime(settings.scheduledSync.value))
 			: translate('xOfYOn', countAutomaticSyncs(settings));
 	};
+	// oxlint-disable-next-line eslint/sort-keys -- Rows are listed in screen order.
 	return {
 		[HOW]: s(
 			(self) => ({

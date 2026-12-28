@@ -21,10 +21,7 @@ type ConfirmOptions = {
 const modals: Array<ConfirmOptions> = [];
 class ConfirmModalSpy {
 	opened = false;
-	constructor(
-		_app: unknown,
-		private readonly options: ConfirmOptions,
-	) {
+	constructor(_app: unknown, options: ConfirmOptions) {
 		modals.push(options);
 	}
 	open() {

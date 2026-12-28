@@ -112,7 +112,7 @@ test('waits for consumer demand before requesting ranges', async () => {
 	]);
 });
 
-test('propagates requestRange errors to the stream', () => {
+test('propagates requestRange errors to the stream', async () => {
 	const requestError = new Error('range failed');
 	const stream = createRangeReadStream({
 		chunkSize: 2,
@@ -121,7 +121,7 @@ test('propagates requestRange errors to the stream', () => {
 		size: 1,
 	});
 
-	expect(collectStream(stream)).rejects.toBe(requestError);
+	await expect(collectStream(stream)).rejects.toBe(requestError);
 });
 
 test('runs finally after the stream completes', async () => {

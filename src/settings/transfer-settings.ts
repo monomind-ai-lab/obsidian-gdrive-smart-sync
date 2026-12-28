@@ -139,6 +139,7 @@ export function createTransfer(ctx: TransferContext) {
 		if (!transfer) throw new Error(t('notAnExport'));
 		const secrets = await openSecrets(transfer, passphrase).catch((error: unknown) => {
 			if (error instanceof WrongPassphraseError)
+				// oxlint-disable-next-line unicorn/prefer-type-error -- The file is wrong, not a type.
 				throw new Error(t('wrongPassphrase'), { cause: error });
 			throw error;
 		});

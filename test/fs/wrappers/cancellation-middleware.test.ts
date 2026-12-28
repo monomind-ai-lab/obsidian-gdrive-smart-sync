@@ -25,7 +25,7 @@ test('cancellation middleware rejects after in-flight response resolves when can
 	isCancelled(true);
 	responseDeferred.resolve({});
 
-	expect(pending).rejects.toMatchObject({
+	await expect(pending).rejects.toMatchObject({
 		message: 'Aborted',
 		name: 'AbortError',
 	});

@@ -1,5 +1,6 @@
 // Dependency container that wires the plugin's modules into one shared context.
 
+// oxlint-disable-next-line typescript/no-generated-empty-object-type -- Empty on purpose.
 type Empty = Record<never, never>;
 
 type GeneralConstructor = new (...args: Array<never>) => object;

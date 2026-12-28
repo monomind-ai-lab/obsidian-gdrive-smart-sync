@@ -5,6 +5,7 @@ import type { Connection } from './indexed-db';
 import { completion, openDatabase, settle, single } from './indexed-db';
 import ReadWriteGate from './read-write-gate';
 
+// oxlint-disable-next-line typescript/no-generated-empty-object-type -- Empty on purpose.
 type Empty = Record<never, never>;
 type IsPromise<T, Async extends boolean> = Async extends true ? Promise<T> : T;
 
